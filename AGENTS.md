@@ -48,7 +48,7 @@ Run every command from the repo root. The Rust suite and the Swift suite run on 
 
 | Area | Owns | Command | Size, wall time on the MacBook |
 |---|---|---|---|
-| Rust app (macOS only) | every subsystem of the map below | `cargo test --locked` | 621 tests in 69 files, about 20 s warm, 9 ignored |
+| Rust app (macOS only) | every subsystem of the map below | `cargo test --locked` | 631 tests in 69 files (622 run, 9 ignored), about 20 s warm |
 | CA roots (macOS only) | the trusted roots of the binary | `cargo build --locked && scripts/check-ca-roots.sh target/debug/scrawl` | under 1 s warm |
 | ScrawlKit (macOS only) | `Sources/ScrawlKit`, the iPhone capture kit | `swift test` | 6 files |
 
@@ -64,6 +64,7 @@ Routing rules:
 
 **Known failures on main:**
 - `cargo test`: `command_transcriber::tests::a_program_that_closes_stdout_and_keeps_running_is_killed_at_the_deadline` fails in the full parallel run (the pid file is missing) and passes alone.
+- `cargo test`: `appshot::tests::appshot_cli_lists_each_keyframes_shot_without_its_tree` can fail in the full parallel run. `temp("cli")` names its folder by pid and millisecond, so 2 tests can share it. It passes alone.
 - `swift test`: does not compile with Swift 6.3.3 (type-check timeout at `Tests/ScrawlKitTests/InkTests.swift:176`). No ScrawlKit test runs.
 
 **Quarantine:** none. Each entry needs the test title, an owner and an expiry date.
