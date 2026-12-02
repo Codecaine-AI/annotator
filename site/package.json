@@ -10,6 +10,7 @@
     "generate:og-video": "node scripts/og-video/capture.mjs"
   },
   "dependencies": {
+    "effect": "4.1.6",
     "knobs": "file:/Users/kit/code/open-source/knobs",
     "perfect-freehand": "^1.2.3",
     "react": "^19.3.0",
