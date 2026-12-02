@@ -4,8 +4,8 @@
 // check runs in `cargo test` (src/feature_map.rs), where CI sees it.
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { FEATURES, parseStatus, shapeErrors, type Feature } from "../src/features.ts"
-import { Schema } from "effect"
+import { Result, Schema } from "effect"
+import { decodeStatus, FEATURES, shapeErrors, type Feature } from "../src/features.ts"
 
 /** The map's unlinked path on the site. Not in the sitemap, llms.txt or any nav. */
 export const MAP_DIR = "map-tyyxsf5b"
@@ -47,9 +47,9 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 // The day in the pubDate's own time zone ("Wed, 21 Oct 2026 17:33:07 -0700" is the 21st).
 function pubDay(pub: string): string {
-  const m = pub.match(/(\d{1,2}) (\w{3}) (\d{4})/)
-  if (!m) return ""
-  return `${m[3]}-${String(MONTHS.indexOf(m[2]) + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`
+  const [, day = "", month = "", year = ""] = pub.match(/(\d{1,2}) (\w{3}) (\d{4})/) ?? []
+  if (!year) return ""
+  return `${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, "0")}-${day.padStart(2, "0")}`
 }
 
 const isoDay = (d: Date) => d.toLocaleDateString("en-CA")
@@ -69,7 +69,7 @@ export function anchors(markdown: string): Set<string> {
   for (const line of markdown.split("\n")) {
     if (line.startsWith("```")) fenced = !fenced
     const h = !fenced && line.match(/^#{1,6} (.+)$/)
-    if (h) out.add(h[1].trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-"))
+    if (h) out.add((h[1] ?? "").trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-"))
   }
   return out
 }
@@ -77,7 +77,7 @@ export function anchors(markdown: string): Set<string> {
 function docIssues(f: Feature): Issue[] {
   const issues: Issue[] = []
   for (const doc of f.docs ?? []) {
-    const [path, anchor] = doc.split("#")
+    const [path = "", anchor] = doc.split("#")
     if (!existsSync(repoPath(path))) {
       issues.push({ feature: f.id, text: `links ${path}, which isn't in the repo` })
     } else if (anchor && !anchors(readFileSync(repoPath(path), "utf8")).has(anchor)) {
@@ -95,7 +95,10 @@ export function audit(now = new Date()): Audit {
   if (errors.length) return { release, today, errors, issues }
 
   for (const f of FEATURES) {
-    const status = parseStatus(f.status)
+    const decoded = decodeStatus(f.status)
+    // shapeErrors above reports every unknown status, so none reaches here.
+    if (Result.isFailure(decoded)) continue
+    const status = decoded.success
     issues.push(...docIssues(f))
     if (status.kind === "stable") {
       if (release.version && compareVersions(status.version, release.version) > 0) {
