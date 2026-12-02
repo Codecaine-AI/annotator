@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { FEATURES, parseStatus, shapeErrors, type Feature } from "../src/features.ts"
+import { Schema } from "effect"
 
 /** The map's unlinked path on the site. Not in the sitemap, llms.txt or any nav. */
 export const MAP_DIR = "map-tyyxsf5b"
@@ -14,13 +15,18 @@ export const EXPERIMENT_WEEKS = 6
 /** A PR open longer than this needs a decision. */
 export const REVIEW_DAYS = 14
 
-export type Issue = { feature?: string; text: string }
-export type Audit = {
-  release: { version: string; date: string }
-  today: string
-  errors: string[]
-  issues: Issue[]
-}
+export const Issue = Schema.Struct({
+  feature: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  text: Schema.mutableKey(Schema.String)
+})
+export type Issue = typeof Issue.Type
+export const Audit = Schema.Struct({
+  release: Schema.mutableKey(Schema.Struct({ version: Schema.mutableKey(Schema.String), date: Schema.mutableKey(Schema.String) })),
+  today: Schema.mutableKey(Schema.String),
+  errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  issues: Schema.mutableKey(Schema.mutable(Schema.Array(Issue)))
+})
+export type Audit = typeof Audit.Type
 
 const repoPath = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url))
 const DAY = 86_400_000

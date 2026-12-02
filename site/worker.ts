@@ -7,6 +7,7 @@ type Env = { ASSETS: { fetch(request: Request): Promise<Response> }; ANY_HOST?: 
 
 const HOST = "scrawl.kitlangton.com"
 
+// TODO(port:A-CALLBACK): fetch: it returns `env.ASSETS.fetch(request)`, which may be a Promise
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
@@ -34,6 +35,7 @@ export default {
 
 // Static assets ignore Range, but Safari and AVFoundation need byte ranges to play video.
 // A HEAD is answered from the full GET so its headers match.
+// TODO(port:A-FN): ranged: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function ranged(request: Request, response: Response, headers: Headers): Promise<Response> {
   headers.set("Accept-Ranges", "bytes")
   const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") ?? "")
