@@ -1095,8 +1095,7 @@ fn run_key_poller(telemetry: Arc<SharedCaptureTelemetry>) {
 
         let pure_shift = draws(draw, held) && !await_shift_release;
         // Hold the draw modifier + move the cursor inside the capture target = draw a persistent stroke.
-        track_shift_ink(&telemetry, (x, y), pure_shift, prev_shift_ink);
-        prev_shift_ink = pure_shift;
+        prev_shift_ink = track_shift_ink(&telemetry, (x, y), pure_shift, prev_shift_ink);
     }
 }
 
