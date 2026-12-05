@@ -12,6 +12,13 @@
 //! - A key of a listed shape (`mask_keys`) becomes `KEY_MARKER`, before the length cut.
 //! - A password manager (`SENSITIVE_APPS`) gives its app name and nothing else.
 //! - A browser's own pages (`chrome://`, `about:`) give no tree.
+//! - A place (the `place` experiment) reads ids on the element and its parents, the address of
+//!   the outermost web area, and `AXSelected` of the element that carries the id, as a boolean
+//!   only (`selected`). A place id is a reference the app set, never typed text, so it is read
+//!   in and under an input too (a `contenteditable` editor is a text area): there the climb
+//!   keeps only place ids (`kind:value`) and reads nothing else, and the hit still keeps only
+//!   the input's role and name. A secure field, or an element under one, gives no place
+//!   (`gives_place`).
 //!
 //! Text an app shows as static text (a code in a message, say) is kept: it is on the keyframe
 //! image too.
@@ -50,6 +57,19 @@ pub fn is_input(role: &str, subrole: &str) -> bool {
             role,
             "AXSecureTextField" | "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField"
         )
+}
+
+/// A password field, by role or subrole.
+pub fn is_secure(role: &str, subrole: &str) -> bool {
+    role == "AXSecureTextField" || subrole == "AXSecureTextField"
+}
+
+/// Whether a place may be read for the element first in `chain` (its `(role, subrole)`, then
+/// each ancestor's up to its window): not when it is a secure field or sits under one. An
+/// input (`input_over`) still gives a place: place ids are references the app set, not what
+/// the user typed, so the climb reads them in and under an input, and only them.
+pub fn gives_place(chain: &[(String, String)]) -> bool {
+    !chain.iter().any(|(role, subrole)| is_secure(role, subrole))
 }
 
 /// Whether an element's `AXValue` may be read at all: only static text shows its value as
@@ -102,6 +122,8 @@ pub trait Tree {
     fn string(&self, element: &Self::Element, attribute: &'static str) -> Option<String>;
     /// A URL attribute (`AXURL`, `AXDocument`) as text.
     fn url(&self, element: &Self::Element, attribute: &'static str) -> Option<String>;
+    /// A boolean attribute; `None` when it is missing or not a boolean. Never read as text.
+    fn boolean(&self, element: &Self::Element, attribute: &'static str) -> Option<bool>;
     /// An element attribute (`AXParent`, `AXWindow`).
     fn element(&self, element: &Self::Element, attribute: &'static str) -> Option<Self::Element>;
     fn children(&self, element: &Self::Element) -> Vec<Self::Element>;
@@ -142,6 +164,14 @@ pub fn read<T: Tree>(
         raw.value = tree.string(element, "AXValue");
     }
     Some(node(raw))
+}
+
+/// For a place (`crate::ax`, the `place` experiment): whether the element that carries the place
+/// id is selected (a choice such as `role="option"` with `aria-selected`). This is the one read
+/// of `AXSelected`. It is read as a boolean, never as text, and only on that one element, which
+/// is never a secure field nor under one (`gives_place`).
+pub fn selected<T: Tree>(tree: &T, element: &T::Element) -> Option<bool> {
+    tree.boolean(element, "AXSelected")
 }
 
 /// For a point lookup: the nearest input in `chain`, which holds the `(role, subrole)` of the
@@ -637,6 +667,20 @@ pub mod fake {
 
         fn url(&self, element: &usize, attribute: &'static str) -> Option<String> {
             self.string(element, attribute)
+        }
+
+        /// Logged as `(element, "bool:<attribute>")`, so a test tells it from a text read.
+        fn boolean(&self, element: &usize, attribute: &'static str) -> Option<bool> {
+            let name: &'static str = match attribute {
+                "AXSelected" => "bool:AXSelected",
+                _ => "bool:?",
+            };
+            self.note(*element, name);
+            match self.attributes[*element].get(attribute).map(String::as_str) {
+                Some("true") => Some(true),
+                Some("false") => Some(false),
+                _ => None,
+            }
         }
 
         fn element(&self, element: &usize, attribute: &'static str) -> Option<usize> {
