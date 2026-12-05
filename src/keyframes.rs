@@ -796,10 +796,17 @@ pub fn select_keyframes(
             }
             let mark_id = candidate.marks.first().map(|&j| marks[j].id.clone());
             let frame = frames[candidate.frame];
+            // A box's keyframe is at its release exactly, so the full-size frame decoded for it
+            // (`main::finalize_capture_bundle`) is the screen as it was let go, not the next
+            // candidate's. Its candidate is the first frame from then on.
+            let t = match candidate.marks.first().map(|&j| &marks[j]) {
+                Some(m) if m.shape == Shape::Box => m.t1.min(frame.t_ms),
+                _ => frame.t_ms,
+            };
             (
                 Keyframe {
                     index,
-                    t: frame.t_ms,
+                    t,
                     reason: candidate.reason,
                     file,
                     event: candidate.event,
@@ -1051,7 +1058,12 @@ mod tests {
             .find(|(k, _)| k.mark_id.as_deref() == Some("m2"))
             .map(|(k, _)| k)
             .unwrap();
-        assert_eq!((own.t, own.reason), (2400, KeyframeReason::Mark));
+        // Cut at the release (2200), from the first frame after it, though one before is nearer.
+        assert_eq!((own.t, own.reason), (2200, KeyframeReason::Mark));
+        assert_eq!(
+            selected.iter().find(|(k, _)| k.t == own.t).unwrap().1.t_ms,
+            2400
+        );
         let shared: Vec<_> = marks
             .iter()
             .filter(|m| m.frame.as_deref() == Some(own.file.as_str()))
