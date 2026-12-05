@@ -397,20 +397,30 @@ fn without_login(word: &str) -> String {
 }
 
 /// A URL as it may be stored: no query, no fragment, no `user:password@` (`clip` takes the
-/// login off). Keys are masked only after the host: a masked host would no longer route.
+/// login off). Keys are masked everywhere but in the authority of a URL that starts with a
+/// scheme and `://` (`https://host:port`): a masked host would no longer route. The authority
+/// ends at the first `/`, `\`, `?`, `#` or space. Any other string is masked as plain text.
 pub fn url(raw: &str) -> Option<String> {
     let raw = raw.trim();
     clip_masked(
         raw.split(['?', '#']).next().unwrap_or(raw),
         MAX_CHARS,
         |url| {
-            let path_at = match url.find("://") {
-                Some(scheme) => url[scheme + 3..]
-                    .find(['/', '\\'])
-                    .map_or(url.len(), |at| scheme + 3 + at),
-                None => 0,
+            let b = url.as_bytes();
+            let scheme = url.find("://").filter(|&at| {
+                b[0].is_ascii_alphabetic()
+                    && b[..at]
+                        .iter()
+                        .all(|&c| c.is_ascii_alphanumeric() || b"+.-".contains(&c))
+            });
+            let Some(at) = scheme else {
+                return mask_keys(url);
             };
-            format!("{}{}", &url[..path_at], mask_keys(&url[path_at..]))
+            let path_at = url[at + 3..]
+                .find(|c: char| matches!(c, '/' | '\\' | '?' | '#') || c.is_whitespace())
+                .map_or(url.len(), |end| at + 3 + end);
+            let (scheme, authority) = (&url[..at], &url[at..path_at]);
+            mask_keys(scheme) + authority + &mask_keys(&url[path_at..])
         },
     )
 }
@@ -1217,6 +1227,65 @@ mod tests {
             Some(format!("http://{key}.localhost:5173/keys/{KEY_MARKER}").as_str())
         );
         assert_eq!(url(&key).as_deref(), Some(KEY_MARKER));
+    }
+
+    #[test]
+    fn privacy_url_masks_keys_outside_the_authority_only() {
+        let slack = ["xo", "xb-", "1234567890-", "AbCdEfGhIjK"].concat();
+        let aws = ["AK", "IA", "IOSFODNN7", "EXAMPLE"].concat();
+        let m = KEY_MARKER;
+        let rows = [
+            // A key-shaped host stays: a masked host would no longer route.
+            (
+                format!("https://{slack}.localhost:5173/a"),
+                format!("https://{slack}.localhost:5173/a"),
+            ),
+            (
+                format!("https://example.test/{aws}/x"),
+                format!("https://example.test/{m}/x"),
+            ),
+            // A `://` inside the path does not open an authority.
+            (
+                format!("file:/tmp/{aws}/https://example.test"),
+                format!("file:/tmp/{m}/https://example.test"),
+            ),
+            (format!("file:///tmp/{aws}/x"), format!("file:///tmp/{m}/x")),
+            (
+                format!("https://example.test/a/https://{slack}.other.test/b"),
+                format!("https://example.test/a/https://{m}.other.test/b"),
+            ),
+            // A key used as the scheme is a valid scheme: the scheme is masked, the host stays.
+            (
+                format!("{aws}://example.test/x"),
+                format!("{m}://example.test/x"),
+            ),
+            (format!("example.test/{aws}"), format!("example.test/{m}")),
+            ("https://example.test".into(), "https://example.test".into()),
+            (
+                "https://example.test/".into(),
+                "https://example.test/".into(),
+            ),
+            (
+                format!("https://exämple.test/ü{aws}/ñ"),
+                format!("https://exämple.test/ü{m}/ñ"),
+            ),
+            (
+                format!("ü{aws}://example.test"),
+                format!("ü{m}://example.test"),
+            ),
+            // A space or a backslash also ends the authority.
+            (
+                format!("https://example.test {aws}"),
+                format!("https://example.test {m}"),
+            ),
+            (
+                format!("https://example.test\\{aws}"),
+                format!("https://example.test\\{m}"),
+            ),
+        ];
+        for (raw, stored) in rows {
+            assert_eq!(url(&raw).as_deref(), Some(stored.as_str()), "{raw}");
+        }
     }
 
     #[test]
