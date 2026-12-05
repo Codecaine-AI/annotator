@@ -672,7 +672,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Flags stay on their own, and no other keyframe cuts into the span of a group with more than one mark. A box keyframe is the one exception, and it can fall inside such a span."
+          "insert": "Flags stay on their own, and a keyframe that no mark cuts never cuts into the span of a group with more than one mark. Another mark's keyframe, a box among them, can fall inside such a span."
         }
       ],
       "children": []
@@ -1562,7 +1562,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The full-size image is the frame the video decoder returns for the release time, within about 80 ms either side ("
+          "insert": "The full-size image is the frame the video decoder returns when asked for the release time, clamped to the movie. The decoder allows about 80 ms either side of that requested time ("
         },
         {
           "insert": "helper/Media.swift",

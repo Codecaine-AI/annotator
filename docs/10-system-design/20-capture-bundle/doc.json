@@ -2352,7 +2352,7 @@
                 }
               },
               {
-                "insert": ", in the moment of the keyframe the box owns. Only with app state and "
+                "insert": ", in the moment of the box's keyframe. Capture stores a place only with app state and "
               },
               {
                 "insert": "place",
@@ -2361,7 +2361,7 @@
                 }
               },
               {
-                "insert": " on, and only for a stored place whose source is not "
+                "insert": " on. The paste writes it with app state on, for a stored source other than "
               },
               {
                 "insert": "none",
