@@ -193,7 +193,8 @@ const COVERAGE_MS: f32 = 35_000.0;
 
 /// Marks in drawing order, grouped while they were drawn on the same screen with no click or drag
 /// (`actions`, sorted times) between them; then neighbouring groups merge until they fit `budget`,
-/// same-screen pairs with the least ink first, else the most alike. Flags stay on their own.
+/// same-screen pairs with the least ink first, else the most alike. Flags stay on their own, and
+/// each box gets a group of its own after the others, outside the budget.
 fn group_marks(
     frames: &[&RgbaFrame],
     marks: &[Mark],
@@ -227,8 +228,7 @@ fn group_marks(
             .find(|(f, _)| *f == at[i])
             .map(|(_, grid)| grid)
     };
-    // A box shows what it held when it was let go, on a keyframe of its own.
-    let alone = |i: usize| matches!(marks[i].shape, Shape::Flag | Shape::Box);
+    let alone = |i: usize| marks[i].shape == Shape::Flag;
     let mergeable = |group: &[usize]| !alone(group[0]);
     let ink = |group: &[usize]| group.iter().map(|&i| marks[i].strokes.len()).sum::<usize>();
     // How far the screen around the marks' ink was, as each was drawn, from the screen at
@@ -261,7 +261,10 @@ fn group_marks(
             })
             .fold(0.0, f32::max)
     };
-    let mut order: Vec<usize> = (0..marks.len()).collect();
+    // Boxes stay out of the grouping: each gets a group of its own at the end, so the other marks
+    // group and merge exactly as they would with no box drawn between them.
+    let is_box = |i: usize| marks[i].shape == Shape::Box;
+    let mut order: Vec<usize> = (0..marks.len()).filter(|&i| !is_box(i)).collect();
     order.sort_by_key(|&i| marks[i].t1);
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for i in order {
@@ -285,7 +288,7 @@ fn group_marks(
     }
     // `costs[k]` ranks merging group `k` into `k - 1`: on one screen by the ink they'd carry
     // together, so same-screen merges stay balanced, else by how far the screens differ. Flags
-    // and boxes never merge.
+    // never merge.
     let cost = |groups: &[Vec<usize>], k: usize| {
         if k == 0 || !mergeable(&groups[k - 1]) || !mergeable(&groups[k]) {
             return None;
@@ -299,13 +302,6 @@ fn group_marks(
         })
     };
     let mut costs: Vec<Option<(bool, f32)>> = (0..groups.len()).map(|k| cost(&groups, k)).collect();
-    // Each box keeps a keyframe of its own on top of the budget (`select_keyframes`), so the other
-    // marks merge down to the whole budget, as with no box.
-    let boxes = groups
-        .iter()
-        .filter(|g| marks[g[0]].shape == Shape::Box)
-        .count();
-    let budget = budget + boxes;
     while groups.len() > budget {
         let Some(k) = (1..groups.len())
             .filter_map(|k| costs[k].map(|cost| (k, cost)))
@@ -322,6 +318,9 @@ fn group_marks(
             costs[k] = cost(&groups, k);
         }
     }
+    // A box shows what it held when it was let go, on a keyframe of its own, on top of the
+    // budget (`select_keyframes`).
+    groups.extend((0..marks.len()).filter(|&i| is_box(i)).map(|i| vec![i]));
     groups
 }
 
@@ -1040,7 +1039,7 @@ mod tests {
 
     /// Marks on one screen share a keyframe, but a box gets its own, cut at its release (the first
     /// frame from then on, though an earlier one is nearer), with ink drawn just before and just
-    /// after it kept out of that frame.
+    /// after it kept out of that frame and still sharing one of their own.
     #[test]
     fn a_box_gets_its_own_keyframe_at_its_release() {
         let frames: Vec<_> = [0, 1000, 2000, 2150, 2400].map(|t| frame(t, 255)).to_vec();
@@ -1074,6 +1073,8 @@ mod tests {
             .map(|m| m.id.as_str())
             .collect();
         assert_eq!(shared, ["m2"]);
+        // The ink before and after the box shares a keyframe, as it would with no box between.
+        assert_eq!(marks[0].frame, marks[2].frame);
         // A box let go after the last candidate is still timed at its release.
         assert!(
             selected
