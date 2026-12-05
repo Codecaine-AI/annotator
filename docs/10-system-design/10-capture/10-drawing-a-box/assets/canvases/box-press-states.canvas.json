@@ -99,7 +99,7 @@
       "color": "orange",
       "parentId": null,
       "geometry": {
-        "x": 1340,
+        "x": 1460,
         "y": 380,
         "width": 260,
         "height": 88
@@ -280,7 +280,7 @@
         "objectId": "abandoned",
         "anchor": "top"
       },
-      "label": "pause, stop, forget, or frame mismatch",
+      "label": "pause, stop, forget, or release [frame mismatch]",
       "style": "dashed",
       "arrow": "forward",
       "color": "red"
@@ -295,7 +295,7 @@
         "objectId": "abandoned",
         "anchor": "top"
       },
-      "label": "pause, stop, forget, or frame mismatch",
+      "label": "pause, stop, forget, or release [frame mismatch]",
       "style": "dashed",
       "arrow": "forward",
       "color": "red"
@@ -310,7 +310,7 @@
         "objectId": "abandoned",
         "anchor": "right"
       },
-      "label": "next press, press count, or timeout",
+      "label": "next press, count change, or timeout [press last]",
       "style": "dashed",
       "arrow": "forward",
       "color": "red"

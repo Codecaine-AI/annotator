@@ -548,7 +548,7 @@
       },
       "text": [
         {
-          "insert": "When the draw key comes up, the poller keeps live ink with two or more samples that reach 6 pt ("
+          "insert": "When the draw key comes up, the poller keeps live ink with at least two samples. One sample must be 6 pt ("
         },
         {
           "insert": "MIN_INK_SPAN_PT",
@@ -557,7 +557,7 @@
           }
         },
         {
-          "insert": ") from the first."
+          "insert": ") or more from the first."
         }
       ],
       "children": []
@@ -1033,7 +1033,7 @@
           }
         },
         {
-          "insert": ". A changed press count on a later drag or release also clears it, as does timeout recovery after a kept last event."
+          "insert": ". A changed press count on a later drag or release clears it, as does a tap timeout after a kept last event."
         }
       ],
       "children": []
