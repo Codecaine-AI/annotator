@@ -18,7 +18,8 @@
 //!   in and under an input too (a `contenteditable` editor is a text area): there the climb
 //!   keeps only place ids (`kind:value`) and reads nothing else, and the hit still keeps only
 //!   the input's role and name. A secure field, or an element under one, gives no place
-//!   (`gives_place`).
+//!   (`gives_place`), nor does a path where a failed read hides whether it has one
+//!   (`unsure_secure`).
 //!
 //! Text an app shows as static text (a code in a message, say) is kept: it is on the keyframe
 //! image too.
@@ -72,6 +73,23 @@ pub fn gives_place(chain: &[(String, String)]) -> bool {
     !chain.iter().any(|(role, subrole)| is_secure(role, subrole))
 }
 
+/// A read that failed or got no answer in time, as against an attribute with no value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadFailed;
+
+/// Whether an element may be a secure field that a failed read hides, so its path gives no
+/// place: its role could not be read, or it is an input whose subrole could not be read (a
+/// secure field may say so only in its subrole).
+pub fn unsure_secure(
+    role: &Result<Option<String>, ReadFailed>,
+    subrole: &Result<Option<String>, ReadFailed>,
+) -> bool {
+    match role {
+        Err(ReadFailed) => true,
+        Ok(role) => subrole.is_err() && is_input(role.as_deref().unwrap_or_default(), ""),
+    }
+}
+
 /// Whether an element's `AXValue` may be read at all: only static text shows its value as
 /// text on screen. Ask this before the read, so a typed value never leaves its app.
 pub fn reads_value(role: &str, subrole: &str) -> bool {
@@ -120,6 +138,14 @@ pub trait Tree {
     type Element: Clone;
     /// A string attribute; `None` when it is missing, empty or not a string.
     fn string(&self, element: &Self::Element, attribute: &'static str) -> Option<String>;
+    /// `string`, with `Err` when the read failed rather than found no value.
+    fn try_string(
+        &self,
+        element: &Self::Element,
+        attribute: &'static str,
+    ) -> Result<Option<String>, ReadFailed> {
+        Ok(self.string(element, attribute))
+    }
     /// A URL attribute (`AXURL`, `AXDocument`) as text.
     fn url(&self, element: &Self::Element, attribute: &'static str) -> Option<String>;
     /// A boolean attribute; `None` when it is missing or not a boolean. Never read as text.
@@ -601,8 +627,10 @@ pub fn target(target: &mut crate::model::TargetInfo) {
 #[cfg(test)]
 pub mod fake {
     use std::cell::RefCell;
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::time::Duration;
+
+    use super::ReadFailed;
 
     #[derive(Default)]
     pub struct FakeTree {
@@ -613,6 +641,8 @@ pub mod fake {
         pub reads: RefCell<Vec<(usize, &'static str)>>,
         /// How long each read takes.
         pub delay: Duration,
+        /// `(element, attribute)` reads that fail (`fail`).
+        failing: HashSet<(usize, &'static str)>,
     }
 
     impl FakeTree {
@@ -631,6 +661,11 @@ pub mod fake {
                 self.children[parent].push(id);
             }
             id
+        }
+
+        /// Makes each read of `attribute` on `element` fail, as on an app that gives no answer.
+        pub fn fail(&mut self, element: usize, attribute: &'static str) {
+            self.failing.insert((element, attribute));
         }
 
         /// Makes `child` a child of `parent` too (a tree that loops).
@@ -658,11 +693,22 @@ pub mod fake {
         type Element = usize;
 
         fn string(&self, element: &usize, attribute: &'static str) -> Option<String> {
+            self.try_string(element, attribute).ok().flatten()
+        }
+
+        fn try_string(
+            &self,
+            element: &usize,
+            attribute: &'static str,
+        ) -> Result<Option<String>, ReadFailed> {
             self.note(*element, attribute);
-            self.attributes[*element]
+            if self.failing.contains(&(*element, attribute)) {
+                return Err(ReadFailed);
+            }
+            Ok(self.attributes[*element]
                 .get(attribute)
                 .filter(|v| !v.trim().is_empty())
-                .cloned()
+                .cloned())
         }
 
         fn url(&self, element: &usize, attribute: &'static str) -> Option<String> {

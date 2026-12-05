@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::model::{Place, PlaceSource};
-use crate::privacy::Tree;
+use crate::privacy::{ReadFailed, Tree};
 
 #[cfg(target_os = "macos")]
 pub(crate) type AxElement = *const c_void;
@@ -164,21 +164,32 @@ impl Drop for Owned {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn attribute(element: AxElement, name: &'static str) -> Option<Owned> {
+    read_attribute(element, name).ok().flatten()
+}
+
+/// `attribute`, with `Err` for any answer but a value, `kAXErrorNoValue` and
+/// `kAXErrorAttributeUnsupported` (a timeout is `kAXErrorCannotComplete`).
+#[cfg(target_os = "macos")]
+fn read_attribute(element: AxElement, name: &'static str) -> Result<Option<Owned>, ReadFailed> {
     let key = CFString::from_static_string(name);
     let mut out: CFTypeRef = std::ptr::null();
     let status =
         unsafe { AXUIElementCopyAttributeValue(element, key.as_concrete_TypeRef(), &raw mut out) };
-    (status == 0 && !out.is_null()).then_some(Owned(out))
+    match status {
+        0 => Ok((!out.is_null()).then_some(Owned(out))),
+        -25212 | -25205 => Ok(None),
+        _ => Err(ReadFailed),
+    }
 }
 
 #[cfg(target_os = "macos")]
-fn string_attribute(element: AxElement, name: &'static str) -> Option<String> {
-    let value = attribute(element, name)?;
-    let value = unsafe { CFType::wrap_under_get_rule(value.0) };
-    value
-        .downcast::<CFString>()
-        .map(|s| s.to_string())
-        .filter(|s| !s.trim().is_empty())
+fn string_attribute(element: AxElement, name: &'static str) -> Result<Option<String>, ReadFailed> {
+    Ok(read_attribute(element, name)?.and_then(|value| {
+        unsafe { CFType::wrap_under_get_rule(value.0) }
+            .downcast::<CFString>()
+            .map(|s| s.to_string())
+            .filter(|s| !s.trim().is_empty())
+    }))
 }
 
 #[cfg(target_os = "macos")]
@@ -210,6 +221,14 @@ impl Tree for MacTree {
     type Element = Owned;
 
     fn string(&self, element: &Owned, attribute: &'static str) -> Option<String> {
+        string_attribute(element.0, attribute).ok().flatten()
+    }
+
+    fn try_string(
+        &self,
+        element: &Owned,
+        attribute: &'static str,
+    ) -> Result<Option<String>, ReadFailed> {
         string_attribute(element.0, attribute)
     }
 
@@ -413,13 +432,18 @@ fn look<T: Tree>(
 ) -> Option<(Hit, bool)> {
     let mut chain: Vec<(T::Element, String, String)> = Vec::new();
     let mut complete = false;
+    // A failed read may hide a secure field on the path: then no place.
+    let mut unsure = false;
     let mut next = Some(element);
     while let Some(at) = next.take() {
         if chain.len() >= MAX_ANCESTORS || (!chain.is_empty() && over()) {
             break;
         }
-        let role = tree.string(&at, "AXRole").unwrap_or_default();
-        let subrole = tree.string(&at, "AXSubrole").unwrap_or_default();
+        let role = tree.try_string(&at, "AXRole");
+        let subrole = tree.try_string(&at, "AXSubrole");
+        unsure |= crate::privacy::unsure_secure(&role, &subrole);
+        let (role, subrole) = (role.ok().flatten(), subrole.ok().flatten());
+        let (role, subrole) = (role.unwrap_or_default(), subrole.unwrap_or_default());
         let top = matches!(role.as_str(), "AXWindow" | "AXApplication");
         if !top {
             next = tree.element(&at, "AXParent");
@@ -490,21 +514,23 @@ fn look<T: Tree>(
     }
     // In or under an input the climb reads only place ids (`place_of`); a secure field gives
     // none (`crate::privacy::gives_place`).
-    if places && crate::privacy::gives_place(&roles) {
-        hit.place = Some(place_of(tree, &chain, bundle_id, over));
+    if places && !unsure && crate::privacy::gives_place(&roles) {
+        hit.place = place_of(tree, &chain, bundle_id, over);
     }
     Some((hit, bare))
 }
 
 /// Whether `id` names a place: `kind:value`, where the kind is a lowercase ASCII letter, then
 /// letters, digits and single hyphens between them, and the value is not empty. Ids that UI
-/// libraries make up (`:r1:`, `radix-:r1:`) do not match.
+/// libraries make up (`:r1:`, `radix-:r1:`) do not match. An id of more than `MAX_CHARS` is
+/// not one, never cut: 2 kept ids are equal only when the ids are.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub fn is_place_id(id: &str) -> bool {
     let Some((kind, value)) = id.split_once(':') else {
         return false;
     };
-    kind.starts_with(|c: char| c.is_ascii_lowercase())
+    id.chars().count() <= crate::privacy::MAX_CHARS
+        && kind.starts_with(|c: char| c.is_ascii_lowercase())
         && kind.split('-').all(|part| {
             !part.is_empty()
                 && part
@@ -520,14 +546,14 @@ pub fn is_place_id(id: &str) -> bool {
 /// selected. It reads nothing else, so it may climb through an input (a `contenteditable`
 /// editor): an id there is a reference the app set, not typed text, and an id that is not a
 /// place id is never kept. The caller made sure no secure field is in `chain`. Stops reading
-/// when `over`.
+/// when `over`. `None` when an id read failed: that id may be the nearest.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn place_of<T: Tree>(
     tree: &T,
     chain: &[(T::Element, String, String)],
     bundle_id: Option<&str>,
     over: &dyn Fn() -> bool,
-) -> Place {
+) -> Option<Place> {
     let mut place = Place {
         app: bundle_id.and_then(crate::privacy::text),
         ..Place::default()
@@ -542,9 +568,10 @@ fn place_of<T: Tree>(
                 break 'climb;
             }
             let Some(id) = tree
-                .string(element, attribute)
+                .try_string(element, attribute)
+                .ok()?
+                .filter(|raw| is_place_id(raw))
                 .and_then(|raw| crate::privacy::text(&raw))
-                .filter(|id| is_place_id(id))
             else {
                 continue;
             };
@@ -578,7 +605,7 @@ fn place_of<T: Tree>(
     } else {
         PlaceSource::None
     };
-    place
+    Some(place)
 }
 
 /// The element at a global point (physical pixels) from UI Automation, looking past Scrawl's own
@@ -637,7 +664,8 @@ type Job = (u64, Target, Vec<(f64, f64)>);
 pub struct Found {
     /// The results, in the order they came.
     hits: Vec<Hit>,
-    /// Its points not looked up in time yet: one of them may name another block.
+    /// Its points not looked up yet (late, failed or with no place read): one of them may name
+    /// another block.
     left: usize,
 }
 
@@ -866,9 +894,9 @@ fn mark_place(found: &Found) -> Option<Place> {
 }
 
 /// Looks at each point in turn (`lookup`, which stops reading at the deadline it is given) and
-/// hands each result to `land` as it comes, with whether the point was looked up in time. One
-/// point has `LOOKUP_BUDGET` and always counts as in time. A mark's points share `MARK_BUDGET`:
-/// a point looked up late, or not at all, is left (`Found::left`).
+/// hands each result to `land` as it comes, with whether the point was looked up. One point has
+/// `LOOKUP_BUDGET` and always counts. A mark's points share `MARK_BUDGET`: a point looked up
+/// late, not at all, or whose lookup failed (no hit, or no place read) is left (`Found::left`).
 fn probe_points(
     points: &[(f64, f64)],
     now: &dyn Fn() -> Instant,
@@ -883,7 +911,8 @@ fn probe_points(
         }
         let hit = lookup(x, y, deadline);
         // A lookup that ran out of time stopped reading: the clock is past the deadline.
-        land(hit, !mark || now() <= deadline);
+        let read = hit.as_ref().is_some_and(|hit| hit.place.is_some());
+        land(hit, !mark || (now() <= deadline && read));
     }
 }
 
@@ -2318,5 +2347,160 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(old.place, None);
+    }
+
+    /// window › block:login › a text field with `subrole` (`fails`: its subrole read fails).
+    fn field_hit(subrole: Option<&'static str>, fails: bool) -> Hit {
+        let mut tree = FakeTree::default();
+        let window = tree.add(None, &[("AXRole", "AXWindow")]);
+        let block = tree.add(
+            Some(window),
+            &[("AXRole", "AXGroup"), ("AXDOMIdentifier", "block:login")],
+        );
+        let mut attributes = vec![
+            ("AXRole", "AXTextField"),
+            ("AXDescription", "Password"),
+            ("AXDOMIdentifier", "field:password"),
+        ];
+        attributes.extend(subrole.map(|subrole| ("AXSubrole", subrole)));
+        let field = tree.add(Some(block), &attributes);
+        if fails {
+            tree.fail(field, "AXSubrole");
+        }
+        lookup_point(&tree, at(field, Some(APP)), &|| None, true, &never, &|| {}).unwrap()
+    }
+
+    #[test]
+    fn privacy_a_text_field_whose_subrole_cannot_be_read_gives_no_place() {
+        // A secure field may say so only in its subrole: a failed read may hide one.
+        let failed = field_hit(None, true);
+        assert_eq!(failed.place, None);
+        // The hit names the field as before.
+        assert_eq!(
+            (failed.role.as_str(), failed.label.as_deref()),
+            ("text field", Some("Password"))
+        );
+        // Read, and the field has no subrole: a plain text field gives its place.
+        let plain = field_hit(None, false);
+        assert_eq!(plain.label, failed.label);
+        let place = plain.place.unwrap();
+        assert_eq!(place.id.as_deref(), Some("field:password"));
+        assert_eq!(place.block.as_deref(), Some("block:login"));
+        assert_eq!(field_hit(Some("AXSecureTextField"), false).place, None);
+    }
+
+    #[test]
+    fn place_a_failed_read_of_a_role_or_an_id_gives_no_place_never_an_outer_one() {
+        let failed = |element: fn(&Docs) -> usize, attribute| {
+            let mut docs = docs();
+            let at = element(&docs);
+            docs.tree.fail(at, attribute);
+            place_at(&docs.tree, docs.text, Some(APP))
+        };
+        let intro = |d: &Docs| crate::privacy::Tree::element(&d.tree, &d.text, "AXParent").unwrap();
+        // The text's block id can't be read: `block:outer` would be a guess.
+        assert_eq!(failed(intro, "AXDOMIdentifier"), None);
+        assert_eq!(failed(|d| d.text, "AXRole"), None);
+        // A group's subrole that can't be read changes nothing: a group is no input.
+        let place = failed(intro, "AXSubrole").unwrap();
+        assert_eq!(place.block.as_deref(), Some("block:intro"));
+    }
+
+    /// One mark's results over 3 points, each lookup in time on a clock that stands still.
+    fn mark_over(results: [Option<Hit>; 3]) -> Place {
+        let start = Instant::now();
+        let mut found = Found {
+            hits: Vec::new(),
+            left: 3,
+        };
+        probe_points(
+            &[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)],
+            &|| start,
+            &|x, _, _| results[x as usize].clone(),
+            &mut |hit, done| {
+                found.hits.extend(hit);
+                found.left -= usize::from(done);
+            },
+        );
+        mark_place(&found).unwrap()
+    }
+
+    #[test]
+    fn place_a_mark_point_whose_lookup_failed_is_not_finished() {
+        let role_only = || {
+            Some(Hit {
+                role: "group".into(),
+                ..Hit::default()
+            })
+        };
+        let block = |id| Some(placed(Some(id), None));
+        let space = || Some(placed(None, None));
+        // A lookup that failed (no hit, or a hit with no place read) may be on another block.
+        for failed in [None, role_only()] {
+            let place = mark_over([failed.clone(), block("block:a"), space()]);
+            assert_eq!(place.source, PlaceSource::None);
+            assert_eq!((place.id, place.block), (None, None));
+            // 2 different blocks are a conflict all the same.
+            let place = mark_over([block("block:a"), failed, block("block:b")]);
+            assert_eq!(place.source, PlaceSource::Conflict);
+        }
+        // 3 points read, 1 on a block and 2 on empty space: that block.
+        let place = mark_over([space(), block("block:a"), space()]);
+        assert_eq!(place.source, PlaceSource::Accessibility);
+        assert_eq!(place.block.as_deref(), Some("block:a"));
+    }
+
+    #[test]
+    fn place_an_id_of_more_than_200_characters_is_not_a_place_id_and_is_never_cut() {
+        let id = |chars: usize, end: &str| format!("block:{}{end}", "x".repeat(chars - 7));
+        let (exact, long) = (id(200, "e"), id(201, "e"));
+        assert_eq!((exact.chars().count(), long.chars().count()), (200, 201));
+        assert!(is_place_id(&exact));
+        assert!(!is_place_id(&long));
+        // window › web area › doc:p1 › block:outer › 2 long blocks › text in each, and a block
+        // of exactly 200 characters › text.
+        let mut tree = FakeTree::default();
+        let window = tree.add(None, &[("AXRole", "AXWindow")]);
+        let web = tree.add(
+            Some(window),
+            &[("AXRole", "AXWebArea"), ("AXURL", "https://docs.dev/p")],
+        );
+        let page = tree.add(
+            Some(web),
+            &[("AXRole", "AXGroup"), ("AXDOMIdentifier", "doc:p1")],
+        );
+        let text_in = |tree: &mut FakeTree, block: &str| {
+            let group = tree.add(
+                Some(page),
+                &[("AXRole", "AXGroup"), ("AXDOMIdentifier", block)],
+            );
+            tree.add(Some(group), &[("AXRole", "AXStaticText")])
+        };
+        let (a, b) = (
+            text_in(&mut tree, &id(201, "a")),
+            text_in(&mut tree, &id(201, "b")),
+        );
+        let whole = text_in(&mut tree, &exact);
+        let place = |element| place_at(&tree, element, Some(APP)).unwrap();
+        assert_eq!(place(whole).block.as_deref(), Some(exact.as_str()));
+        // The climb takes the parent's id; neither long block is kept, so a mark over both
+        // claims no block they would seem to share.
+        let (pa, pb) = (place(a), place(b));
+        assert_eq!(
+            (pa.id.as_deref(), pa.block.as_deref()),
+            (Some("doc:p1"), None)
+        );
+        assert_eq!(pa, pb);
+        let hit = |place| Hit {
+            place: Some(place),
+            ..Hit::default()
+        };
+        let mark = mark_place(&Found {
+            hits: vec![hit(pa), hit(pb)],
+            left: 0,
+        })
+        .unwrap();
+        assert_eq!(mark.block, None);
+        assert!(!format!("{mark:?}").contains("xxx"));
     }
 }

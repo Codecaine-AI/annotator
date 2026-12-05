@@ -146,16 +146,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The value after the first colon must not be empty. Annotator keeps up to 200 characters of the id ("
-        },
-        {
-          "insert": "privacy::MAX_CHARS",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ") and passes it through "
+          "insert": "The value after the first colon must not be empty, and Annotator passes a kept id through "
         },
         {
           "insert": "privacy::text",
@@ -164,7 +155,16 @@
           }
         },
         {
-          "insert": "."
+          "insert": ". An id of more than 200 characters ("
+        },
+        {
+          "insert": "privacy::MAX_CHARS",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") is not read, so Annotator never keeps a cut id."
         }
       ],
       "children": []
