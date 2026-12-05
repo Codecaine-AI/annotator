@@ -1981,7 +1981,6 @@ fn run_global_hid_poller(telemetry: Arc<SharedCaptureTelemetry>) {
             continue;
         }
 
-        // A box press whose release the key tap missed ends here (`note_left_button`).
         telemetry.note_left_button(buttons[0]);
         let Some(loc) = current_mouse_location() else {
             continue;
@@ -2002,7 +2001,9 @@ fn run_global_hid_poller(telemetry: Arc<SharedCaptureTelemetry>) {
 
         let pure_shift = draws(draw, held) && !await_shift_release;
         // Hold the draw modifier + move inside the capture target = draw a persistent stroke.
-        prev_shift_ink = track_shift_ink(&telemetry, (loc.x, loc.y), pure_shift, prev_shift_ink);
+        track_shift_ink(&telemetry, (loc.x, loc.y), pure_shift, prev_shift_ink);
+
+        prev_shift_ink = pure_shift;
     }
 }
 
