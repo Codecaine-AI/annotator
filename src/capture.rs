@@ -610,7 +610,8 @@ struct PinPress {
     box_mark: bool,
     /// Where the pointer is on the press's drag (global points), as the key tap saw it.
     at: (f64, f64),
-    /// The drag went past the pin distance (`CLICK_SLOP_PT`): the press is a box, and the ink
+    /// The drag spans a box, both sides at the pin distance or more (`spans_box`): the press is
+    /// a box, and the ink
     /// of its hold is gone.
     boxed: bool,
 }
@@ -1865,7 +1866,7 @@ impl SharedCaptureTelemetry {
         }
         press.at = (screen_x, screen_y);
         self.keep_pointer(press.at);
-        if !press.boxed && past_pin_distance((press.x, press.y), press.at) {
+        if !press.boxed && spans_box((press.x, press.y), press.at) {
             press.boxed = true;
             // Lock order: `shift_press`, then `live_ink` (as in `track_shift_ink`).
             *self
@@ -1929,7 +1930,7 @@ impl SharedCaptureTelemetry {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
-    /// Whether a box is being dragged: a kept press past the pin distance, with the left button
+    /// Whether a box is being dragged: a kept press that spans a box, with the left button
     /// down as the poller last saw it.
     fn box_live(press: Option<PinPress>, left_down: bool) -> bool {
         left_down && press.is_some_and(|p| p.boxed)
@@ -2088,11 +2089,16 @@ impl SharedCaptureTelemetry {
             // The tap kept the release too, so the system still reports the pointer as before.
             self.keep_pointer((screen_x, screen_y));
         }
-        if box_mark && (boxed || past_pin_distance((x0, y0), (screen_x, screen_y))) {
+        if box_mark && (boxed || spans_box((x0, y0), (screen_x, screen_y))) {
             self.commit_box(t0, (x0, y0), t_ms, (screen_x, screen_y));
             return true;
         }
-        if !is_pin_click((t0, x0, y0), (t_ms, screen_x, screen_y)) {
+        // A box-mark press that spans no box: a quick one flicked under `FLICK_MAX_PT` is a
+        // click too.
+        let flick = box_mark
+            && t_ms.saturating_sub(t0) <= PIN_MAX_PRESS_MS
+            && ((screen_x - x0).hypot(screen_y - y0) as f32) < FLICK_MAX_PT;
+        if !flick && !is_pin_click((t0, x0, y0), (t_ms, screen_x, screen_y)) {
             return true;
         }
         // ⇧ draws as it's held. A line drawn before the press is kept without the click's
@@ -2456,11 +2462,17 @@ const PIN_MAX_PRESS_MS: u64 = 1_000;
 /// Ink spanning less than this (points) is a stationary ⇧ tap, not a stroke.
 const MIN_INK_SPAN_PT: f32 = 6.0;
 
-/// Whether a pointer at `at` is the pin distance (`CLICK_SLOP_PT`) or more from `from`
-/// (global points): a press dragged that far is no click.
-fn past_pin_distance(from: (f64, f64), at: (f64, f64)) -> bool {
-    ((at.0 - from.0).hypot(at.1 - from.1) as f32) >= CLICK_SLOP_PT
+/// Whether a press from `from` to `at` (global points) spans a box: both its sides reach the
+/// pin distance (`CLICK_SLOP_PT`). A thinner drag is no box, so a click flicked sideways stays
+/// a click and a long thin drag stays ink.
+fn spans_box(from: (f64, f64), at: (f64, f64)) -> bool {
+    ((at.0 - from.0).abs() as f32) >= CLICK_SLOP_PT
+        && ((at.1 - from.1).abs() as f32) >= CLICK_SLOP_PT
 }
+
+/// A quick box-mark press that spans no box drops a pin when it moved less than this (points),
+/// twice the pin distance: a click flicked sideways. Past it, a thin drag is ink, as on main.
+const FLICK_MAX_PT: f32 = 2.0 * CLICK_SLOP_PT;
 
 /// Whether a ⇧-press (`t`, global `x`, `y`) let go at `up` is a ⇧-click, which drops a pin.
 fn is_pin_click(down: (u64, f64, f64), up: (u64, f64, f64)) -> bool {
@@ -4189,6 +4201,34 @@ mod tests {
             ]
         );
         assert_eq!(strokes[0].normalized_points()[1], [1.0, 0.6]);
+    }
+
+    /// A box needs both its sides at the pin distance: a quick click flicked sideways drops a
+    /// pin, and a long thin drag is no box (the poller's ink, as on main).
+    #[test]
+    fn a_flicked_click_is_a_pin_and_a_thin_drag_is_no_box() {
+        let telemetry = session(1000.0, 1000.0);
+        let draw = telemetry.draw_mask();
+        telemetry.box_mark.store(true, Ordering::Release);
+        // Ford's flick: 14.7 by 2.2 points in 77 ms.
+        assert!(telemetry.block_press(100.0, 100.0, draw, || false));
+        telemetry.note_left_button(true);
+        telemetry.drag_press(114.7, 102.2);
+        assert_eq!(telemetry.box_preview(), None);
+        assert!(telemetry.release_press(114.7, 102.2));
+        // A thin drag 200 points long.
+        assert!(telemetry.block_press(300.0, 300.0, draw, || false));
+        telemetry.drag_press(500.0, 305.0);
+        assert_eq!(telemetry.box_preview(), None);
+        assert!(telemetry.release_press(500.0, 305.0));
+        telemetry.note_left_button(false);
+
+        let (_, strokes) = telemetry.finish_session();
+        let kinds: Vec<_> = strokes
+            .iter()
+            .map(|s| (s.boxed, s.pin, s.normalized_points()[0]))
+            .collect();
+        assert_eq!(kinds, vec![(false, Some(1), [0.1, 0.1])]);
     }
 
     /// The key tap keeps a box press's drag and release from the system, which goes on
