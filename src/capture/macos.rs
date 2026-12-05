@@ -1740,7 +1740,13 @@ fn left_button_kept(telemetry: &SharedCaptureTelemetry, event_type: u32, event: 
         }
         EVENT_LEFT_MOUSE_DRAGGED => {
             telemetry.check_kept_press(left_downs());
-            telemetry.press_blocked()
+            let kept = telemetry.press_blocked();
+            if kept {
+                // A kept press can become a box as it is dragged (`drag_press`).
+                let loc = unsafe { CGEventGetLocation(event) };
+                telemetry.drag_press(loc.x, loc.y);
+            }
+            kept
         }
         EVENT_LEFT_MOUSE_UP => {
             telemetry.check_kept_press(left_downs());
