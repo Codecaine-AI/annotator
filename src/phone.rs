@@ -550,7 +550,8 @@ pub fn build_movie_bundle(
                         &crate::model::TranscriptData::default(),
                         budget,
                     );
-                    if preview.len() == budget
+                    // Boxes take keyframes past the budget (`select_keyframes`).
+                    if preview.len() >= budget
                         && preview
                             .iter()
                             .all(|(k, _)| k.reason == crate::model::KeyframeReason::Mark)

@@ -299,13 +299,13 @@ fn group_marks(
         })
     };
     let mut costs: Vec<Option<(bool, f32)>> = (0..groups.len()).map(|k| cost(&groups, k)).collect();
-    // Each box keeps a keyframe of its own (`select_keyframes` takes them past the budget), so the
-    // other marks merge down to the budget that is left.
+    // Each box keeps a keyframe of its own on top of the budget (`select_keyframes`), so the other
+    // marks merge down to the whole budget, as with no box.
     let boxes = groups
         .iter()
         .filter(|g| marks[g[0]].shape == Shape::Box)
         .count();
-    let budget = budget.saturating_sub(boxes).max(1) + boxes;
+    let budget = budget + boxes;
     while groups.len() > budget {
         let Some(k) = (1..groups.len())
             .filter_map(|k| costs[k].map(|cost| (k, cost)))
@@ -729,11 +729,10 @@ pub fn select_keyframes(
     };
     let mut pending: Vec<Option<Candidate>> = candidates.into_iter().map(Some).collect();
     let mut selected: Vec<Candidate> = Vec::new();
-    // Every box keeps its own keyframe, past the budget if it must, and the other marks keep what
-    // the boxes leave of it (at least one), as `group_marks` merged them to.
+    // Every box keeps its own keyframe on top of the budget, and the other marks and flags keep
+    // the whole budget, as with no box.
     let boxed = |c: &Candidate| !c.marks.is_empty() && marks[c.marks[0]].shape == Shape::Box;
-    let boxes = pending.iter().flatten().filter(|c| boxed(c)).count();
-    let mut others = max_keyframes.saturating_sub(boxes).max(1);
+    let mut others = max_keyframes;
     for slot in pending.iter_mut() {
         let Some(candidate) = slot.as_ref().filter(|c| !c.marks.is_empty()) else {
             break;
@@ -797,10 +796,11 @@ pub fn select_keyframes(
             let mark_id = candidate.marks.first().map(|&j| marks[j].id.clone());
             let frame = frames[candidate.frame];
             // A box's keyframe is at its release exactly, so the full-size frame decoded for it
-            // (`main::finalize_capture_bundle`) is the screen as it was let go, not the next
-            // candidate's. Its candidate is the first frame from then on.
+            // (`main::finalize_capture_bundle`) is the screen as it was let go, not a candidate's
+            // from after it or, past the last candidate, from before it. Its candidate is the
+            // first frame from then on, else the last.
             let t = match candidate.marks.first().map(|&j| &marks[j]) {
-                Some(m) if m.shape == Shape::Box => m.t1.min(frame.t_ms),
+                Some(m) if m.shape == Shape::Box => m.t1,
                 _ => frame.t_ms,
             };
             (
@@ -1050,7 +1050,12 @@ mod tests {
             strokes: vec![1],
             ..mark("m2", 2200)
         };
-        let mut marks = vec![mark("m1", 2000), boxed, mark("m3", 2400)];
+        let late = Mark {
+            shape: Shape::Box,
+            strokes: vec![2],
+            ..mark("m4", 2600)
+        };
+        let mut marks = vec![mark("m1", 2000), boxed, mark("m3", 2400), late];
         let selected =
             select_keyframes(&frames, &[], &mut marks, &[], &TranscriptData::default(), 5);
         let own = selected
@@ -1070,11 +1075,17 @@ mod tests {
             .map(|m| m.id.as_str())
             .collect();
         assert_eq!(shared, ["m2"]);
+        // A box let go after the last candidate is still timed at its release.
+        assert!(
+            selected
+                .iter()
+                .any(|(k, _)| k.mark_id.as_deref() == Some("m4") && k.t == 2600)
+        );
         assert!(marks.iter().all(|m| m.frame.is_some()));
     }
 
     /// Boxes never share a keyframe, so a short capture with more boxes than the budget still
-    /// frames each one, and the other marks merge down to fit beside them.
+    /// frames each one, on top of the budget: the flags and ink keep theirs as with no box.
     #[test]
     fn every_box_keeps_its_keyframe_past_the_budget() {
         let frames: Vec<_> = (0..10).map(|i| frame(i * 1000, 255)).collect();
@@ -1082,9 +1093,16 @@ mod tests {
             shape: Shape::Box,
             ..mark(&format!("b{i}"), 1000 + i * 1000)
         };
+        let flag = |id: &str, t: u64| Mark {
+            shape: Shape::Flag,
+            strokes: Vec::new(),
+            ..mark(id, t)
+        };
         let mut marks: Vec<Mark> = (0..7).map(boxed).collect();
         marks.push(mark("m1", 9_000));
         marks.push(mark("m2", 9_100));
+        marks.push(flag("f1", 300));
+        marks.push(flag("f2", 600));
         let selected = select_keyframes(
             &frames,
             &[],
@@ -1097,7 +1115,8 @@ mod tests {
         let boxes: std::collections::HashSet<_> = marks[..7].iter().map(|m| &m.frame).collect();
         assert_eq!(boxes.len(), 7);
         assert_eq!(marks[7].frame, marks[8].frame);
-        assert_eq!(selected.len(), 8);
+        assert_ne!(marks[9].frame, marks[10].frame);
+        assert_eq!(selected.len(), 10);
     }
 
     #[test]
