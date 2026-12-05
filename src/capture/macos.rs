@@ -1982,9 +1982,12 @@ fn run_global_hid_poller(telemetry: Arc<SharedCaptureTelemetry>) {
         }
 
         telemetry.note_left_button(buttons[0]);
-        let Some(loc) = current_mouse_location() else {
+        let Some(polled) = current_mouse_location() else {
             continue;
         };
+        // While the key tap keeps a box press, the system's reading lags (`true_pointer`).
+        let (x, y) = telemetry.true_pointer((polled.x, polled.y));
+        let loc = CGPoint { x, y };
         *telemetry
             .pointer_screen
             .lock()
@@ -1994,7 +1997,7 @@ fn run_global_hid_poller(telemetry: Arc<SharedCaptureTelemetry>) {
             &telemetry,
             &mut prev_buttons,
             buttons,
-            (loc.x, loc.y),
+            (polled.x, polled.y),
             draws(draw, held) && !await_shift_release,
             |x, y| telemetry.on_scrawl_window(x, y),
         );
