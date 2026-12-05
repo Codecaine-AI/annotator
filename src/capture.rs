@@ -1907,8 +1907,12 @@ impl SharedCaptureTelemetry {
             }
         }
         *up = None;
+        // The key tap may have claimed this release already (`release_press`): then it ends
+        // the press, where it was let go.
+        if !self.blocked_press.swap(false, Ordering::AcqRel) {
+            return;
+        }
         *press = None;
-        self.blocked_press.store(false, Ordering::Release);
         drop(up);
         drop(press);
         scrawl_log("box press: the key tap missed its release; ending it");
@@ -2545,6 +2549,8 @@ fn track_shift_ink(
     let mut prev_shift_ink = prev_shift_ink;
     if telemetry.ink_let_go.swap(false, Ordering::AcqRel) {
         prev_shift_ink = false;
+        // The hold is over: its cursor dot goes, and comes back below if the key is down now.
+        telemetry.shift_held.store(false, Ordering::Release);
         let finished = telemetry
             .live_ink
             .lock()
@@ -4268,6 +4274,53 @@ mod tests {
                 (true, [0.6, 0.6]),
                 (false, [0.5, 0.5]),
                 (false, [0.56, 0.5])
+            ]
+        );
+    }
+
+    /// A release the key tap claims as the missed-release wait runs out stays the tap's, so
+    /// the box ends where it was let go; and once a box press ends, a draw key that is up in
+    /// the first poll after it takes the cursor dot away.
+    #[test]
+    fn a_box_release_the_tap_claimed_and_a_late_let_go_end_as_main() {
+        let telemetry = session(1000.0, 1000.0);
+        let draw = telemetry.draw_mask();
+        telemetry.box_mark.store(true, Ordering::Release);
+
+        assert!(telemetry.block_press(100.0, 100.0, draw, || false));
+        telemetry.drag_press(300.0, 300.0);
+        let t = telemetry.elapsed_ms();
+        telemetry.note_left_button_at(false, t);
+        // The tap's release claims the press (`release_press`), and the wait runs out before it
+        // takes it.
+        assert!(telemetry.blocked_press.swap(false, Ordering::AcqRel));
+        telemetry.note_left_button_at(false, t + MISSED_UP_MS);
+        assert!(telemetry.box_preview().is_some(), "the press is the tap's");
+        assert!(telemetry.end_press(t + MISSED_UP_MS, 350.0, 350.0, true));
+
+        // A line, a long still press, the draw key let go and held again, then the mouse and
+        // the key both up before the next poll.
+        let mut held = track_shift_ink(&telemetry, (500.0, 500.0), true, false);
+        held = track_shift_ink(&telemetry, (520.0, 500.0), true, held);
+        assert!(telemetry.block_press(520.0, 500.0, draw, || false));
+        held = track_shift_ink(&telemetry, (520.0, 500.0), false, held);
+        held = track_shift_ink(&telemetry, (520.0, 500.0), true, held);
+        let t0 = telemetry.elapsed_ms();
+        assert!(telemetry.end_press(t0 + 2 * PIN_MAX_PRESS_MS, 521.0, 500.0, true));
+        telemetry.forget_press();
+        assert!(!track_shift_ink(&telemetry, (521.0, 500.0), false, held));
+        assert!(!telemetry.shift_held.load(Ordering::Acquire));
+
+        let (_, strokes) = telemetry.finish_session();
+        let kinds: Vec<_> = strokes
+            .iter()
+            .map(|s| (s.boxed, s.normalized_points()))
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                (true, vec![[0.1, 0.1], [0.35, 0.35]]),
+                (false, vec![[0.5, 0.5], [0.52, 0.5]]),
             ]
         );
     }
