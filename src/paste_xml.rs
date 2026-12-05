@@ -383,9 +383,11 @@ fn place_tags(bundle: &ScrawlBundle) -> Vec<(u64, String)> {
         .iter()
         .filter(|s| !s.laser)
         .filter_map(|stroke| {
-            let of = stroke
-                .pin
-                .map_or_else(|| "mark".to_owned(), |n| format!("pin {n}"));
+            let of = match stroke.pin {
+                Some(n) => format!("pin {n}"),
+                None if stroke.boxed => "box".to_owned(),
+                None => "mark".to_owned(),
+            };
             stroke.place.as_ref().map(|place| (of, stroke.t0, place))
         });
     let mut tags: Vec<(u64, String)> = clicks
@@ -572,6 +574,46 @@ mod tests {
         assert!(!out.contains("x 0.36"), "{out}");
     }
 
+    /// A box reads as `boxed` and what it holds, with no coordinates, and its place line is for
+    /// the box, so an agent can pair the two.
+    #[test]
+    fn a_box_reads_as_a_boxed_line_and_its_place_is_for_the_box() {
+        let mut boxed = mark("m1", "box", 4000, [0.55, 0.45, 0.98, 0.85], None);
+        boxed["on"] = "group “Sidebar”".into();
+        let frames = serde_json::json!([{
+            "index": 1, "t": 4100, "reason": "mark", "file": "frames/frame-01.png",
+            "event": "boxed region x 0.55–0.98, y 0.45–0.85 over group “Sidebar”", "markId": "m1"
+        }]);
+        let mut b = bundle(serde_json::json!([boxed]), frames);
+        b.strokes = vec![Stroke {
+            t0: 4000,
+            t1: 4100,
+            fw: 1000,
+            fh: 1000,
+            on: Some("group “Sidebar”".into()),
+            pin: None,
+            laser: false,
+            boxed: true,
+            place: Some(Place {
+                block: Some("block:side".into()),
+                id: Some("block:side".into()),
+                source: PlaceSource::Accessibility,
+                ..Place::default()
+            }),
+            pts: vec![9_800, 8_500, 0, 5_500, 4_500, 100],
+        }];
+        let out = summary_xml(&b, std::path::Path::new("/b.scrawl"), true);
+        assert!(
+            out.contains("            <marks>\n                - 0:04 boxed group “Sidebar”\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<place for=\"box\" t=\"0:04\" source=\"accessibility\" id=\"block:side\" block=\"block:side\" />"),
+            "{out}"
+        );
+        assert!(!out.contains("0.55") && !out.contains("0.98"), "{out}");
+    }
+
     #[test]
     fn places_are_typed_fields_in_scrawl_json_and_the_paste() {
         let mut b = bundle(
@@ -607,6 +649,7 @@ mod tests {
             on: None,
             pin,
             laser: false,
+            boxed: false,
             place,
             pts: vec![5000, 5000, 0],
         };

@@ -1034,6 +1034,7 @@ pub fn import(
                 on: None,
                 pin: None,
                 laser: false,
+                boxed: false,
                 pts,
                 place: None,
             })

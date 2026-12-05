@@ -1959,6 +1959,7 @@ impl SharedCaptureTelemetry {
             on: None,
             pin: Some(number),
             laser: false,
+            boxed: false,
             pts: vec![
                 (nx * SCALE as f32).round() as i32,
                 (ny * SCALE as f32).round() as i32,
@@ -2347,6 +2348,7 @@ fn track_shift_ink(
             on: None,
             pin: None,
             laser: false,
+            boxed: false,
             pts: Vec::new(),
             place: None,
         });
@@ -3089,6 +3091,7 @@ mod tests {
             on: None,
             pin: None,
             laser: false,
+            boxed: false,
             pts: pts.iter().flat_map(|&(x, y, t)| [x, y, t]).collect(),
             place: None,
         };

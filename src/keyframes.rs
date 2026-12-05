@@ -227,7 +227,9 @@ fn group_marks(
             .find(|(f, _)| *f == at[i])
             .map(|(_, grid)| grid)
     };
-    let drawn = |group: &[usize]| marks[group[0]].shape != Shape::Flag;
+    // A box shows what it held when it was let go, on a keyframe of its own.
+    let alone = |i: usize| matches!(marks[i].shape, Shape::Flag | Shape::Box);
+    let mergeable = |group: &[usize]| !alone(group[0]);
     let ink = |group: &[usize]| group.iter().map(|&i| marks[i].strokes.len()).sum::<usize>();
     // How far the screen around the marks' ink was, as each was drawn, from the screen at
     // `last`, where the keyframe will be.
@@ -269,8 +271,8 @@ fn group_marks(
         };
         match groups.last_mut() {
             Some(group)
-                if marks[i].shape != Shape::Flag
-                    && drawn(group)
+                if !alone(i)
+                    && mergeable(group)
                     && marks[i].t1.saturating_sub(marks[group[0]].t0) <= GROUP_MS
                     && ink(group) + marks[i].strokes.len() <= GROUP_STROKES
                     && !acted(*group.last().unwrap())
@@ -283,9 +285,9 @@ fn group_marks(
     }
     // `costs[k]` ranks merging group `k` into `k - 1`: on one screen by the ink they'd carry
     // together, so same-screen merges stay balanced, else by how far the screens differ. Flags
-    // never merge.
+    // and boxes never merge.
     let cost = |groups: &[Vec<usize>], k: usize| {
-        if k == 0 || !drawn(&groups[k - 1]) || !drawn(&groups[k]) {
+        if k == 0 || !mergeable(&groups[k - 1]) || !mergeable(&groups[k]) {
             return None;
         }
         let merged = [&groups[k - 1][..], &groups[k]].concat();
@@ -1002,6 +1004,34 @@ mod tests {
                 .iter()
                 .all(|m| m.frame.as_deref() == Some("frames/frame-02.png"))
         );
+    }
+
+    /// Marks on one screen share a keyframe, but a box gets its own, cut at its release, with ink
+    /// drawn just before and just after it kept out of that frame.
+    #[test]
+    fn a_box_gets_its_own_keyframe_at_its_release() {
+        let frames: Vec<_> = [0, 1000, 2000, 2200, 2400].map(|t| frame(t, 255)).to_vec();
+        let boxed = Mark {
+            shape: Shape::Box,
+            strokes: vec![1],
+            ..mark("m2", 2200)
+        };
+        let mut marks = vec![mark("m1", 2000), boxed, mark("m3", 2400)];
+        let selected =
+            select_keyframes(&frames, &[], &mut marks, &[], &TranscriptData::default(), 5);
+        let own = selected
+            .iter()
+            .find(|(k, _)| k.mark_id.as_deref() == Some("m2"))
+            .map(|(k, _)| k)
+            .unwrap();
+        assert_eq!((own.t, own.reason), (2200, KeyframeReason::Mark));
+        let shared: Vec<_> = marks
+            .iter()
+            .filter(|m| m.frame.as_deref() == Some(own.file.as_str()))
+            .map(|m| m.id.as_str())
+            .collect();
+        assert_eq!(shared, ["m2"]);
+        assert!(marks.iter().all(|m| m.frame.is_some()));
     }
 
     #[test]
