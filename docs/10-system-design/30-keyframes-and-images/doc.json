@@ -672,7 +672,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Flags stay on their own, and no other keyframe cuts into the span of a group with more than one mark."
+          "insert": "Flags stay on their own, and no other keyframe cuts into the span of a group with more than one mark. A box keyframe is the one exception, and it can fall inside such a span."
         }
       ],
       "children": []
@@ -1447,7 +1447,7 @@
         "rows": [
           [
             "Grouping",
-            "Each box gets a keyframe of its own. The other marks group and merge exactly as if no box were there.",
+            "Each box gets a keyframe of its own, which can fall inside the span of another mark group. The other marks group and merge exactly as if no box were there.",
             [
               {
                 "insert": "keyframes::group_marks",
@@ -1459,7 +1459,7 @@
           ],
           [
             "Budget",
-            "Boxes take keyframes on top of the budget. The other marks and flags keep the whole budget.",
+            "Boxes take keyframes on top of the budget for marks and flags, and the other marks keep that whole budget. The selected boxes still count toward the cap of the later pass that adds click, scene-change and speech keyframes.",
             [
               {
                 "insert": "keyframes::select_keyframes",
@@ -1521,7 +1521,7 @@
           ],
           [
             "Video export",
-            "Four edge strokes, shown at the release and faded with the mark.",
+            "Four edge strokes, shown at the release and faded with the mark. A box too thin to have an inside exports as one filled strip.",
             [
               {
                 "insert": "export::ink::box_edges",
@@ -1533,7 +1533,7 @@
           ],
           [
             "Auto-crop",
-            "The crop of the box's keyframe keeps the box plus 32 pt, clipped to the capture.",
+            "The crop of the box's keyframe keeps the box plus 32 pt, clipped to the capture. Auto-crop writes no separate box crop file.",
             [
               {
                 "insert": "autocrop::keep_boxes",
@@ -1562,7 +1562,16 @@
       "props": {},
       "text": [
         {
-          "insert": "Because the keyframe's time is the release, the full-size frame decoded for it shows the screen as it was let go. "
+          "insert": "The full-size image is the frame the video decoder returns for the release time, within about 80 ms either side ("
+        },
+        {
+          "insert": "helper/Media.swift",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "). If that decode fails, the keyframe keeps its candidate frame. "
         },
         {
           "insert": "scrawl zoom --mark",

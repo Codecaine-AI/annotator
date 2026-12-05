@@ -3122,7 +3122,7 @@
                 "insert": ")"
               }
             ],
-            "A box"
+            "A box. It stays a box until the release, even if the drag shrinks back or the draw key comes up mid-drag"
           ],
           [
             [
@@ -3136,13 +3136,13 @@
                 }
               },
               {
-                "insert": ") and spans no box"
+                "insert": ") and never spanned a box"
               }
             ],
             "A pin"
           ],
           [
-            "A longer thin drag that spans no box",
+            "A longer thin drag that never spanned a box",
             "Ink, as with the experiment off"
           ]
         ]
@@ -3236,7 +3236,11 @@
                         "text": "Mark the press boxed"
                       },
                       {
-                        "text": "Drop the ink of the same draw-key hold, once"
+                        "text": "the press stays boxed until the release, even if the drag shrinks back or the draw key comes up",
+                        "kind": "note"
+                      },
+                      {
+                        "text": "Drop the ink of the same draw-key hold, one time"
                       }
                     ]
                   },
@@ -3247,6 +3251,10 @@
                         "text": "Draw a thin red outline on the laser overlay as four ink segments (`box_segments` in `src/laser_overlay.rs`)"
                       },
                       {
+                        "text": "the outline has no dimming and no size readout",
+                        "kind": "note"
+                      },
+                      {
                         "text": "Grow no ink"
                       }
                     ]
@@ -3254,13 +3262,13 @@
                 ]
               },
               {
-                "text": "At the Key Tap's Release",
+                "text": "At the Key Tap's Release (`end_press`)",
                 "steps": [
                   {
-                    "text": "If the press spans a box",
+                    "text": "If the press is boxed, or spans a box at the release",
                     "steps": [
                       {
-                        "text": "Keep one boxed stroke with its two corners clamped to the target (`commit_box`)"
+                        "text": "Keep one boxed stroke from the press point to the release point, clamped to the target (`commit_box`)"
                       }
                     ]
                   },

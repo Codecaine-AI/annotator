@@ -2295,7 +2295,7 @@
                 }
               },
               {
-                "insert": " when something names what it holds."
+                "insert": " when the stroke probe names what it holds."
               }
             ],
             [
@@ -2343,17 +2343,7 @@
             ]
           ],
           [
-            [
-              {
-                "insert": "Place line, with the experiment "
-              },
-              {
-                "insert": "place",
-                "attributes": {
-                  "code": true
-                }
-              }
-            ],
+            "Place line",
             [
               {
                 "insert": "for=\"box\"",
@@ -2362,7 +2352,25 @@
                 }
               },
               {
-                "insert": ", in the moment of the keyframe the box owns."
+                "insert": ", in the moment of the keyframe the box owns. Only with app state and "
+              },
+              {
+                "insert": "place",
+                "attributes": {
+                  "code": true
+                }
+              },
+              {
+                "insert": " on, and only for a stored place whose source is not "
+              },
+              {
+                "insert": "none",
+                "attributes": {
+                  "code": true
+                }
+              },
+              {
+                "insert": "."
               }
             ],
             [
@@ -2430,7 +2438,34 @@
       "props": {},
       "text": [
         {
-          "insert": "The stroke probe looks at the middle of the box, never above it, even for a flat box ("
+          "insert": "The stroke probe runs only with app state ("
+        },
+        {
+          "insert": "appState",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") on and the Accessibility grant, and never for the iPhone mirror ("
+        },
+        {
+          "insert": "probing",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/capture.rs",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "). It looks at the middle of the box, never above it, even for a flat box ("
         },
         {
           "insert": "ax::stroke_probe_point",
@@ -2439,7 +2474,7 @@
           }
         },
         {
-          "insert": "). With the experiment "
+          "insert": "). With "
         },
         {
           "insert": "place",
@@ -2448,7 +2483,7 @@
           }
         },
         {
-          "insert": " on, it also looks at two inner points, each halfway from the middle to a corner. When the probe names nothing, the line reads "
+          "insert": " on too, it can also try up to two inner points, each halfway from the middle to a corner. When the probe names nothing, the line reads "
         },
         {
           "insert": "boxed",
