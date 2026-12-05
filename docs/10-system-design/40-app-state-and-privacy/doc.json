@@ -117,6 +117,7 @@
         "keys-gap-3",
         "keys-gap-4",
         "keys-gap-5",
+        "218f708b-76b4-4582-b133-796a5ee18f09",
         "h-stays",
         "stays",
         "stays-2",
@@ -4210,6 +4211,17 @@
       "text": [
         {
           "insert": "The video, the keyframes and the speech."
+        }
+      ],
+      "children": []
+    },
+    "218f708b-76b4-4582-b133-796a5ee18f09": {
+      "id": "218f708b-76b4-4582-b133-796a5ee18f09",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "A key in the host name of a stored URL. The host stays whole so the URL still routes."
         }
       ],
       "children": []

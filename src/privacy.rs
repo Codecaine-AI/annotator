@@ -156,6 +156,12 @@ pub fn input_over(chain: &[(String, String)]) -> Option<usize> {
 /// One line of at most `max` characters (never more than `MAX_CHARS`), URLs in it without
 /// their query, fragment and login (`bare_token`). `None` when nothing is left.
 pub fn clip(raw: &str, max: usize) -> Option<String> {
+    // On the joined text, so a PEM block still reads as one, and before the cut.
+    clip_masked(raw, max, |compact| mask_keys(compact))
+}
+
+/// `clip` with `mask` in place of `mask_keys`.
+fn clip_masked(raw: &str, max: usize, mask: impl Fn(&str) -> String) -> Option<String> {
     let max = max.clamp(1, MAX_CHARS);
     let compact = raw
         .split_whitespace()
@@ -166,8 +172,7 @@ pub fn clip(raw: &str, max: usize) -> Option<String> {
     if compact.is_empty() {
         return None;
     }
-    // On the joined text, so a PEM block still reads as one, and before the cut.
-    let compact = mask_keys(&compact);
+    let compact = mask(&compact);
     Some(if compact.chars().count() <= max {
         compact
     } else {
@@ -392,10 +397,22 @@ fn without_login(word: &str) -> String {
 }
 
 /// A URL as it may be stored: no query, no fragment, no `user:password@` (`clip` takes the
-/// login off).
+/// login off). Keys are masked only after the host: a masked host would no longer route.
 pub fn url(raw: &str) -> Option<String> {
     let raw = raw.trim();
-    clip(raw.split(['?', '#']).next().unwrap_or(raw), MAX_CHARS)
+    clip_masked(
+        raw.split(['?', '#']).next().unwrap_or(raw),
+        MAX_CHARS,
+        |url| {
+            let path_at = match url.find("://") {
+                Some(scheme) => url[scheme + 3..]
+                    .find(['/', '\\'])
+                    .map_or(url.len(), |at| scheme + 3 + at),
+                None => 0,
+            };
+            format!("{}{}", &url[..path_at], mask_keys(&url[path_at..]))
+        },
+    )
 }
 
 /// A URL as it may be stored or logged: no query, no fragment, no login. Every way to make one
@@ -1190,6 +1207,16 @@ mod tests {
         for raw in keep {
             assert_eq!(text(&raw).as_deref(), Some(raw.as_str()));
         }
+    }
+
+    #[test]
+    fn privacy_url_keeps_a_key_shaped_host_and_masks_its_path() {
+        let key = ["xo", "xb-", "1234567890-", "AbCdEfGhIjK"].concat();
+        assert_eq!(
+            url(&format!("http://{key}.localhost:5173/keys/{key}?t=1")).as_deref(),
+            Some(format!("http://{key}.localhost:5173/keys/{KEY_MARKER}").as_str())
+        );
+        assert_eq!(url(&key).as_deref(), Some(KEY_MARKER));
     }
 
     #[test]

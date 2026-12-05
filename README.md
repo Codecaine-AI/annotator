@@ -347,7 +347,8 @@ The key filter is a list of shapes, not a secret scanner. It does not cover:
 - a key of another shape, or a bare `sk-` key of letters only;
 - text cut before it reaches the policy (the page SDK cuts labels first);
 - the iPhone timeline import, the routing files and the logs;
-- the video, the keyframes and the speech.
+- the video, the keyframes and the speech;
+- a key in the host name of a stored URL (the host stays whole so the URL still routes).
 
 Details are in `docs/10-system-design/40-app-state-and-privacy`.
 
