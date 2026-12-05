@@ -779,11 +779,17 @@ pub fn select_keyframes(
             });
         }
     }
-    selected.sort_by_key(|candidate| frames[candidate.frame].t_ms);
-    let anchors: Vec<u64> = selected
-        .iter()
-        .map(|c| c.span.0.min(frames[c.frame].t_ms))
-        .collect();
+    // A box's keyframe is at its release exactly, so the full-size frame decoded for it
+    // (`main::finalize_capture_bundle`) is the screen as it was let go, not a candidate's from
+    // after it or, past the last candidate, from before it. Its candidate is the first frame
+    // from then on, else the last.
+    let time = |c: &Candidate| match c.marks.first().map(|&j| &marks[j]) {
+        Some(m) if m.shape == Shape::Box => m.t1,
+        _ => frames[c.frame].t_ms,
+    };
+    selected.sort_by_key(|c| time(c));
+    let times: Vec<u64> = selected.iter().map(|c| time(c)).collect();
+    let anchors: Vec<u64> = selected.iter().map(|c| c.span.0.min(time(c))).collect();
     let mut out: Vec<_> = selected
         .into_iter()
         .enumerate()
@@ -795,14 +801,7 @@ pub fn select_keyframes(
             }
             let mark_id = candidate.marks.first().map(|&j| marks[j].id.clone());
             let frame = frames[candidate.frame];
-            // A box's keyframe is at its release exactly, so the full-size frame decoded for it
-            // (`main::finalize_capture_bundle`) is the screen as it was let go, not a candidate's
-            // from after it or, past the last candidate, from before it. Its candidate is the
-            // first frame from then on, else the last.
-            let t = match candidate.marks.first().map(|&j| &marks[j]) {
-                Some(m) if m.shape == Shape::Box => m.t1,
-                _ => frame.t_ms,
-            };
+            let t = times[i];
             (
                 Keyframe {
                     index,
@@ -1081,6 +1080,7 @@ mod tests {
                 .iter()
                 .any(|(k, _)| k.mark_id.as_deref() == Some("m4") && k.t == 2600)
         );
+        assert!(selected.windows(2).all(|w| w[0].0.t <= w[1].0.t));
         assert!(marks.iter().all(|m| m.frame.is_some()));
     }
 
