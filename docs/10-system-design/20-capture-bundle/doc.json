@@ -2151,7 +2151,19 @@
           }
         },
         {
-          "insert": " says. The bundle keeps each box as one stroke and one mark of its own. Each row is one place a box shows:"
+          "insert": " says. "
+        },
+        {
+          "insert": "Drawing a Box",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "10-system-design/10-capture/10-drawing-a-box"
+            }
+          }
+        },
+        {
+          "insert": " covers the full gesture, preview, and bundle pipeline. The bundle keeps each box as one stroke and one mark of its own. Each row is one place a box shows:"
         }
       ],
       "children": []
