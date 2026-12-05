@@ -520,33 +520,48 @@ fn look<T: Tree>(
     Some((hit, bare))
 }
 
-/// Whether `id` names a place: `kind:value`, where the kind is a lowercase ASCII letter, then
-/// letters, digits and single hyphens between them, and the value is not empty. Ids that UI
-/// libraries make up (`:r1:`, `radix-:r1:`) do not match. An id of more than `MAX_CHARS` is
-/// not one, never cut: 2 kept ids are equal only when the ids are.
+/// The kind of an id of the place form `kind:`: a lowercase ASCII letter, then letters, digits
+/// and single hyphens between them, then `:`. Ids that UI libraries make up (`:r1:`,
+/// `radix-:r1:`) and plain ids (`main`, `comment-body`) have none.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-pub fn is_place_id(id: &str) -> bool {
-    let Some((kind, value)) = id.split_once(':') else {
-        return false;
-    };
-    id.chars().count() <= crate::privacy::MAX_CHARS
-        && kind.starts_with(|c: char| c.is_ascii_lowercase())
+fn place_kind(id: &str) -> Option<&str> {
+    let (kind, _) = id.split_once(':')?;
+    (kind.starts_with(|c: char| c.is_ascii_lowercase())
         && kind.split('-').all(|part| {
             !part.is_empty()
                 && part
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        })
-        && !value.trim().is_empty()
+        }))
+    .then_some(kind)
+}
+
+/// Whether `id` is an exact place id: it has the `kind:` form (`place_kind`), its value is not
+/// empty, it has at most `MAX_CHARS` characters, and the privacy policy changes none of it
+/// (`crate::privacy::text` gives it back equal). An exact id is stored as it is, never cut or
+/// cleaned, so 2 kept ids are equal only when the ids are.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+pub fn is_place_id(id: &str) -> bool {
+    place_kind(id).is_some()
+        && id
+            .split_once(':')
+            .is_some_and(|(_, value)| !value.is_empty())
+        && id.chars().count() <= crate::privacy::MAX_CHARS
+        && crate::privacy::text(id).as_deref() == Some(id)
 }
 
 /// The place of the element first in `chain` (the element, then each parent up to its window):
 /// the nearest place id, `block:` id and `doc:` id on each element's `AXIdentifier` or
 /// `AXDOMIdentifier`, the address of the outermost web area and whether the id's element is
 /// selected. It reads nothing else, so it may climb through an input (a `contenteditable`
-/// editor): an id there is a reference the app set, not typed text, and an id that is not a
-/// place id is never kept. The caller made sure no secure field is in `chain`. Stops reading
-/// when `over`. `None` when an id read failed: that id may be the nearest.
+/// editor): an id there is a reference the app set, not typed text. The caller made sure no
+/// secure field is in `chain`. Stops reading when `over`.
+///
+/// The rule for each element's raw id: no id goes on to the parent; an id without the `kind:`
+/// form (`place_kind`) is not a place id and goes on to the parent too; an id with that form
+/// must be exact (`is_place_id`) and is stored as it is. `None` (no place for the whole
+/// lookup) when an id read failed or an id with the `kind:` form is not exact: that id may be
+/// the nearest, so a parent's would be a guess.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn place_of<T: Tree>(
     tree: &T,
@@ -567,21 +582,22 @@ fn place_of<T: Tree>(
             if over() {
                 break 'climb;
             }
-            let Some(id) = tree
-                .try_string(element, attribute)
-                .ok()?
-                .filter(|raw| is_place_id(raw))
-                .and_then(|raw| crate::privacy::text(&raw))
-            else {
+            let Some(id) = tree.try_string(element, attribute).ok()? else {
                 continue;
             };
+            let Some(kind) = place_kind(&id) else {
+                continue;
+            };
+            if !is_place_id(&id) {
+                return None;
+            }
             if place.id.is_none() {
                 place.id = Some(id.clone());
                 holder = Some(element);
             }
-            let slot = match id.split_once(':').map(|(kind, _)| kind) {
-                Some("block") => &mut place.block,
-                Some("doc") => &mut place.page,
+            let slot = match kind {
+                "block" => &mut place.block,
+                "doc" => &mut place.page,
                 _ => continue,
             };
             if slot.is_none() {
@@ -2481,26 +2497,83 @@ mod tests {
             text_in(&mut tree, &id(201, "b")),
         );
         let whole = text_in(&mut tree, &exact);
-        let place = |element| place_at(&tree, element, Some(APP)).unwrap();
-        assert_eq!(place(whole).block.as_deref(), Some(exact.as_str()));
-        // The climb takes the parent's id; neither long block is kept, so a mark over both
-        // claims no block they would seem to share.
-        let (pa, pb) = (place(a), place(b));
-        assert_eq!(
-            (pa.id.as_deref(), pa.block.as_deref()),
-            (Some("doc:p1"), None)
-        );
-        assert_eq!(pa, pb);
-        let hit = |place| Hit {
-            place: Some(place),
-            ..Hit::default()
+        let place = |element| place_at(&tree, element, Some(APP));
+        assert_eq!(place(whole).unwrap().block.as_deref(), Some(exact.as_str()));
+        // A long block id gives no place, never its parent's id.
+        assert_eq!((place(a), place(b)), (None, None));
+    }
+
+    #[test]
+    fn place_an_id_is_stored_exact_or_the_lookup_gives_no_place() {
+        // A key shape, built from parts: the policy masks it.
+        let token = format!("block:{}{}", ["gh", "p_"].concat(), "A1".repeat(18));
+        let long = |chars: usize| format!("block:{}", "x".repeat(chars - 6));
+        let (long200, long201) = (long(200), long(201));
+        // window › web area › each id of `chain`, the inner one first; gives the inner element.
+        let inner = |tree: &mut FakeTree, chain: &[&str]| {
+            let window = tree.add(None, &[("AXRole", "AXWindow")]);
+            let web = [("AXRole", "AXWebArea"), ("AXURL", "https://docs.dev/p")];
+            let mut parent = tree.add(Some(window), &web);
+            for id in chain.iter().rev() {
+                let group = [("AXRole", "AXGroup"), ("AXDOMIdentifier", *id)];
+                parent = tree.add(Some(parent), &group);
+            }
+            parent
         };
-        let mark = mark_place(&Found {
-            hits: vec![hit(pa), hit(pb)],
-            left: 0,
-        })
-        .unwrap();
-        assert_eq!(mark.block, None);
-        assert!(!format!("{mark:?}").contains("xxx"));
+        // (chain, then the id, block and page stored, or `None` for no place).
+        let some = |id, block, page| Some((Some(id), block, page));
+        let rows: [(&[&str], _); 11] = [
+            (
+                &["block:b1", "doc:p1"],
+                some("block:b1", Some("block:b1"), Some("doc:p1")),
+            ),
+            (&[&long201, "block:outer", "doc:p1"], None),
+            (&[&long200], some(&long200, Some(&long200), None)),
+            (&["block:?token=1", "block:outer"], None),
+            (&["block:", "block:outer"], None),
+            (&[&token, "block:outer"], None),
+            // `privacy::text` trims the end, and keeps one inner space as it is.
+            (&["block:b1 ", "block:outer"], None),
+            (
+                &["block: b1", "block:outer"],
+                some("block: b1", Some("block: b1"), None),
+            ),
+            (
+                &[":r1:", "block:b1"],
+                some("block:b1", Some("block:b1"), None),
+            ),
+            (
+                &["comment-body", "block:b1"],
+                some("block:b1", Some("block:b1"), None),
+            ),
+            (&["opt:a", &long201, "doc:p1"], None),
+        ];
+        for (chain, expected) in rows {
+            let mut tree = FakeTree::default();
+            let element = inner(&mut tree, chain);
+            let place = place_at(&tree, element, Some(APP));
+            let got = place
+                .as_ref()
+                .map(|p| (p.id.as_deref(), p.block.as_deref(), p.page.as_deref()));
+            assert_eq!(got, expected, "{chain:?}");
+        }
+        // A mark: points 1 and 3 read block:b1, point 2 hits a long id and is not finished.
+        let mut tree = FakeTree::default();
+        let points = [&["block:b1"][..], &[&long201, "block:b1"], &["block:b1"]]
+            .map(|chain| inner(&mut tree, chain));
+        let hits = points.map(|element| {
+            lookup_point(
+                &tree,
+                at(element, Some(APP)),
+                &|| None,
+                true,
+                &never,
+                &|| {},
+            )
+        });
+        assert_eq!(hits[1].as_ref().map(|hit| hit.place.is_none()), Some(true));
+        let place = mark_over(hits);
+        assert_eq!(place.source, PlaceSource::None);
+        assert_eq!((place.id, place.block), (None, None));
     }
 }

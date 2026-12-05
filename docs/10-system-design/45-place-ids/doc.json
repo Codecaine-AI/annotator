@@ -146,25 +146,16 @@
       "props": {},
       "text": [
         {
-          "insert": "The value after the first colon must not be empty, and Annotator passes a kept id through "
+          "insert": "Annotator stores an id that has the "
         },
         {
-          "insert": "privacy::text",
+          "insert": "kind:",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". An id of more than 200 characters ("
-        },
-        {
-          "insert": "privacy::MAX_CHARS",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ") is not read, so Annotator never keeps a cut id."
+          "insert": " form as it is, and never cuts or cleans it. The click or mark gets no place if the id has over 200 characters, an empty value, or text that the privacy policy changes."
         }
       ],
       "children": []
