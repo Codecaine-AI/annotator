@@ -393,10 +393,31 @@ fn place_tags(bundle: &ScrawlBundle) -> Vec<(u64, String)> {
     let mut tags: Vec<(u64, String)> = clicks
         .chain(strokes)
         .filter(|(_, _, place)| place.source != PlaceSource::None)
-        .map(|(of, t, place)| (t, place_tag(&of, t, place)))
+        .map(|(of, t, place)| {
+            // A box's place goes in the moment of the keyframe the box owns, beside its line.
+            let at = (of == "box")
+                .then(|| box_frame_t(bundle, t))
+                .flatten()
+                .unwrap_or(t);
+            (at, place_tag(&of, t, place))
+        })
         .collect();
     tags.sort_by_key(|(t, _)| *t);
     tags
+}
+
+/// The time of the keyframe that the box mark pressed at `t0` owns.
+fn box_frame_t(bundle: &ScrawlBundle, t0: u64) -> Option<u64> {
+    let mark = bundle
+        .marks
+        .iter()
+        .find(|m| m.shape == Shape::Box && m.t0 == t0)?;
+    let file = mark.frame.as_ref()?;
+    bundle
+        .keyframes
+        .iter()
+        .find(|k| &k.file == file)
+        .map(|k| k.t)
 }
 
 /// `<place for="click" t="0:04" source="accessibility" id="opt:a" block="block:intro" … />`.
@@ -578,37 +599,60 @@ mod tests {
     /// the box, so an agent can pair the two.
     #[test]
     fn a_box_reads_as_a_boxed_line_and_its_place_is_for_the_box() {
+        // Ink at 0:03 has a keyframe at 0:03; the box pressed at 0:04 owns the one at 0:06.
+        let ink = mark("m0", "mark", 3000, [0.1, 0.1, 0.2, 0.2], None);
         let mut boxed = mark("m1", "box", 4000, [0.55, 0.45, 0.98, 0.85], None);
         boxed["on"] = "group “Sidebar”".into();
+        boxed["strokes"] = serde_json::json!([1]);
+        boxed["frame"] = "frames/frame-02.png".into();
         let frames = serde_json::json!([{
-            "index": 1, "t": 4100, "reason": "mark", "file": "frames/frame-01.png",
+            "index": 1, "t": 3200, "reason": "mark", "file": "frames/frame-01.png",
+            "event": "marked region", "markId": "m0"
+        }, {
+            "index": 2, "t": 6000, "reason": "mark", "file": "frames/frame-02.png",
             "event": "boxed region x 0.55–0.98, y 0.45–0.85 over group “Sidebar”", "markId": "m1"
         }]);
-        let mut b = bundle(serde_json::json!([boxed]), frames);
-        b.strokes = vec![Stroke {
-            t0: 4000,
-            t1: 4100,
+        let mut b = bundle(serde_json::json!([ink, boxed]), frames);
+        let ink_stroke = Stroke {
+            t0: 3000,
+            t1: 3100,
             fw: 1000,
             fh: 1000,
-            on: Some("group “Sidebar”".into()),
+            on: None,
             pin: None,
             laser: false,
-            boxed: true,
-            place: Some(Place {
-                block: Some("block:side".into()),
-                id: Some("block:side".into()),
-                source: PlaceSource::Accessibility,
-                ..Place::default()
-            }),
-            pts: vec![9_800, 8_500, 0, 5_500, 4_500, 100],
-        }];
+            boxed: false,
+            place: None,
+            pts: vec![1000, 1000, 0, 2000, 2000, 100],
+        };
+        b.strokes = vec![
+            ink_stroke,
+            Stroke {
+                t0: 4000,
+                t1: 5900,
+                fw: 1000,
+                fh: 1000,
+                on: Some("group “Sidebar”".into()),
+                pin: None,
+                laser: false,
+                boxed: true,
+                place: Some(Place {
+                    block: Some("block:side".into()),
+                    id: Some("block:side".into()),
+                    source: PlaceSource::Accessibility,
+                    ..Place::default()
+                }),
+                pts: vec![9_800, 8_500, 0, 5_500, 4_500, 100],
+            },
+        ];
         let out = summary_xml(&b, std::path::Path::new("/b.scrawl"), true);
+        let moment = out.split("<moment n=\"2\"").nth(1).expect("moment 2");
         assert!(
-            out.contains("            <marks>\n                - 0:04 boxed group “Sidebar”\n"),
+            moment.contains("            <marks>\n                - 0:04 boxed group “Sidebar”\n"),
             "{out}"
         );
         assert!(
-            out.contains("<place for=\"box\" t=\"0:04\" source=\"accessibility\" id=\"block:side\" block=\"block:side\" />"),
+            moment.contains("<place for=\"box\" t=\"0:04\" source=\"accessibility\" id=\"block:side\" block=\"block:side\" />"),
             "{out}"
         );
         assert!(!out.contains("0.55") && !out.contains("0.98"), "{out}");

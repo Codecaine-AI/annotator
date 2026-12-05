@@ -299,6 +299,13 @@ fn group_marks(
         })
     };
     let mut costs: Vec<Option<(bool, f32)>> = (0..groups.len()).map(|k| cost(&groups, k)).collect();
+    // Each box keeps a keyframe of its own (`select_keyframes` takes them past the budget), so the
+    // other marks merge down to the budget that is left.
+    let boxes = groups
+        .iter()
+        .filter(|g| marks[g[0]].shape == Shape::Box)
+        .count();
+    let budget = budget.saturating_sub(boxes).max(1) + boxes;
     while groups.len() > budget {
         let Some(k) = (1..groups.len())
             .filter_map(|k| costs[k].map(|cost| (k, cost)))
@@ -517,8 +524,17 @@ pub fn select_keyframes(
         .into_iter()
         .map(|group| {
             let (first, last) = (&marks[group[0]], &marks[*group.last().unwrap()]);
+            // A box shows what it held when it was let go: the first frame from its release on,
+            // never an earlier one, however near.
+            let frame = if first.shape == Shape::Box {
+                frames
+                    .partition_point(|f| f.t_ms < last.t1)
+                    .min(frames.len() - 1)
+            } else {
+                nearest_frame(&frames, last.t1)
+            };
             Candidate {
-                frame: nearest_frame(&frames, last.t1),
+                frame,
                 span: (first.t0, last.t1),
                 score: 100.0,
                 reason: KeyframeReason::Mark,
@@ -713,11 +729,21 @@ pub fn select_keyframes(
     };
     let mut pending: Vec<Option<Candidate>> = candidates.into_iter().map(Some).collect();
     let mut selected: Vec<Candidate> = Vec::new();
+    // Every box keeps its own keyframe, past the budget if it must, and the other marks keep what
+    // the boxes leave of it (at least one), as `group_marks` merged them to.
+    let boxed = |c: &Candidate| !c.marks.is_empty() && marks[c.marks[0]].shape == Shape::Box;
+    let boxes = pending.iter().flatten().filter(|c| boxed(c)).count();
+    let mut others = max_keyframes.saturating_sub(boxes).max(1);
     for slot in pending.iter_mut() {
-        if selected.len() == max_keyframes || slot.as_ref().is_none_or(|c| c.marks.is_empty()) {
+        let Some(candidate) = slot.as_ref().filter(|c| !c.marks.is_empty()) else {
             break;
+        };
+        if boxed(candidate) {
+            selected.extend(slot.take());
+        } else if others > 0 {
+            others -= 1;
+            selected.extend(slot.take());
         }
-        selected.extend(slot.take());
     }
     cover_long_stretches(
         &mut selected,
@@ -1006,11 +1032,12 @@ mod tests {
         );
     }
 
-    /// Marks on one screen share a keyframe, but a box gets its own, cut at its release, with ink
-    /// drawn just before and just after it kept out of that frame.
+    /// Marks on one screen share a keyframe, but a box gets its own, cut at its release (the first
+    /// frame from then on, though an earlier one is nearer), with ink drawn just before and just
+    /// after it kept out of that frame.
     #[test]
     fn a_box_gets_its_own_keyframe_at_its_release() {
-        let frames: Vec<_> = [0, 1000, 2000, 2200, 2400].map(|t| frame(t, 255)).to_vec();
+        let frames: Vec<_> = [0, 1000, 2000, 2150, 2400].map(|t| frame(t, 255)).to_vec();
         let boxed = Mark {
             shape: Shape::Box,
             strokes: vec![1],
@@ -1024,7 +1051,7 @@ mod tests {
             .find(|(k, _)| k.mark_id.as_deref() == Some("m2"))
             .map(|(k, _)| k)
             .unwrap();
-        assert_eq!((own.t, own.reason), (2200, KeyframeReason::Mark));
+        assert_eq!((own.t, own.reason), (2400, KeyframeReason::Mark));
         let shared: Vec<_> = marks
             .iter()
             .filter(|m| m.frame.as_deref() == Some(own.file.as_str()))
@@ -1032,6 +1059,33 @@ mod tests {
             .collect();
         assert_eq!(shared, ["m2"]);
         assert!(marks.iter().all(|m| m.frame.is_some()));
+    }
+
+    /// Boxes never share a keyframe, so a short capture with more boxes than the budget still
+    /// frames each one, and the other marks merge down to fit beside them.
+    #[test]
+    fn every_box_keeps_its_keyframe_past_the_budget() {
+        let frames: Vec<_> = (0..10).map(|i| frame(i * 1000, 255)).collect();
+        let boxed = |i: u64| Mark {
+            shape: Shape::Box,
+            ..mark(&format!("b{i}"), 1000 + i * 1000)
+        };
+        let mut marks: Vec<Mark> = (0..7).map(boxed).collect();
+        marks.push(mark("m1", 9_000));
+        marks.push(mark("m2", 9_100));
+        let selected = select_keyframes(
+            &frames,
+            &[],
+            &mut marks,
+            &[click(500)],
+            &TranscriptData::default(),
+            3,
+        );
+        assert!(marks.iter().all(|m| m.frame.is_some()));
+        let boxes: std::collections::HashSet<_> = marks[..7].iter().map(|m| &m.frame).collect();
+        assert_eq!(boxes.len(), 7);
+        assert_eq!(marks[7].frame, marks[8].frame);
+        assert_eq!(selected.len(), 8);
     }
 
     #[test]
