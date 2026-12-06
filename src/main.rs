@@ -332,18 +332,13 @@ enum Command {
         /// captures) to benchmark finish-to-done wall clock.
         #[arg(long, hide = true)]
         bench: Option<u32>,
-        /// With `--bench` on a Screen capture: play the audio into a live transcription at this
-        /// many times real time first, as if recording, so the finish only transcribes the tail.
-        #[arg(long, hide = true, requires = "bench")]
-        live_speed: Option<f64>,
         /// Transcribe with `deepgram`, `apple`, `hex` or `command` instead of the configured
         /// transcriber.
         #[arg(long, value_parser = parse_engine)]
         transcriber: Option<crate::transcribe::Engine>,
-        /// Turn an experiment on for this run, as `"experiments"` in `config.json` would
-        /// (e.g. `liveTranscribe`; `agentContext` turns app state on). Repeatable.
-        #[arg(long = "experiment", value_name = "NAME")]
-        experiments: Vec<String>,
+        /// Save app state for this run, as `"appState": true` in `config.json` would.
+        #[arg(long)]
+        app_state: bool,
     },
     /// Build the bundles whose build died with the app (no `scrawl.json`) in place, once each:
     /// from their input log (`unfinished.json`) if they have one, else from `recording.mp4` and
@@ -391,10 +386,10 @@ enum Command {
         /// what it was drawn on, and id, for `scrawl zoom --mark`.
         #[arg(long)]
         marks: bool,
-        /// Turn an experiment on for this summary (`agentContext` turns app state on).
-        /// Repeatable.
-        #[arg(long = "experiment", value_name = "NAME")]
-        experiments: Vec<String>,
+        /// Show app state in this summary (what clicks and marks land on), as `"appState": true`
+        /// in `config.json` would.
+        #[arg(long)]
+        app_state: bool,
     },
     /// Extract a dense burst of frames from a `.scrawl` bundle's time range (`M:SS` or seconds).
     Frames {
@@ -613,10 +608,6 @@ enum Command {
     },
     /// Print which OpenCode session a capture of a browser tab would be sent to, without
     /// sending: a page registered through `/sdk.js`, else the project serving a localhost port.
-    ///
-    /// With `--explain <bundle>`, prints the evidence smart routing sees for that capture, the
-    /// sessions it weighed and their scores, and its decision (read-only). `--url` stands in for
-    /// the tab when the bundle didn't save one.
     Route {
         /// The tab's URL.
         #[arg(long, conflicts_with = "browser")]
@@ -624,9 +615,6 @@ enum Command {
         /// Read the front tab of this browser instead (bundle ID, e.g. `com.brave.Browser`).
         #[arg(long)]
         browser: Option<String>,
-        /// A `.scrawl` bundle (or `latest`) to explain.
-        #[arg(long, value_name = "BUNDLE")]
-        explain: Option<PathBuf>,
     },
     /// Open a `.scrawl` bundle in the native GPUI review window.
     Preview {
@@ -1828,15 +1816,14 @@ fn main() -> Result<()> {
             bundle,
             out,
             bench,
-            live_speed,
             transcriber,
-            experiments,
+            app_state,
         } => {
             if let Some(engine) = transcriber {
                 transcribe::set_override(engine);
             }
-            for name in &experiments {
-                handoff::enable_experiment(name);
+            if app_state {
+                handoff::force_app_state();
             }
             let (dir, old) = handoff::load_bundle(&bundle)?;
             let video = old
@@ -1939,20 +1926,10 @@ fn main() -> Result<()> {
                             ..Default::default()
                         };
                         let iter_wav = wav_bytes.clone();
-                        let live = match (live_speed, &iter_wav) {
-                            (Some(speed), Some(wav)) => {
-                                Some(live_transcribe::simulate(wav, speed)?)
-                            }
-                            _ => None,
-                        };
                         let t0 = std::time::Instant::now();
                         let recorded = iter_wav
                             .map(audio::recorded_audio_from_wav)
-                            .transpose()?
-                            .map(|mut recorded| {
-                                recorded.live = live_transcribe::Slot::new(live);
-                                recorded
-                            });
+                            .transpose()?;
                         iter_activity.stop_started = Some(t0);
                         iter_activity.stop_ms = Some(t0.elapsed().as_millis() as u64);
                         finalize_capture_bundle(
@@ -2173,10 +2150,10 @@ fn main() -> Result<()> {
             bundle,
             json,
             marks,
-            experiments,
+            app_state,
         } => {
-            for name in &experiments {
-                handoff::enable_experiment(name);
+            if app_state {
+                handoff::force_app_state();
             }
             let (dir, loaded) = handoff::load_bundle(&bundle)?;
             if marks {
@@ -2503,24 +2480,13 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Command::Route {
-            url,
-            browser,
-            explain,
-        } => {
+        Command::Route { url, browser } => {
             let url = match (url, browser) {
-                (Some(url), _) => Some(url),
-                (None, Some(browser)) => Some(
-                    routing::browser_tab_url(&browser)
-                        .with_context(|| format!("Couldn't read the front tab of {browser}"))?,
-                ),
-                (None, None) => None,
+                (Some(url), _) => url,
+                (None, Some(browser)) => routing::browser_tab_url(&browser)
+                    .with_context(|| format!("Couldn't read the front tab of {browser}"))?,
+                (None, None) => anyhow::bail!("Pass --url or --browser"),
             };
-            if let Some(bundle) = explain {
-                print!("{}", routing::explain_bundle(&bundle, url.as_deref())?);
-                return Ok(());
-            }
-            let url = url.context("Pass --url or --browser")?;
             match routing::route(&url, &routing::Hooks::default()) {
                 Ok(dest) => println!("{}", serde_json::to_string_pretty(&dest)?),
                 Err(reason) => println!("{url}: clipboard only ({reason})"),
