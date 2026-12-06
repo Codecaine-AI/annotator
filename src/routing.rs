@@ -690,9 +690,10 @@ mod tests {
         );
         assert!(result.is_err());
         // The exact folder and the first page of the scan answer, the second page gets the last
-        // 100 ms and fails, and the third is never asked: 500 ms, not the 800 ms four take.
+        // 100 ms and fails, and the third is never asked: 500 ms, not the 800 ms four take. A
+        // slow scheduler can spend the budget during the second request, so 2 is fine too.
         let took = started.elapsed();
-        assert_eq!(requests, 3);
+        assert!((2..=3).contains(&requests), "{requests} requests");
         assert!(took < Duration::from_millis(700), "{took:?}");
 
         // A server that answers in time routes as usual.

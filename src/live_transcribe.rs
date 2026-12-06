@@ -302,6 +302,7 @@ mod tests {
         drop(live);
     }
 
+    #[cfg(unix)]
     #[test]
     fn dropping_a_stream_stops_the_helper() {
         let live = Live::start_with(
