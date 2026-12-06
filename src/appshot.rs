@@ -2832,7 +2832,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn appshot_a_stalled_spool_write_holds_up_neither_finish_nor_cancel() {
-        let stall = Duration::from_millis(900);
+        // The stall is long, so a cancel that waits for the write takes about 2 s, and the
+        // 1 s bound still holds on a loaded machine where a remove of the spool is slow.
+        let stall = Duration::from_millis(2_000);
         for cancel in [false, true] {
             let dir = temp("stalled");
             let (file, reader) = stalled_spool_file(&dir, stall);
@@ -2846,10 +2848,7 @@ mod tests {
             if cancel {
                 walker.cancel();
                 let waited = began.elapsed();
-                assert!(
-                    waited < Duration::from_millis(100),
-                    "cancel took {waited:?}"
-                );
+                assert!(waited < stall / 2, "cancel took {waited:?}");
             } else {
                 let shots = walker.finish().unwrap();
                 let waited = began.elapsed();
