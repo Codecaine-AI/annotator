@@ -275,7 +275,7 @@
       "group": "finish",
       "name": "Copied, with a Copy image chip",
       "says": "The paste text goes to the clipboard at finish; press ⌘V in your agent. Its first line names contact-sheet.png by absolute path. The capsule shows Copied with a Copy image chip, and the Review window a Copy image button, that put the contact sheet on the clipboard as a PNG.",
-      "status": "branch:t3/unify-annotator-clipboard-paste",
+      "status": "review:#19",
       "platforms": ["mac", "windows", "linux"],
       "docs": ["README.md#capture-controls"]
     },
