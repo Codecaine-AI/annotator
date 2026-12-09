@@ -86,6 +86,7 @@
         "sc-lead2",
         "sc-ga",
         "sc-gb",
+        "sc-gpaste",
         "sc-gc",
         "sc-gd",
         "h-recpane",
@@ -716,26 +717,7 @@
           ],
           [
             "Accessibility",
-            [
-              {
-                "insert": "The key event tap, and "
-              },
-              {
-                "insert": "⌥⇧V",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
-                "insert": " and the Paste chip, which post "
-              },
-              {
-                "insert": "⌘V",
-                "attributes": {
-                  "code": true
-                }
-              }
-            ],
+            "The key event tap: Undo, the cancel key, keeping a draw click from the app, and app state",
             "The tour",
             "Yes"
           ],
@@ -883,7 +865,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The ⌥⇧S and ⌥⇧V hotkeys use Carbon "
+          "insert": "The ⌥⇧S hotkey uses Carbon "
         },
         {
           "insert": "RegisterEventHotKey",
@@ -892,7 +874,7 @@
           }
         },
         {
-          "insert": ", which needs no permission."
+          "insert": ", which needs no permission. Pasting a capture needs none either, because you press ⌘V yourself."
         }
       ],
       "children": []
@@ -1699,7 +1681,7 @@
           ],
           [
             "Shortcuts",
-            "Record, Paste last capture, Draw, Undo stroke, Cancel recording"
+            "Record, Draw, Undo stroke, Cancel recording"
           ],
           [
             "Storage",
@@ -1998,8 +1980,8 @@
       "id": "img-short",
       "type": "image",
       "props": {
-        "alt": "Settings window on the Shortcuts pane. Start and finish lists Record (⌥⇧S) and Paste last capture (⌥⇧V). While recording lists Draw (⇧ Shift), Undo stroke (⌘Z) and Cancel recording (Esc). A last group shows Paste refused with the caption ⌥⇧S is already Record. Pick another key.",
-        "caption": "Settings › Shortcuts, the approved design mockup. The app's Cancel recording caption reads \"Press once to pause or resume. Press twice to cancel.\"",
+        "alt": "Settings window on the Shortcuts pane. Start and finish lists Record (⌥⇧S) and the removed Paste last capture row (⌥⇧V). While recording lists Draw (⇧ Shift), Undo stroke (⌘Z) and Cancel recording (Esc).",
+        "caption": "Settings › Shortcuts, the approved design mockup. The app has no Paste last capture row now, and its Cancel recording caption reads \"Press once to pause or resume. Press twice to cancel.\"",
         "src": "./assets/images/settings-shortcuts.jpg"
       },
       "children": []
@@ -2010,7 +1992,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The pane has five rows ("
+          "insert": "The pane has four rows ("
         },
         {
           "insert": "settings::Control",
@@ -2019,7 +2001,7 @@
           }
         },
         {
-          "insert": ") in two groups. Start and finish holds the two global hotkeys, and While recording holds the three keys that work only during a recording. The table lists the rows in pane order."
+          "insert": ") in two groups. Start and finish holds the global Record hotkey. While recording holds the three keys that work only during a recording. The table lists the rows in pane order."
         }
       ],
       "children": []
@@ -2063,34 +2045,6 @@
               }
             ],
             "A combination. It can't be off."
-          ],
-          [
-            "Paste last capture",
-            [
-              {
-                "insert": "ShortcutKind::Paste",
-                "attributes": {
-                  "code": true
-                }
-              }
-            ],
-            [
-              {
-                "insert": "⌥⇧V",
-                "attributes": {
-                  "code": true
-                }
-              }
-            ],
-            [
-              {
-                "insert": "⌃⌥V",
-                "attributes": {
-                  "code": true
-                }
-              }
-            ],
-            "A combination, or off"
           ],
           [
             "Draw",
@@ -2183,7 +2137,7 @@
                 }
               }
             ],
-            "A combination"
+            "A combination. It can't be off."
           ],
           [
             "Cancel recording",
@@ -2252,19 +2206,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Cancel recording's caption says what the key does while recording: one press pauses or resumes, and two presses cancel, as "
-        },
-        {
-          "insert": "Capture and Recording",
-          "attributes": {
-            "reference": {
-              "kind": "doc",
-              "path": "10-system-design/10-capture"
-            }
-          }
-        },
-        {
-          "insert": " describes. Annotator Dev's Record and Paste defaults have no aliases."
+          "insert": "The caption of Cancel recording tells what the key does during a recording. One press pauses or resumes, and two presses cancel. Capture and Recording describes this. The Record default of Annotator Dev has no aliases."
         }
       ],
       "children": []
@@ -2362,7 +2304,7 @@
       "props": {},
       "text": [
         {
-          "insert": "It refuses ⌘ with one key for Record and Paste. Undo stroke can take ⌘ with one key, because Undo only listens and hands the key on."
+          "insert": "It refuses ⌘ with one key for Record. Undo stroke can take ⌘ with one key, because Undo only listens and hands the key on."
         }
       ],
       "children": []
@@ -2435,7 +2377,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Two combinations clash when they share a combination or a label. The aliases of the Record and Paste defaults count, so Paste can't take "
+          "insert": "Two combinations clash when they share a combination or a label. The aliases of the Record default count, so Undo can't take "
         },
         {
           "insert": "⌃⌥⌘S",
@@ -2455,7 +2397,7 @@
       "props": {},
       "text": [
         {
-          "insert": "For the same reason, a Reset of Record is refused while Paste holds one of its aliases."
+          "insert": "For the same reason, a Reset of Record is refused while Undo holds one of its aliases."
         }
       ],
       "children": []
@@ -2514,7 +2456,7 @@
           }
         },
         {
-          "insert": " registers Record and Paste, and puts the old ones back if "
+          "insert": " registers Record, and puts the old one back if "
         },
         {
           "insert": "RegisterEventHotKey",
@@ -2523,7 +2465,7 @@
           }
         },
         {
-          "insert": " refuses one."
+          "insert": " refuses it."
         }
       ],
       "children": []
@@ -2565,25 +2507,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Paste turns off with the × beside its field, or with Delete while it listens ("
-        },
-        {
-          "insert": "clear-shortcut",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "). "
-        },
-        {
-          "insert": "ShortcutConfig::unset()",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " registers nothing, and the field shows Set shortcut."
+          "insert": "No row can be off. Delete while a row listens is refused like any key without a modifier."
         }
       ],
       "children": []
@@ -2759,7 +2683,7 @@
       "id": "sc-shape",
       "type": "state-shape",
       "props": {
-        "example": "{\n  \"record\": {\"keyCode\": 1, \"modifiers\": 2560, \"label\": \"⌥⇧S\"},\n  \"paste\": null,\n  \"draw\": \"option\",\n  \"cancel\": \"f5\"\n}",
+        "example": "{\n  \"record\": {\"keyCode\": 1, \"modifiers\": 2560, \"label\": \"⌥⇧S\"},\n  \"draw\": \"option\",\n  \"cancel\": \"f5\"\n}",
         "fields": [
           {
             "name": "record",
@@ -2783,12 +2707,6 @@
                 "description": "What the keycaps show, such as `⌥⇧S`."
               }
             ]
-          },
-          {
-            "name": "paste",
-            "type": "Stored | null",
-            "required": false,
-            "description": "`null` turns paste off. Absent means the default."
           },
           {
             "name": "undo",
@@ -2829,7 +2747,7 @@
           }
         },
         {
-          "insert": " applies two rules to an older config."
+          "insert": " applies three rules to an older config."
         }
       ],
       "children": []
@@ -2895,7 +2813,29 @@
       "props": {},
       "text": [
         {
-          "insert": "A shortcut on the cancel key goes back to its default, or off when another row has the default and it can be off."
+          "insert": "A shortcut on the cancel key goes back to its default. When another row has that default, the other row goes back to its own default."
+        }
+      ],
+      "children": []
+    },
+    "sc-gpaste": {
+      "id": "sc-gpaste",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "A "
+        },
+        {
+          "insert": "\"paste\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " key from a version with the paste shortcut is ignored. A save of another row keeps it in the file."
         }
       ],
       "children": []
@@ -5189,7 +5129,7 @@
             ],
             "object",
             "each row's default",
-            "The five shortcut rows"
+            "The four shortcut rows"
           ]
         ],
         "title": "Config keys"

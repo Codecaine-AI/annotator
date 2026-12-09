@@ -733,29 +733,11 @@
                 "attributes": {
                   "code": true
                 }
-              },
-              {
-                "insert": ", "
-              },
-              {
-                "insert": "⌥⇧V",
-                "attributes": {
-                  "code": true
-                }
               }
             ],
             [
               {
                 "insert": "⌃⌥S",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
-                "insert": ", "
-              },
-              {
-                "insert": "⌃⌥V",
                 "attributes": {
                   "code": true
                 }

@@ -165,6 +165,7 @@ final class OnboardingModel: ObservableObject {
   /// The last step change went forward, so pages slide in from the trailing edge.
   @Published var forward = true
   let shortcut: String
+  /// The system paste keystroke (`⌘V`): the capture is on the clipboard when it ends.
   let paste: String
   let icon: NSImage?
   var send: (String) -> Void = { _ in }
@@ -427,14 +428,14 @@ struct PermissionInfo {
 let accessibilityName = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0))
   ? "Device Control and Data Access" : "Accessibility"
 
-func permissionInfo(_ permission: String, paste: String) -> PermissionInfo {
+func permissionInfo(_ permission: String) -> PermissionInfo {
   switch permission {
   case "screen-recording":
     return PermissionInfo(symbol: "rectangle.dashed.badge.record", name: "Screen & System Audio Recording", why: "See your screen while you record")
   case "microphone":
     return PermissionInfo(symbol: "mic", name: "Microphone", why: "Hear what you say while you record")
   case "accessibility":
-    return PermissionInfo(symbol: "accessibility", name: accessibilityName, why: "Undo with ⌘Z while you record, and paste with \(paste)")
+    return PermissionInfo(symbol: "accessibility", name: accessibilityName, why: "Undo with ⌘Z, cancel with Esc and draw while you record")
   case "camera":
     return PermissionInfo(symbol: "iphone", name: "Camera", why: "Show and record a cabled iPhone")
   case "speech-recognition":
@@ -446,7 +447,6 @@ func permissionInfo(_ permission: String, paste: String) -> PermissionInfo {
 
 struct PermissionRowView: View {
   let row: PermissionRow
-  let paste: String
   let showOptional: Bool
   /// Replaces the row's reason once it's on (the speech model's download, for Microphone).
   var detail: String?
@@ -456,7 +456,7 @@ struct PermissionRowView: View {
   let grant: () -> Void
 
   var body: some View {
-    let info = permissionInfo(row.permission, paste: paste)
+    let info = permissionInfo(row.permission)
     HStack(spacing: 12) {
       ZStack {
         Circle()
@@ -672,7 +672,7 @@ struct OnboardingView: View {
         ForEach(Array(state.rows.enumerated()), id: \.element.id) { i, row in
           if i > 0 { divider }
           PermissionRowView(
-            row: row, paste: model.paste, showOptional: !state.fix,
+            row: row, showOptional: !state.fix,
             detail: row.permission == speechRow && state.speech?.notReady == true ? state.speech?.line : nil,
             next: row.permission == next,
             buttonFrame: { model.buttonFrames[row.permission] = $0 },
@@ -820,7 +820,7 @@ final class Onboarding: NSObject, NSApplicationDelegate, NSWindowDelegate {
   static func run(arguments: [String]) -> Never {
     let model = OnboardingModel(
       shortcut: option("--shortcut", in: arguments) ?? "⌥⇧S",
-      paste: option("--paste", in: arguments) ?? "⌥⇧V",
+      paste: option("--paste", in: arguments) ?? "⌘V",
       icon: loadIcon(option("--icon", in: arguments))
     )
     if let dir = option("--render", in: arguments) {

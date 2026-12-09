@@ -15,17 +15,14 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
-    KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
-    MOD_WIN, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, RegisterHotKey, SendInput, UnregisterHotKey, VIRTUAL_KEY,
-    VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,
+    GetAsyncKeyState, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS,
+    KEYBDINPUT, KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
+    RegisterHotKey, SendInput, UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, GetSystemMetrics, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
     LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    SetForegroundWindow, SetWindowsHookExW, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_HOTKEY,
+    SM_SWAPBUTTON, SetWindowsHookExW, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_HOTKEY,
     WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEWHEEL,
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
@@ -50,7 +47,6 @@ pub(super) const NO_KEY_SOURCE: &str = "polled key state (keyboard hook off)";
 /// `VK_S`. Windows maps virtual keys through the active layout, so the key that types S is
 /// `VK_S` on Dvorak too.
 pub const KEY_S: u16 = 0x53;
-pub const KEY_V: u16 = 0x56;
 pub const KEY_Z: u16 = 0x5A;
 /// An unassigned virtual key, sent around Alt or Win coming up after a shortcut so the app in
 /// front doesn't open its menu bar (or the Start menu) on the lone modifier release.
@@ -75,10 +71,6 @@ pub fn key_code_for_char(ch: char) -> Option<u16> {
 
 pub fn layout_s_keycode() -> u16 {
     key_code_for_char('s').unwrap_or(KEY_S)
-}
-
-pub fn layout_v_keycode() -> u16 {
-    key_code_for_char('v').unwrap_or(KEY_V)
 }
 
 /// Windows asks nobody for screen recording.
@@ -237,30 +229,6 @@ pub fn record_external_frontmost_app() {
     {
         LAST_EXTERNAL_WINDOW.store(front.hwnd, Ordering::Release);
     }
-}
-
-/// Puts the last app that was in front (before Scrawl's own window took focus) back in front,
-/// so a paste lands in it.
-pub fn ensure_external_app_active() {
-    if let Some(front) = win::foreground_window()
-        && !is_ours(front.pid)
-    {
-        LAST_EXTERNAL_WINDOW.store(front.hwnd, Ordering::Release);
-        return;
-    }
-    let target = LAST_EXTERNAL_WINDOW.load(Ordering::Acquire);
-    if target == 0 {
-        return;
-    }
-    let _ = unsafe { SetForegroundWindow(win::hwnd(target)) };
-    let deadline = Instant::now() + Duration::from_millis(220);
-    while Instant::now() < deadline {
-        if win::foreground_window().is_some_and(|w| w.hwnd == target) {
-            break;
-        }
-        thread::sleep(Duration::from_millis(10));
-    }
-    thread::sleep(Duration::from_millis(25));
 }
 
 fn external_front_window() -> Option<win::WindowInfo> {
@@ -423,63 +391,6 @@ fn send(inputs: &[INPUT]) -> bool {
     sent as usize == inputs.len()
 }
 
-pub fn wait_for_modifiers_released(max_wait_ms: u64) {
-    let deadline = Instant::now() + Duration::from_millis(max_wait_ms);
-    while Instant::now() < deadline {
-        if !Modifiers::now().any() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(10));
-    }
-}
-
-/// Ctrl+V into the app in front. A Ctrl the user still holds is left alone.
-pub fn post_synthetic_cmd_v() {
-    let held = key_down(VK_CONTROL.0);
-    let mut inputs = Vec::with_capacity(4);
-    if !held {
-        inputs.push(keyboard_input(VK_CONTROL.0, KEYBD_EVENT_FLAGS(0)));
-    }
-    inputs.push(keyboard_input(KEY_V, KEYBD_EVENT_FLAGS(0)));
-    inputs.push(keyboard_input(KEY_V, KEYEVENTF_KEYUP));
-    if !held {
-        inputs.push(keyboard_input(VK_CONTROL.0, KEYEVENTF_KEYUP));
-    }
-    if !send(&inputs) {
-        scrawl_log("Ctrl+V was refused (an elevated app in front ignores Annotator's input)");
-    }
-}
-
-/// A left click at a global point.
-pub fn post_synthetic_click(screen_x: f64, screen_y: f64) {
-    let (vx, vy, vw, vh) = unsafe {
-        (
-            GetSystemMetrics(SM_XVIRTUALSCREEN),
-            GetSystemMetrics(SM_YVIRTUALSCREEN),
-            GetSystemMetrics(SM_CXVIRTUALSCREEN).max(1),
-            GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1),
-        )
-    };
-    let nx = ((screen_x - f64::from(vx)) * 65535.0 / f64::from(vw - 1).max(1.0)).round() as i32;
-    let ny = ((screen_y - f64::from(vy)) * 65535.0 / f64::from(vh - 1).max(1.0)).round() as i32;
-    let mouse = |flags| INPUT {
-        r#type: INPUT_MOUSE,
-        Anonymous: INPUT_0 {
-            mi: MOUSEINPUT {
-                dx: nx,
-                dy: ny,
-                mouseData: 0,
-                dwFlags: flags | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
-                time: 0,
-                dwExtraInfo: 0,
-            },
-        },
-    };
-    send(&[mouse(MOUSEEVENTF_LEFTDOWN)]);
-    thread::sleep(Duration::from_millis(14));
-    send(&[mouse(MOUSEEVENTF_LEFTUP)]);
-}
-
 /// While Alt or Win is held for a shortcut, taps an unassigned key, so letting go of Alt doesn't
 /// open the menu bar of the app in front (or Win the Start menu).
 fn mask_menu_key() {
@@ -495,7 +406,6 @@ fn mask_menu_key() {
 
 const HOTKEY_ID_TOGGLE: i32 = 1;
 const HOTKEY_ID_ALT1: i32 = 3;
-const HOTKEY_ID_PASTE_BASE: i32 = 100;
 /// Posted to the hotkey thread to register the configured shortcut again.
 const WM_UPDATE_SHORTCUT: u32 = WM_APP + 1;
 
@@ -520,9 +430,8 @@ fn hot_key_modifiers(carbon: u32) -> HOT_KEY_MODIFIERS {
 /// What the hotkey thread is asked to do. Hotkeys belong to the thread that registers them,
 /// so every change goes through it.
 enum HotkeyRequest {
-    /// Replace every registered hotkey with these (record, paste); answers with the refused one.
+    /// Replace every registered hotkey with the record shortcut's; answers with the refused one.
     Register(
-        ShortcutConfig,
         ShortcutConfig,
         std::sync::mpsc::Sender<Result<(), ShortcutKind>>,
     ),
@@ -532,41 +441,35 @@ enum HotkeyRequest {
 
 static HOTKEY_REQUESTS: OnceLock<Mutex<std::sync::mpsc::Sender<HotkeyRequest>>> = OnceLock::new();
 
-fn hotkey_id(kind: ShortcutKind, index: usize) -> i32 {
-    match (kind, index) {
-        (ShortcutKind::Record, 0) => HOTKEY_ID_TOGGLE,
-        (ShortcutKind::Record, i) => HOTKEY_ID_ALT1 + i as i32,
-        (ShortcutKind::Paste | ShortcutKind::Undo, i) => HOTKEY_ID_PASTE_BASE + i as i32,
+fn hotkey_id(index: usize) -> i32 {
+    match index {
+        0 => HOTKEY_ID_TOGGLE,
+        i => HOTKEY_ID_ALT1 + i as i32,
     }
 }
 
-/// Replaces every registered hotkey with `record`'s and `paste`'s. Fails with the shortcut whose
-/// own combo Windows refused (another app holds it); its aliases are best effort.
-fn register_shortcuts(
-    ids: &mut Vec<i32>,
-    record: &ShortcutConfig,
-    paste: &ShortcutConfig,
-) -> Result<(), ShortcutKind> {
+/// Replaces every registered hotkey with `record`'s. Fails when Windows refused its own combo
+/// (another app holds it); its aliases are best effort.
+fn register_shortcuts(ids: &mut Vec<i32>, record: &ShortcutConfig) -> Result<(), ShortcutKind> {
     unregister_all(ids);
     let mut failed = None;
-    for (kind, cfg) in [(ShortcutKind::Record, record), (ShortcutKind::Paste, paste)] {
-        for (i, (code, mods)) in hotkey_combos(kind, cfg).into_iter().enumerate() {
-            let id = hotkey_id(kind, i);
-            let ok = unsafe { RegisterHotKey(None, id, hot_key_modifiers(mods), code) }.is_ok();
-            scrawl_log(format!(
-                "RegisterHotKey({kind:?} {}) -> {}",
-                if i == 0 {
-                    cfg.label.clone()
-                } else {
-                    shortcut_label(mods, cfg.key_label())
-                },
-                if ok { "ok" } else { "taken" }
-            ));
-            if ok {
-                ids.push(id);
-            } else if i == 0 && failed.is_none() {
-                failed = Some(kind);
-            }
+    let (kind, cfg) = (ShortcutKind::Record, record);
+    for (i, (code, mods)) in hotkey_combos(kind, cfg).into_iter().enumerate() {
+        let id = hotkey_id(i);
+        let ok = unsafe { RegisterHotKey(None, id, hot_key_modifiers(mods), code) }.is_ok();
+        scrawl_log(format!(
+            "RegisterHotKey({kind:?} {}) -> {}",
+            if i == 0 {
+                cfg.label.clone()
+            } else {
+                shortcut_label(mods, cfg.key_label())
+            },
+            if ok { "ok" } else { "taken" }
+        ));
+        if ok {
+            ids.push(id);
+        } else if i == 0 && failed.is_none() {
+            failed = Some(kind);
         }
     }
     failed.map_or(Ok(()), Err)
@@ -597,7 +500,7 @@ fn ask_hotkey_thread(
     reply_rx.recv_timeout(Duration::from_secs(2)).ok()
 }
 
-/// Registers both shortcuts (and the default's aliases) system-wide on a thread of their own,
+/// Registers the record shortcut (and the default's aliases) system-wide on a thread of their own,
 /// which receives `WM_HOTKEY`. A registered shortcut doesn't reach the app in front.
 pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     if HOTKEY_TELEMETRY.set(Arc::clone(telemetry)).is_err() {
@@ -617,11 +520,8 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
                 return;
             };
             let mut ids = Vec::new();
-            let (record, paste) = telemetry.shortcuts();
-            if let Err(kind) = register_shortcuts(&mut ids, &record, &paste) {
-                scrawl_log(format!(
-                    "install_global_hotkeys: {kind:?} shortcut could not be registered"
-                ));
+            if register_shortcuts(&mut ids, &telemetry.shortcut()).is_err() {
+                scrawl_log("install_global_hotkeys: the record shortcut could not be registered");
             }
             let _ = ready_tx.send(());
             loop {
@@ -631,20 +531,15 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
                 }
                 match msg.message {
                     WM_HOTKEY => {
-                        let id = msg.wParam.0 as i32;
+                        // Every registered hotkey is the record shortcut or one of its aliases.
                         mask_menu_key();
-                        if id >= HOTKEY_ID_PASTE_BASE {
-                            telemetry.emit_paste_shortcut();
-                        } else {
-                            telemetry.emit_capture_shortcut();
-                        }
+                        telemetry.emit_capture_shortcut();
                     }
                     WM_UPDATE_SHORTCUT => {
                         while let Ok(request) = request_rx.try_recv() {
                             match request {
-                                HotkeyRequest::Register(record, paste, reply) => {
-                                    let _ =
-                                        reply.send(register_shortcuts(&mut ids, &record, &paste));
+                                HotkeyRequest::Register(record, reply) => {
+                                    let _ = reply.send(register_shortcuts(&mut ids, &record));
                                 }
                                 HotkeyRequest::Pause(reply) => {
                                     unregister_all(&mut ids);
@@ -662,29 +557,24 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     }
 }
 
-/// Sets both shortcuts and registers them. If Windows refuses either, the old ones are put back
-/// and the refused one is returned. Nothing is saved here (`crate::settings` does that).
+/// Sets the record shortcut and registers it. If Windows refuses it, the old one is put back
+/// and `Record` is returned. Nothing is saved here (`crate::settings` does that).
 pub fn set_shortcuts(
     telemetry: &SharedCaptureTelemetry,
     record: ShortcutConfig,
-    paste: ShortcutConfig,
 ) -> Result<(), ShortcutKind> {
-    let (old_record, old_paste) = telemetry.shortcuts();
+    let old_record = telemetry.shortcut();
     if !telemetry.shortcuts_paused.load(Ordering::Acquire)
         && let Some(Err(kind)) =
-            ask_hotkey_thread(|reply| HotkeyRequest::Register(record.clone(), paste.clone(), reply))
+            ask_hotkey_thread(|reply| HotkeyRequest::Register(record.clone(), reply))
     {
-        let _ = ask_hotkey_thread(|reply| HotkeyRequest::Register(old_record, old_paste, reply));
+        let _ = ask_hotkey_thread(|reply| HotkeyRequest::Register(old_record, reply));
         return Err(kind);
     }
     *telemetry
         .shortcut
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = record;
-    *telemetry
-        .paste_shortcut
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = paste;
     Ok(())
 }
 
@@ -697,15 +587,14 @@ pub fn pause_shortcuts(telemetry: &SharedCaptureTelemetry, paused: bool) {
     if paused {
         let _ = ask_hotkey_thread(HotkeyRequest::Pause);
     } else {
-        let (record, paste) = telemetry.shortcuts();
-        let _ = ask_hotkey_thread(|reply| HotkeyRequest::Register(record, paste, reply));
+        let record = telemetry.shortcut();
+        let _ = ask_hotkey_thread(|reply| HotkeyRequest::Register(record, reply));
     }
 }
 
 /// The review window's own recorder: sets and saves the record shortcut.
 pub fn update_global_shortcut(telemetry: &SharedCaptureTelemetry, config: ShortcutConfig) {
-    let (_, paste) = telemetry.shortcuts();
-    match set_shortcuts(telemetry, config.clone(), paste) {
+    match set_shortcuts(telemetry, config.clone()) {
         Ok(()) => crate::settings::save_shortcut(ShortcutKind::Record, &config),
         Err(kind) => scrawl_log(format!("update_global_shortcut: {kind:?} refused")),
     }
@@ -819,7 +708,7 @@ fn handle_hook_event(telemetry: &SharedCaptureTelemetry, event: HookEvent) {
             if telemetry.shortcuts_paused.load(Ordering::Acquire) {
                 return;
             }
-            let (record, paste) = telemetry.shortcuts();
+            let record = telemetry.shortcut();
             let hit = |kind: ShortcutKind, cfg: &ShortcutConfig| {
                 let layout = layout_default_keycode(kind);
                 shortcut_matches(
@@ -835,13 +724,7 @@ fn handle_hook_event(telemetry: &SharedCaptureTelemetry, event: HookEvent) {
                 }
                 return;
             }
-            if hit(ShortcutKind::Paste, &paste) {
-                if !repeat && !telemetry.active.load(Ordering::Acquire) {
-                    mask_menu_key();
-                    telemetry.emit_paste_shortcut();
-                }
-                return;
-            }
+
             if !repeat && telemetry.is_cancel(vk, mods.carbon()) {
                 telemetry.note_cancel();
             }
@@ -988,11 +871,11 @@ pub fn start_global_input_tap(telemetry: Arc<SharedCaptureTelemetry>) {
         .spawn(move || run_key_poller(poller_telemetry));
 }
 
-/// 125 Hz key state poller: the shortcut and paste chords (when the hooks miss them), Ctrl+Z,
+/// 125 Hz key state poller: the record chord (when the hooks miss it), Ctrl+Z,
 /// the pointer for the overlay, clicks while the hooks are off, and Shift ink.
 fn run_key_poller(telemetry: Arc<SharedCaptureTelemetry>) {
     let mut prev_shortcut = false;
-    let mut prev_paste = false;
+
     let mut prev_shift_ink = false;
     let mut prev_undo = false;
     let mut prev_escape = false;
@@ -1031,7 +914,7 @@ fn run_key_poller(telemetry: Arc<SharedCaptureTelemetry>) {
         }
         prev_escape = escape_now;
 
-        let (record_cfg, paste_cfg) = telemetry.shortcuts();
+        let record_cfg = telemetry.shortcut();
         // Whether `kind`'s shortcut is down: its own key, or for a default its alias keys.
         let shortcut_down = |kind: ShortcutKind, cfg: &ShortcutConfig| {
             let mut codes = vec![cfg.key_code as u16];
@@ -1048,11 +931,6 @@ fn run_key_poller(telemetry: Arc<SharedCaptureTelemetry>) {
         }
         prev_shortcut = shortcut_now;
 
-        let paste_now = shortcut_down(ShortcutKind::Paste, &paste_cfg);
-        if paste_now && !prev_paste && !telemetry.active.load(Ordering::Acquire) {
-            telemetry.emit_paste_shortcut();
-        }
-        prev_paste = paste_now;
 
         let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
         let (left, right) = (key_down(VK_LBUTTON.0), key_down(VK_RBUTTON.0));

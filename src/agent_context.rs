@@ -786,7 +786,7 @@ mod tests {
         );
         assert!(
             second.starts_with(
-                "<moment n=\"2\" t=\"0:09\">\n            <image>frames/frame-02.png</image>\n            <action>clicked</action>\n        </moment>"
+                "<moment n=\"2\" t=\"0:09\">\n            <image>/b/frames/frame-02.png</image>\n            <action>clicked</action>\n        </moment>"
             ),
             "the click that cut #2 is its action, not an event of #1: {all}"
         );

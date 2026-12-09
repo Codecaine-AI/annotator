@@ -169,7 +169,6 @@ impl ScreenRecording {
 pub enum LiveOverlayEvent {
     /// ⌥⇧S (or the configured shortcut) went down; `shortcut::Shortcut` decides what it means.
     CaptureShortcut,
-    PasteLatestShortcut,
     UndoStroke,
     RequestSnapshot,
     /// The iPhone mirror ended on its own (unplugged, never found, or access denied).
@@ -205,26 +204,23 @@ impl Default for ShortcutConfig {
     }
 }
 
-/// Annotator's key combinations. Record and Paste are global hotkeys (Carbon,
-/// `RegisterHotKey`); Undo is matched only by the key tap or hook while a recording runs.
+/// Annotator's key combinations. Record is a global hotkey (Carbon, `RegisterHotKey`); Undo is
+/// matched only by the key tap or hook while a recording runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ShortcutKind {
     /// Start, switch or finish a recording (⌥⇧S).
     Record,
-    /// Paste the latest capture into the app in front (⌥⇧V).
-    Paste,
     /// Take back the last stroke while recording (⌘Z).
     Undo,
 }
 
 impl ShortcutKind {
-    pub const ALL: [Self; 3] = [Self::Record, Self::Paste, Self::Undo];
+    pub const ALL: [Self; 2] = [Self::Record, Self::Undo];
 
     pub fn default_config(self) -> ShortcutConfig {
         match self {
             Self::Record => ShortcutConfig::default_record(),
-            Self::Paste => ShortcutConfig::default_paste(),
             Self::Undo => ShortcutConfig::default_undo(),
         }
     }
@@ -233,7 +229,6 @@ impl ShortcutKind {
     fn default_char(self) -> char {
         match self {
             Self::Record => 's',
-            Self::Paste => 'v',
             Self::Undo => 'z',
         }
     }
@@ -241,16 +236,15 @@ impl ShortcutKind {
     pub(crate) fn ansi_code(self) -> u16 {
         match self {
             Self::Record => KEY_S,
-            Self::Paste => KEY_V,
             Self::Undo => KEY_Z,
         }
     }
 
-    /// The default's modifiers: the variant's for Record and Paste (`app_identity`), the
-    /// system's undo modifier (⌘, or Ctrl on Windows) for Undo.
+    /// The default's modifiers: the variant's for Record (`app_identity`), the system's undo
+    /// modifier (⌘, or Ctrl on Windows) for Undo.
     fn default_modifiers_in(self, variant: Variant) -> u32 {
         match self {
-            Self::Record | Self::Paste => variant.shortcut_modifiers(),
+            Self::Record => variant.shortcut_modifiers(),
             Self::Undo if cfg!(target_os = "windows") => CARBON_CONTROL_KEY,
             Self::Undo => CARBON_CMD_KEY,
         }
@@ -259,14 +253,8 @@ impl ShortcutKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Record => "Record",
-            Self::Paste => "Paste last capture",
             Self::Undo => "Undo stroke",
         }
-    }
-
-    /// Whether it can be turned off. Record can't: it's the way into Scrawl.
-    pub fn can_unset(self) -> bool {
-        self == Self::Paste
     }
 }
 
@@ -281,15 +269,6 @@ impl ShortcutConfig {
         }
     }
 
-    /// ⌥⇧V, or ⌃⌥V in Annotator Dev.
-    pub fn default_paste() -> Self {
-        let modifiers = Variant::current().shortcut_modifiers();
-        Self {
-            key_code: u32::from(layout_v_keycode()),
-            carbon_modifiers: modifiers,
-            label: shortcut_label(modifiers, "V"),
-        }
-    }
 
     /// ⌘Z (Ctrl+Z on Windows) in both variants.
     pub fn default_undo() -> Self {
@@ -301,19 +280,6 @@ impl ShortcutConfig {
         }
     }
 
-    /// No shortcut: nothing is registered and no key press matches. Only the paste shortcut can
-    /// be turned off.
-    pub fn unset() -> Self {
-        Self {
-            key_code: u32::MAX,
-            carbon_modifiers: 0,
-            label: String::new(),
-        }
-    }
-
-    pub fn is_unset(&self) -> bool {
-        self.label.is_empty()
-    }
 
     /// Whether this is `kind`'s default, which in the live app also answers to its aliases
     /// (⌃⌥⇧, ⌘⌥⇧, ⌃⌥⌘ and the ANSI key).
@@ -489,9 +455,6 @@ pub fn shortcut_matches(
     alt: bool,
     shift: bool,
 ) -> bool {
-    if cfg.is_unset() {
-        return false;
-    }
     let want_cmd = (cfg.carbon_modifiers & CARBON_CMD_KEY) != 0;
     let want_ctrl = (cfg.carbon_modifiers & CARBON_CONTROL_KEY) != 0;
     let want_alt = (cfg.carbon_modifiers & CARBON_OPTION_KEY) != 0;
@@ -652,9 +615,6 @@ pub(crate) fn hotkey_combos_in(
     kind: ShortcutKind,
     cfg: &ShortcutConfig,
 ) -> Vec<(u32, u32)> {
-    if cfg.is_unset() {
-        return Vec::new();
-    }
     let mut combos = vec![(cfg.key_code, cfg.carbon_modifiers)];
     if !cfg.is_default_in(variant, kind) {
         return combos;
@@ -948,7 +908,7 @@ pub struct SharedCaptureTelemetry {
     pub capture_mode: AtomicU64,
     /// The record shortcut (`crate::settings` loads and saves it).
     pub shortcut: Mutex<ShortcutConfig>,
-    pub paste_shortcut: Mutex<ShortcutConfig>,
+
     /// Undo, the draw modifier and the cancel key, as Settings shows them.
     controls: Mutex<crate::settings::Shortcuts>,
     /// The same three as the key tap and the poller match them, swapped whole on a change:
@@ -1086,7 +1046,7 @@ pub(crate) enum TapOff {
 impl SharedCaptureTelemetry {
     pub fn new(ui_sender: flume::Sender<LiveOverlayEvent>) -> Arc<Self> {
         let shortcuts = crate::settings::Shortcuts::load();
-        crate::settings::note_paste_label(&shortcuts.paste.label);
+
         Arc::new(Self {
             active: AtomicBool::new(false),
             selecting: AtomicBool::new(false),
@@ -1096,7 +1056,7 @@ impl SharedCaptureTelemetry {
             draw_mask: AtomicU32::new(shortcuts.draw.carbon()),
             cancel_key: AtomicU32::new(shortcuts.cancel.key_code()),
             shortcut: Mutex::new(shortcuts.record.clone()),
-            paste_shortcut: Mutex::new(shortcuts.paste.clone()),
+
             controls: Mutex::new(shortcuts),
             shortcuts_paused: AtomicBool::new(false),
             started_at: Mutex::new(Instant::now()),
@@ -1172,27 +1132,6 @@ impl SharedCaptureTelemetry {
         }
     }
 
-    pub fn emit_paste_shortcut(&self) {
-        if self.shortcuts_paused.load(Ordering::Acquire) {
-            return;
-        }
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
-        let prev = self.last_shortcut_ms.load(Ordering::Acquire);
-        if now_ms.saturating_sub(prev) >= 400
-            && self
-                .last_shortcut_ms
-                .compare_exchange(prev, now_ms, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-        {
-            scrawl_log("emit_paste_shortcut -> sending PasteLatestShortcut");
-            let _ = self
-                .ui_sender
-                .try_send(LiveOverlayEvent::PasteLatestShortcut);
-        }
-    }
 
     pub fn matches_shortcut(
         &self,
@@ -1210,22 +1149,18 @@ impl SharedCaptureTelemetry {
         is_capture_shortcut(&cfg, layout_s_keycode(), keycode, cmd, ctrl, alt, shift)
     }
 
-    /// The record and paste shortcuts.
-    pub fn shortcuts(&self) -> (ShortcutConfig, ShortcutConfig) {
-        let lock = |m: &Mutex<ShortcutConfig>| {
-            m.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone()
-        };
-        (lock(&self.shortcut), lock(&self.paste_shortcut))
+    /// The record shortcut as registered.
+    pub fn shortcut(&self) -> ShortcutConfig {
+        self.shortcut
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
-    /// All five controls: Record and Paste as registered, the other three as last set.
+    /// All four controls: Record as registered, the other three as last set.
     pub fn controls(&self) -> crate::settings::Shortcuts {
-        let (record, paste) = self.shortcuts();
         crate::settings::Shortcuts {
-            record,
-            paste,
+            record: self.shortcut(),
             ..self
                 .controls
                 .lock()
@@ -2600,32 +2535,6 @@ fn track_shift_ink(
     }
 }
 
-pub fn is_frontmost_terminal() -> bool {
-    let Some((_pid, app, bundle_id)) = frontmost_app_info() else {
-        return false;
-    };
-    let a = app.to_ascii_lowercase();
-    let b = bundle_id.unwrap_or_default().to_ascii_lowercase();
-    [
-        "ghostty",
-        "iterm",
-        "terminal",
-        "kitty",
-        "wezterm",
-        "alacritty",
-        "warp",
-        // Windows Terminal, the console host and the shells it runs.
-        "windowsterminal",
-        "conhost",
-        "powershell",
-        "pwsh",
-        "cmd.exe",
-        "mintty",
-    ]
-    .iter()
-    .any(|needle| a.contains(needle) || b.contains(needle))
-}
-
 /// Writes all bundle artifacts (`scrawl.json`, `summary.md`, `contact-sheet.png`, `frames/frame-XX.png`)
 /// into a new or specified `.scrawl` bundle directory.
 pub fn write_bundle_artifacts(
@@ -2931,7 +2840,6 @@ mod tests {
         }
         if cfg!(target_os = "macos") {
             assert_eq!(default_in(Variant::Dev, ShortcutKind::Record).label, "⌃⌥S");
-            assert_eq!(default_in(Variant::Dev, ShortcutKind::Paste).label, "⌃⌥V");
         }
     }
 
@@ -2982,33 +2890,6 @@ mod tests {
             "⌥⇧S and three aliases, on the layout's key and the ANSI one"
         );
 
-        // The paste shortcut works the same way.
-        let v = 9_u16;
-        let paste = ShortcutConfig {
-            key_code: u32::from(v),
-            carbon_modifiers: CARBON_OPTION_KEY | CARBON_SHIFT_KEY,
-            label: "⌥⇧V".into(),
-        };
-        let paste_hit = |cfg: &ShortcutConfig, key, (cmd, ctrl, alt, shift)| {
-            shortcut_matches(ShortcutKind::Paste, cfg, v, key, cmd, ctrl, alt, shift)
-        };
-        assert!(paste_hit(&paste, v, (false, false, true, true)), "⌥⇧V");
-        assert!(paste_hit(&paste, v, (true, true, true, false)), "⌃⌥⌘V");
-        assert!(
-            !paste_hit(&paste, s, (false, false, true, true)),
-            "⌥⇧S isn't paste"
-        );
-        let paste_custom = ShortcutConfig {
-            key_code: 35,
-            carbon_modifiers: CARBON_CONTROL_KEY | CARBON_OPTION_KEY,
-            label: "⌃⌥P".into(),
-        };
-        assert!(paste_hit(&paste_custom, 35, (false, true, true, false)));
-        assert!(!paste_hit(&paste_custom, v, (false, false, true, true)));
-        assert!(
-            paste.is_default_for(ShortcutKind::Paste)
-                && !paste.is_default_for(ShortcutKind::Record)
-        );
         #[cfg(target_os = "macos")]
         assert_eq!(
             modifier_symbols(CARBON_CMD_KEY | CARBON_CONTROL_KEY | CARBON_SHIFT_KEY),

@@ -2127,6 +2127,13 @@ mod tests {
             },
         ];
         let summary = summary_markdown(&phone, std::path::Path::new("/recordings/phone"));
+        // The paste opens by naming the contact sheet by its absolute path, on a line of its own.
+        assert!(
+            summary.contains(
+                "    <instructions>\n        First, open /recordings/phone/contact.png.\n        It shows every moment"
+            ),
+            "{summary}"
+        );
         assert!(
             summary.contains(
                 "    <source device=\"iPhone\" app=\"dev.example.App\" build=\"42\" />\n"
@@ -2138,7 +2145,7 @@ mod tests {
             moments,
             "    <moments count=\"2\">\n\
              \x20       <moment n=\"1\" t=\"0:05\">\n\
-             \x20           <image>frames/frame-01.png</image>\n\
+             \x20           <image>/recordings/phone/frames/frame-01.png</image>\n\
              \x20           <marks>\n\
              \x20               - 0:05 tapped\n\
              \x20           </marks>\n\
@@ -2151,7 +2158,7 @@ mod tests {
              \x20           </said>\n\
              \x20       </moment>\n\
              \x20       <moment n=\"2\" t=\"0:09\">\n\
-             \x20           <image>frames/frame-02.png</image>\n\
+             \x20           <image>/recordings/phone/frames/frame-02.png</image>\n\
              \x20           <action>flagged this moment</action>\n\
              \x20           <events>\n\
              \x20               - 0:09 app: Done tapped\n\
@@ -2292,17 +2299,17 @@ mod tests {
             moments,
             "    <moments count=\"4\">\n\
              \x20       <moment n=\"1\" t=\"0:01\">\n\
-             \x20           <image>frames/frame-01.png</image>\n\
+             \x20           <image>/recordings/phone/frames/frame-01.png</image>\n\
              \x20           <said>\n\
              \x20               So here.\n\
              \x20           </said>\n\
              \x20       </moment>\n\
              \x20       <moment n=\"2\" t=\"0:03\">\n\
-             \x20           <image>frames/frame-02.png</image>\n\
+             \x20           <image>/recordings/phone/frames/frame-02.png</image>\n\
              \x20           <action>tapped “Settings”</action>\n\
              \x20       </moment>\n\
              \x20       <moment n=\"3\" t=\"0:08\" screen=\"Settings › Experimental\">\n\
-             \x20           <image>frames/frame-03.png</image>\n\
+             \x20           <image>/recordings/phone/frames/frame-03.png</image>\n\
              \x20           <action>tapped “Back”</action>\n\
              \x20           <events>\n\
              \x20               - 0:09 server → mini\n\
@@ -2312,7 +2319,7 @@ mod tests {
              \x20           </said>\n\
              \x20       </moment>\n\
              \x20       <moment n=\"4\" t=\"0:20\">\n\
-             \x20           <image>frames/frame-04.png</image>\n\
+             \x20           <image>/recordings/phone/frames/frame-04.png</image>\n\
              \x20           <action>screen changed</action>\n\
              \x20           <said>\n\
              \x20               Done.\n\

@@ -22,7 +22,7 @@ macOS 26). There is no DMG, Homebrew cask or Sparkle update for the fork. Build 
 
 - `scripts/check-signing.sh /Applications/Annotator.app` checks the signature. It passes when the app and its helper are signed by the pinned certificate with no cdhash.
 - `./scripts/install-dev-app.sh` installs **Annotator Dev.app** in `~/Applications` (`ai.codecaine.annotator.dev`). Use it to test changes while the live app runs.
-  - Its shortcuts are `⌃⌥S` and `⌃⌥V`, and its command is `scrawl-dev`.
+  - Its Record shortcut is `⌃⌥S`, and its command is `scrawl-dev`.
   - It keeps its own state: `~/.config/scrawl-dev/`, `~/Library/Application Support/scrawl-dev/captures/`, ingest port `47778`.
 - `install-app.sh` never deletes upstream's `/Applications/Scrawl.app` or its data. It quits a running Scrawl.app so the two apps do not share the shortcut.
 
@@ -71,7 +71,7 @@ cargo run -- inspect /tmp/demo.scrawl --json
 # Extract frames in a time window for an agent to look closer
 cargo run -- frames /tmp/demo.scrawl --from 0:02 --to 0:07
 
-# Copy contact-sheet.png + summary.md to the clipboard or send to OpenCode V2
+# Copy the paste text (summary.md) to the clipboard or send to OpenCode V2
 cargo run -- send /tmp/demo.scrawl --clipboard
 cargo run -- send /tmp/demo.scrawl --session ses_...
 
@@ -120,7 +120,7 @@ Continue unlocks once all three are on, and the screen is skipped when they alre
 |---|---|---|
 | Screen & System Audio Recording | Recording the screen (ScreenCaptureKit) | onboarding, required |
 | Microphone | Your narration | onboarding, required |
-| Accessibility ("Device Control and Data Access" on macOS 27) | The key event tap (⌘Z, Esc, ⌘-shortcuts in the window log), and `⌥⇧V` and the Paste chip, which post ⌘V into the app in front | onboarding, required |
+| Accessibility ("Device Control and Data Access" on macOS 27) | The key event tap (⌘Z, Esc, ⌘-shortcuts in the window log), keeping a `⇧`-click or `⇧`-drag from the app, and app state | onboarding, required |
 | Camera | The cabled iPhone mirror (macOS treats it as a camera) | the first time you pick iPhone |
 
 Scrawl never asks for Input Monitoring. Clicks, drags and scrolls in other apps come from an AppKit
@@ -140,7 +140,7 @@ the bundle macOS grants. With Reduce Motion on, the card fades in place. Microph
 can't be dragged in, so they use the macOS prompt.
 
 Camera is asked for in the same window, with just its row, when first needed. Speech recognition
-isn't asked for: SpeechAnalyzer transcribes without it. The ⌥⇧S and ⌥⇧V hotkeys themselves need
+isn't asked for: SpeechAnalyzer transcribes without it. The ⌥⇧S hotkey itself needs
 no permission (Carbon `RegisterEventHotKey`).
 
 Until the required permissions are on, ⌥⇧S starts nothing (no picker or overlay that
@@ -186,7 +186,7 @@ granted and each on-demand sheet: `target/debug/scrawl-helper onboarding --rende
 - **Recording**: the microphone and its input level, the transcriber (Deepgram nova-3, Apple Speech
   with its language, Hex while it runs, or Command when it's configured), Show live audio, Show live
   words, Save app state and, under Experimental, Video export.
-- **Shortcuts**: Record, Paste last capture, Draw, Undo stroke and Cancel recording (see [Shortcuts](#shortcuts)).
+- **Shortcuts**: Record, Draw, Undo stroke and Cancel recording (see [Shortcuts](#shortcuts)).
 - **Storage**: how long recordings are kept, where new captures go (Change…/Reset on macOS, `"capturesDir"` in
   `~/.config/scrawl/config.json` everywhere; captures already made stay put, and an unusable folder falls back to the built-in one), how much space they take, and Show in Finder.
 - **Permissions**: the onboarding checklist, so a permission can be turned on later.
@@ -204,18 +204,17 @@ Capture as Video… (when on), Settings… and Quit Annotator.
 
 ### Shortcuts
 
-Settings › Shortcuts has five rows:
+Settings › Shortcuts has four rows:
 
 | Row | Default | What it takes |
 |---|---|---|
 | Record | `⌥⇧S` | Any combination. Press it again to finish. |
-| Paste last capture | `⌥⇧V` | Any combination, or off (× or Delete). |
 | Draw | `⇧` | One modifier: ⇧, ⌥, ⌃ or ⌘. |
 | Undo stroke | `⌘Z` | Any combination. Works only while you record. |
 | Cancel recording | `Esc` | Esc or F1 to F12. One press pauses or resumes, two cancel. |
 
-To change Record, Paste or Undo, click its keys and press the new combination; `Esc` cancels. Record
-and Paste need ⌘, ⌥ or ⌃ (a function key can stand alone). Annotator turns down ⌘ with one key,
+To change Record or Undo, click its keys and press the new combination; `Esc` cancels. Record
+needs ⌘, ⌥ or ⌃ (a function key can stand alone). Annotator turns down ⌘ with one key,
 combinations macOS uses, a key another row has, and anything another app has already taken. A
 refused key names the row that has it ("⌥⇧S is already Record. Pick another key."). The ↺ button
 puts the default back. While the recorder listens, Annotator's own shortcuts are paused. They are
@@ -263,7 +262,7 @@ Preview every pane, dark and light, with the recorder listening and a combinatio
   carry on.
 - **Choose What to Record…** in the menu bar: the picker (Area, Window, Screen, iPhone) opens on
   the display under the pointer. Click a mode, click a window or drag an area; `Esc` cancels.
-- `⌥⇧V`: Paste both `contact-sheet.png` and `summary.md` into the active app or terminal (`⌃⌥⇧V` also works while it's the default)
+- **Finish**: the capture goes on the clipboard as text. Press `⌘V` in your agent. The text opens with "First, open <absolute path of contact-sheet.png>.", so the agent reads the image before the words. **Copy image** on the finished capsule (or in the Review window) puts the contact sheet on the clipboard as a PNG instead, for an app that takes an image but not a path
 - **Normal pointer**: Clicks and scrolls pass straight through to the app underneath
 - **Hold `⇧` (Shift) + move**: Draw a red marker stroke (`#ff3b30`) on screen that fades out after release. `⇧` is the default draw modifier; Settings › Shortcuts can make it ⌥, ⌃ or ⌘
 - **`⇧`-click**: Drop a numbered pin where you click (a press that moves under 12 pt and lets go within 1 s). It shows on screen as a red circle, 22 pt across, with the pin's number in white (1, 2, 3 in the order you drop them): whole for 2 s, then it fades out over 0.5 s (on Windows it is still a brief red pulse). The recorded video never shows it, and the same numbered circle lands on the keyframes, the contact sheet and exported videos. Every `⇧`-click drops a pin, also after you've drawn in the same `⇧` hold: the line stays and ends at the pin. Keep `⇧` down and click more places to drop more pins, with the lines between them; let go of `⇧` between clicks for pins alone
@@ -739,13 +738,13 @@ The bundle keeps them as `context`, `contextChanges`, and `screens` spans (`{t0,
 
 <moments count="4">
     <moment n="1" t="0:01">
-        <image>frames/frame-01.png</image>
+        <image>/…/20261014-101500.scrawl/frames/frame-01.png</image>
         <said>
             So here.
         </said>
     </moment>
     <moment n="3" t="0:08" screen="Settings › Experimental">
-        <image>frames/frame-03.png</image>
+        <image>/…/20261014-101500.scrawl/frames/frame-03.png</image>
         <action>tapped “Back”</action>
         <events>
             - 0:09 server → mini
@@ -990,7 +989,7 @@ system owns differ:
 
 | | macOS | Windows |
 |---|---|---|
-| Shortcut | `⌥⇧S`, `⌥⇧V` | `Alt+Shift+S`, `Alt+Shift+V` |
+| Shortcut | `⌥⇧S` | `Alt+Shift+S` |
 | Menu | Menu bar item | Notification area icon (left or right click) |
 | Screen and window capture | ScreenCaptureKit | Windows.Graphics.Capture, H.264 through Media Foundation |
 | Clicks, keys, Shift ink | Mouse monitor, Accessibility key tap, modifier state | Low-level hooks and key state |

@@ -354,7 +354,6 @@ struct PillRuntimeState {
     ignores_mouse: bool,
     was_mouse_down: bool,
     press_down_elem: Option<ElemId>,
-    paste_drag_start_screen: Option<[f32; 2]>,
     action_tx: flume::Sender<PillAction>,
     levels: crate::live_audio::Levels,
     caption: CaptionView,
@@ -475,7 +474,7 @@ impl NativePill {
                 ignores_mouse: true,
                 was_mouse_down: false,
                 press_down_elem: None,
-                paste_drag_start_screen: None,
+
                 action_tx,
                 levels: Default::default(),
                 caption: CaptionView::default(),
@@ -735,7 +734,7 @@ impl SharedNativePill {
             st.dirty = true;
         }
 
-        // Poll mouse cursor and button state for hover, press squish, click, and Paste drag.
+        // Poll mouse cursor and button state for hover, press squish and click.
         st.poll_pointer_and_input();
         st.poll_live();
 
@@ -847,10 +846,6 @@ impl PillRuntimeState {
         let win_frame = self.window.frame();
         let local_x = (mouse_ns.x - win_frame.origin.x) as f32;
         let local_y = (win_frame.size.height - (mouse_ns.y - win_frame.origin.y)) as f32;
-        let screen_pt = [
-            self.screen_origin_top_left[0] + local_x,
-            self.screen_origin_top_left[1] + local_y,
-        ];
 
         let inside_island = self.model.hit_island(local_x, local_y);
         let should_ignore = !inside_island && self.press_down_elem.is_none();
@@ -870,28 +865,13 @@ impl PillRuntimeState {
         if mouse_down && !self.was_mouse_down {
             let hit = pos_opt.and_then(|[x, y]| self.model.hit_element(x, y));
             self.press_down_elem = hit;
-            if hit == Some(ElemId::Paste) {
-                self.paste_drag_start_screen = Some(screen_pt);
-            } else {
-                self.paste_drag_start_screen = None;
-            }
         } else if !mouse_down && self.was_mouse_down {
             if let Some(down_elem) = self.press_down_elem.take() {
                 let up_elem = pos_opt.and_then(|[x, y]| self.model.hit_element(x, y));
-                if down_elem == ElemId::Paste {
-                    if up_elem == Some(ElemId::Paste) {
-                        let _ = self.action_tx.try_send(PillAction::Paste(None));
-                    } else if let Some(start) = self.paste_drag_start_screen.take() {
-                        let dist = (screen_pt[0] - start[0]).hypot(screen_pt[1] - start[1]);
-                        if dist >= 24.0 {
-                            let _ = self.action_tx.try_send(PillAction::Paste(Some(screen_pt)));
-                        }
-                    }
-                } else if up_elem == Some(down_elem) {
+                if up_elem == Some(down_elem) {
                     self.dispatch_click(down_elem);
                 }
             }
-            self.paste_drag_start_screen = None;
         }
         self.was_mouse_down = mouse_down;
     }
@@ -938,7 +918,7 @@ impl PillRuntimeState {
                     PillAction::Cancel
                 }
             }
-            ElemId::Paste => PillAction::Paste(None),
+            ElemId::CopyImage => PillAction::CopyImage,
             ElemId::Inspect => PillAction::Inspect,
             _ => return,
         };
@@ -1337,11 +1317,11 @@ fn emit_elem_prims(
                 [fg, fg, fg, 1.0],
             );
         }
-        ElemId::Record | ElemId::Finish | ElemId::Paste => {
+        ElemId::Record | ElemId::Finish | ElemId::CopyImage => {
             let label = match elem.id {
                 ElemId::Record => "Record",
                 ElemId::Finish => "Finish",
-                ElemId::Paste => "Paste",
+                ElemId::CopyImage => "Copy image",
                 _ => unreachable!(),
             };
             let tx = atlas.label(label);

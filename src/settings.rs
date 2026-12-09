@@ -3,16 +3,16 @@
 //! Everything is decided and written here: `~/.config/scrawl/config.json` keeps its other keys
 //! and its `0600` mode (it holds the ingest token).
 //!
-//! Panes: General (launch at login, sending dev-site captures), Shortcuts (Record, Paste, Undo,
-//! the draw modifier and the cancel key), Recording
+//! Panes: General (launch at login, sending dev-site captures), Shortcuts (Record, Undo, the
+//! draw modifier and the cancel key), Recording
 //! (transcriber, video export), Storage (how long recordings are kept), Permissions (the
 //! onboarding checklist, to fix things later), Agents (`scrawl` on PATH, the skill's install
 //! command) and About.
 //!
 //! Shortcuts live under `"shortcuts"` (`{"record": {"keyCode", "modifiers", "label"}}`, Carbon
-//! modifier bits, and the same for `"paste"` and `"undo"`; `"draw": "option"` and
-//! `"cancel": "f5"` name the other two). Absent means the default, and `"paste": null` turns
-//! paste off. While the window records one, Annotator's hotkeys are paused
+//! modifier bits, and the same for `"undo"`; `"draw": "option"` and `"cancel": "f5"` name the
+//! other two). Absent means the default. A `"paste"` key left by an older version (the removed
+//! paste shortcut) is ignored. While the window records one, Annotator's hotkeys are paused
 //! (`capture::pause_shortcuts`) so the current combo reaches the recorder.
 
 use std::collections::BTreeSet;
@@ -29,11 +29,10 @@ use crate::onboarding::{Grants, Permission, Status};
 
 // MARK: Shortcuts in the config
 
-/// Annotator's five shortcut controls.
+/// Annotator's four shortcut controls.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shortcuts {
     pub record: ShortcutConfig,
-    pub paste: ShortcutConfig,
     pub undo: ShortcutConfig,
     pub draw: DrawModifier,
     pub cancel: CancelKey,
@@ -43,7 +42,6 @@ impl Default for Shortcuts {
     fn default() -> Self {
         Self {
             record: ShortcutConfig::default_record(),
-            paste: ShortcutConfig::default_paste(),
             undo: ShortcutConfig::default_undo(),
             draw: DrawModifier::default(),
             cancel: CancelKey::default(),
@@ -177,9 +175,8 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 4] = [
         Self::Shortcut(ShortcutKind::Record),
-        Self::Shortcut(ShortcutKind::Paste),
         Self::Shortcut(ShortcutKind::Undo),
         Self::Draw,
         Self::Cancel,
@@ -195,7 +192,7 @@ impl Control {
 }
 
 /// Whether two rows of `shortcuts` answer to the same keys, and the keys they share: a combo
-/// (Record's and Paste's aliases count), a combo on the cancel key (with any modifiers, or
+/// (Record's aliases count), a combo on the cancel key (with any modifiers, or
 /// Undo on ⌥F5 would pause a recording whose cancel key is F5), or a combo whose only modifier
 /// is the draw modifier (holding it would start drawing).
 /// `variant`'s aliases count: the live app's defaults have them, Annotator Dev's don't.
@@ -207,9 +204,6 @@ fn clash(variant: Variant, shortcuts: &Shortcuts, a: Control, b: Control) -> Opt
     match (a, b) {
         (Control::Shortcut(x), Control::Shortcut(y)) if x != y => {
             let (cx, cy) = (shortcuts.get(x), shortcuts.get(y));
-            if cx.is_unset() || cy.is_unset() {
-                return None;
-            }
             let (ax, ay) = (combos(x), combos(y));
             if cx.label == cy.label || ay.contains(&(cx.key_code, cx.carbon_modifiers)) {
                 Some(cx.label.clone())
@@ -231,17 +225,15 @@ fn clash(variant: Variant, shortcuts: &Shortcuts, a: Control, b: Control) -> Opt
             .iter()
             .any(|&(key, _)| key == cancel)
             .then(|| shortcuts.get(kind).label.clone()),
-        (Control::Shortcut(kind), Control::Draw) => (!shortcuts.get(kind).is_unset()
-            && shortcuts.get(kind).carbon_modifiers == draw)
+        (Control::Shortcut(kind), Control::Draw) => (shortcuts.get(kind).carbon_modifiers == draw)
             .then(|| shortcuts.draw.symbol()),
-        (Control::Draw, Control::Shortcut(kind)) => (!shortcuts.get(kind).is_unset()
-            && shortcuts.get(kind).carbon_modifiers == draw)
+        (Control::Draw, Control::Shortcut(kind)) => (shortcuts.get(kind).carbon_modifiers == draw)
             .then(|| shortcuts.get(kind).label.clone()),
         _ => None,
     }
 }
 
-/// Checks the row that changed against the other four, naming the first it clashes with.
+/// Checks the row that changed against the other three, naming the first it clashes with.
 pub fn check(shortcuts: &Shortcuts, changed: Control) -> Result<(), Rejection> {
     check_in(Variant::current(), shortcuts, changed)
 }
@@ -270,7 +262,6 @@ impl Shortcuts {
     pub fn get(&self, kind: ShortcutKind) -> &ShortcutConfig {
         match kind {
             ShortcutKind::Record => &self.record,
-            ShortcutKind::Paste => &self.paste,
             ShortcutKind::Undo => &self.undo,
         }
     }
@@ -278,7 +269,6 @@ impl Shortcuts {
     pub fn set(&mut self, kind: ShortcutKind, cfg: ShortcutConfig) {
         match kind {
             ShortcutKind::Record => self.record = cfg,
-            ShortcutKind::Paste => self.paste = cfg,
             ShortcutKind::Undo => self.undo = cfg,
         }
     }
@@ -335,8 +325,8 @@ impl Shortcuts {
 
     /// Takes every shortcut off the cancel key, as `clash` would have refused it: a config
     /// saved before that rule (Cancel on F6, Undo on ⇧F6) would undo and pause on one press.
-    /// The shortcut goes back to its default, or off when another row has the default and it
-    /// can be off.
+    /// The shortcut goes back to its default; when another row has that default, the other row
+    /// goes back to its own.
     fn free_cancel_key(&mut self) -> Vec<Dropped> {
         let mut dropped = Vec::new();
         for kind in ShortcutKind::ALL {
@@ -353,17 +343,13 @@ impl Shortcuts {
             });
             match check(self, row) {
                 Ok(()) => {}
-                Err(_) if kind.can_unset() => self.set(kind, ShortcutConfig::unset()),
-                // Record can never be off, so the row saved on its default moves instead.
+                // No shortcut can be off, so the row saved on its default moves instead.
                 Err(Rejection::Taken {
                     by: Control::Shortcut(other),
                     ..
                 }) => {
                     let was = self.get(other).label.clone();
                     self.set(other, other.default_config());
-                    if other.can_unset() && check(self, Control::Shortcut(other)).is_err() {
-                        self.set(other, ShortcutConfig::unset());
-                    }
                     dropped.push(Dropped {
                         kind: other,
                         was,
@@ -383,9 +369,7 @@ impl Shortcuts {
         let stored = config.get("shortcuts");
         for kind in ShortcutKind::ALL {
             let value = stored.and_then(|s| s.get(kind_key(kind)));
-            if kind.can_unset() && value.is_some_and(serde_json::Value::is_null) {
-                shortcuts.set(kind, ShortcutConfig::unset());
-            } else if let Some(cfg) = value
+            if let Some(cfg) = value
                 .and_then(|v| serde_json::from_value::<Stored>(v.clone()).ok())
                 .and_then(|s| from_stored(kind, s))
             {
@@ -450,20 +434,13 @@ impl Dropped {
     pub fn note(&self, now: &ShortcutConfig) -> String {
         let (was, cancel, name) = (&self.was, Control::Cancel.name(), self.kind.name());
         if let Some(taker) = self.taken_by {
-            let taker = taker.name();
-            return if now.is_unset() {
-                format!("{was} went back to {taker}, so {name} is off. Pick another key.")
-            } else {
-                let now = &now.label;
-                format!("{was} went back to {taker}, so {name} is {now} again. Pick another key.")
-            };
+            let (taker, now) = (taker.name(), &now.label);
+            return format!(
+                "{was} went back to {taker}, so {name} is {now} again. Pick another key."
+            );
         }
-        if now.is_unset() {
-            format!("{was} is the {cancel} key, so {name} is off. Pick another key.")
-        } else {
-            let now = &now.label;
-            format!("{was} is the {cancel} key, so {name} is {now} again. Pick another key.")
-        }
+        let now = &now.label;
+        format!("{was} is the {cancel} key, so {name} is {now} again. Pick another key.")
     }
 
     /// Writes what each dropped row has now (`shortcuts`) over what `path` saved for it, so
@@ -484,7 +461,6 @@ impl Dropped {
 fn kind_key(kind: ShortcutKind) -> &'static str {
     match kind {
         ShortcutKind::Record => "record",
-        ShortcutKind::Paste => "paste",
         ShortcutKind::Undo => "undo",
     }
 }
@@ -521,7 +497,7 @@ fn read_json(path: &Path) -> serde_json::Value {
         .unwrap_or_else(|| serde_json::json!({}))
 }
 
-/// Saves one shortcut; a default is removed rather than written, and one turned off is `null`.
+/// Saves one shortcut; a default is removed rather than written.
 pub fn save_shortcut(kind: ShortcutKind, cfg: &ShortcutConfig) {
     if let Err(error) = save_shortcut_in(&crate::handoff::default_config_path(), kind, cfg) {
         crate::capture::scrawl_log(format!("Saving the {kind:?} shortcut failed: {error:#}"));
@@ -533,14 +509,12 @@ pub fn save_shortcut_in(
     kind: ShortcutKind,
     cfg: &ShortcutConfig,
 ) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !cfg.label.is_empty(),
+        "the {kind:?} shortcut can't be turned off"
+    );
     let value = if cfg.is_default_for(kind) {
         None
-    } else if cfg.is_unset() {
-        anyhow::ensure!(
-            kind.can_unset(),
-            "the {kind:?} shortcut can't be turned off"
-        );
-        Some(serde_json::Value::Null)
     } else {
         Some(serde_json::to_value(Stored {
             key_code: cfg.key_code,
@@ -583,28 +557,6 @@ fn save_entry_in(path: &Path, key: &str, value: Option<serde_json::Value>) -> an
     crate::handoff::set_config_value_in(path, "shortcuts", shortcuts)
 }
 
-/// The label of the paste shortcut, for hints (`⌥⇧V`, or `Alt+Shift+V`, unless changed; "the
-/// paste shortcut" while it's off).
-pub fn paste_label() -> String {
-    let label = PASTE_LABEL
-        .lock()
-        .ok()
-        .and_then(|label| label.clone())
-        .unwrap_or_else(|| ShortcutConfig::default_paste().label);
-    if label.is_empty() {
-        "the paste shortcut".to_owned()
-    } else {
-        label
-    }
-}
-
-static PASTE_LABEL: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-pub fn note_paste_label(label: &str) {
-    if let Ok(mut slot) = PASTE_LABEL.lock() {
-        *slot = Some(label.to_owned());
-    }
-}
 
 // MARK: Recording a shortcut
 
@@ -622,22 +574,6 @@ pub struct Pressed {
     #[serde(default)]
     pub reserved: bool,
 }
-
-impl Pressed {
-    /// Delete or forward delete with no modifier, which turns a shortcut off.
-    pub fn is_delete(&self) -> bool {
-        let modifiers = self.modifiers
-            & (CARBON_CMD_KEY | CARBON_CONTROL_KEY | CARBON_OPTION_KEY | CARBON_SHIFT_KEY);
-        modifiers == 0 && DELETE_KEYS.contains(&self.key_code)
-    }
-}
-
-#[cfg(target_os = "windows")]
-const DELETE_KEYS: [u32; 2] = [0x08, 0x2E];
-
-/// `kVK_Delete`, `kVK_ForwardDelete`.
-#[cfg(not(target_os = "windows"))]
-const DELETE_KEYS: [u32; 2] = [51, 117];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rejection {
@@ -1136,8 +1072,7 @@ pub struct ShortcutView {
     pub is_default: bool,
     /// The running variant's default (`⌥⇧S`, or `⌃⌥S` in Annotator Dev), for Reset.
     pub default_label: String,
-    /// It can be turned off (paste); `label` is empty while it is.
-    pub clearable: bool,
+
     /// The recorder is waiting for a new combination.
     pub recording: bool,
     /// Why the last combination was turned down.
@@ -1357,7 +1292,7 @@ fn shortcut_view(
         command: mods & CARBON_CMD_KEY != 0,
         is_default: cfg.is_default_for(kind),
         default_label: kind.default_config().label,
-        clearable: kind.can_unset(),
+
         recording,
         error: error.cloned(),
     }
@@ -1393,10 +1328,7 @@ pub enum Action {
     ResetShortcut {
         kind: ShortcutKind,
     },
-    /// The × beside the paste shortcut, or Delete while it records: no shortcut at all.
-    ClearShortcut {
-        kind: ShortcutKind,
-    },
+
     /// The Draw menu: `shift`, `option`, `control` or `command`.
     SetDraw {
         modifier: String,
@@ -1444,8 +1376,7 @@ pub enum Effect {
 /// The outside world the window changes: Scrawl's hotkeys and the config file.
 pub trait Host {
     fn shortcuts(&self) -> Shortcuts;
-    /// Registers Record and Paste and takes the other three, keeping the old ones if macOS
-    /// refuses one.
+    /// Registers Record and takes the other three, keeping the old one if macOS refuses it.
     fn set_shortcuts(&mut self, shortcuts: &Shortcuts) -> Result<(), ShortcutKind>;
     fn pause_shortcuts(&mut self, paused: bool);
     fn config_path(&self) -> PathBuf;
@@ -1507,10 +1438,6 @@ impl Panel {
                 self.stop_recording(host);
                 let shortcuts = host.shortcuts();
                 let control = Control::Shortcut(kind);
-                if kind.can_unset() && pressed.is_delete() {
-                    self.apply(control, shortcuts.with(kind, ShortcutConfig::unset()), host);
-                    return Effect::None;
-                }
                 match validate(kind, &pressed, &shortcuts) {
                     Ok(cfg) => self.apply(control, shortcuts.with(kind, cfg), host),
                     Err(rejection) => self.error = Some((control, rejection.message())),
@@ -1523,14 +1450,7 @@ impl Panel {
                 self.apply(Control::Shortcut(kind), next, host);
                 Effect::None
             }
-            Action::ClearShortcut { kind } => {
-                self.stop_recording(host);
-                if kind.can_unset() {
-                    let next = host.shortcuts().with(kind, ShortcutConfig::unset());
-                    self.apply(Control::Shortcut(kind), next, host);
-                }
-                Effect::None
-            }
+
             Action::SetDraw { modifier } => {
                 self.stop_recording(host);
                 if let Some(draw) = DrawModifier::parse(&modifier) {
@@ -1927,13 +1847,8 @@ impl Host for AppHost<'_> {
     }
 
     fn set_shortcuts(&mut self, shortcuts: &Shortcuts) -> Result<(), ShortcutKind> {
-        crate::capture::set_shortcuts(
-            self.telemetry,
-            shortcuts.record.clone(),
-            shortcuts.paste.clone(),
-        )?;
+        crate::capture::set_shortcuts(self.telemetry, shortcuts.record.clone())?;
         self.telemetry.set_recording_keys(shortcuts);
-        note_paste_label(&shortcuts.paste.label);
         Ok(())
     }
 
@@ -2368,11 +2283,17 @@ mod tests {
         system.reserved = true;
         assert_eq!(no(system), Rejection::Reserved(label(CTRL_OPT, "R")));
         // Scrawl's other shortcut.
+        let mut taken = current.clone();
+        taken.undo = ShortcutConfig {
+            key_code: V,
+            carbon_modifiers: OPT_SHIFT,
+            label: label(OPT_SHIFT, "V"),
+        };
         assert_eq!(
-            no(pressed(V, OPT_SHIFT, "v")),
+            validate(ShortcutKind::Record, &pressed(V, OPT_SHIFT, "v"), &taken).unwrap_err(),
             Rejection::Taken {
                 label: label(OPT_SHIFT, "V"),
-                by: Control::Shortcut(ShortcutKind::Paste)
+                by: Control::Shortcut(ShortcutKind::Undo)
             }
         );
     }
@@ -2482,13 +2403,13 @@ mod tests {
         save_shortcut_in(&path, ShortcutKind::Record, &custom).unwrap();
         let (loaded, _) = Shortcuts::load_from(&path, &legacy);
         assert_eq!(loaded.record, custom);
-        assert_eq!(loaded.paste, ShortcutConfig::default_paste());
+        assert_eq!(loaded.undo, ShortcutConfig::default_undo());
         let config = read_json(&path);
         assert_eq!(config["ingestToken"], "secret");
         assert_eq!(config["autoSend"], false);
         assert_eq!(config["shortcuts"]["record"]["label"], "⌃⌥R");
         assert!(
-            config["shortcuts"].get("paste").is_none(),
+            config["shortcuts"].get("undo").is_none(),
             "defaults aren't written"
         );
         #[cfg(unix)]
@@ -2560,7 +2481,7 @@ mod tests {
         // A key for the other recorder does nothing.
         panel.on(
             Action::Shortcut {
-                kind: ShortcutKind::Paste,
+                kind: ShortcutKind::Undo,
                 pressed: pressed(R, CARBON_CONTROL_KEY | CARBON_OPTION_KEY, "r"),
             },
             &mut host,
@@ -2611,19 +2532,19 @@ mod tests {
         let press = |panel: &mut Panel, host: &mut Fake, p: Pressed| {
             panel.on(
                 Action::RecordShortcut {
-                    kind: ShortcutKind::Paste,
+                    kind: ShortcutKind::Undo,
                 },
                 host,
             );
             panel.on(
                 Action::Shortcut {
-                    kind: ShortcutKind::Paste,
+                    kind: ShortcutKind::Undo,
                     pressed: p,
                 },
                 host,
             );
         };
-        press(&mut panel, &mut host, pressed(R, CARBON_SHIFT_KEY, "r"));
+        press(&mut panel, &mut host, pressed(R, 0, "r"));
         assert_eq!(host.shortcuts, Shortcuts::default());
         assert_eq!(
             panel.view(&host).shortcuts[1].error,
@@ -2644,7 +2565,7 @@ mod tests {
         // Esc cancels and resumes the hotkeys; the old message goes when recording starts again.
         panel.on(
             Action::RecordShortcut {
-                kind: ShortcutKind::Paste,
+                kind: ShortcutKind::Undo,
             },
             &mut host,
         );
@@ -2664,119 +2585,61 @@ mod tests {
     }
 
     #[test]
-    fn the_paste_shortcut_can_be_turned_off_and_back_on() {
-        let dir = TempDir::new("clear");
-        let mut host = fake(&dir);
-        let mut panel = Panel::default();
-        std::fs::write(&host.path, r#"{"ingestToken":"secret"}"#).unwrap();
-        panel.on(
-            Action::ClearShortcut {
-                kind: ShortcutKind::Paste,
-            },
-            &mut host,
-        );
-        assert!(host.shortcuts.paste.is_unset());
-        assert!(host.shortcuts.record.is_default_for(ShortcutKind::Record));
-        let config = read_json(&host.path);
-        assert!(config["shortcuts"]["paste"].is_null());
-        assert!(config["shortcuts"].get("paste").is_some(), "stored as null");
-        assert_eq!(config["ingestToken"], "secret");
-        let (loaded, _) = Shortcuts::load_from(&host.path, &dir.0.join("legacy.json"));
-        assert!(loaded.paste.is_unset());
-        assert!(loaded.record.is_default_for(ShortcutKind::Record));
-
-        let view = panel.view(&host);
-        let paste = &view.shortcuts[1];
-        assert_eq!((paste.label.as_str(), paste.key.as_str()), ("", ""));
-        assert!(paste.clearable && !paste.is_default);
-        assert!(!(paste.shift || paste.control || paste.option || paste.command));
-        assert!(!view.shortcuts[0].clearable);
-
-        // Nothing is registered for it and no key press matches it.
-        assert!(crate::capture::hotkey_combos(ShortcutKind::Paste, &loaded.paste).is_empty());
-        assert!(!crate::capture::shortcut_matches(
-            ShortcutKind::Paste,
-            &loaded.paste,
-            V as u16,
-            V as u16,
-            false,
-            false,
-            true,
-            true,
-        ));
-
-        // With paste off, any combination is free for Record, and Reset brings ⌥⇧V back.
-        let free = validate(
-            ShortcutKind::Record,
-            &pressed(R, CARBON_CONTROL_KEY | CARBON_OPTION_KEY, "r"),
-            &host.shortcuts,
-        );
-        assert_eq!(free.map(|c| c.label), Ok(label(CTRL_OPT, "R")));
-        panel.on(
-            Action::ResetShortcut {
-                kind: ShortcutKind::Paste,
-            },
-            &mut host,
-        );
-        assert!(host.shortcuts.paste.is_default_for(ShortcutKind::Paste));
-        assert!(read_json(&host.path)["shortcuts"].get("paste").is_none());
-    }
-
-    #[test]
-    fn delete_while_recording_turns_paste_off_but_never_record() {
+    fn delete_while_recording_never_turns_a_shortcut_off_and_a_legacy_paste_key_is_ignored() {
         let dir = TempDir::new("clear-delete");
         let mut host = fake(&dir);
         let mut panel = Panel::default();
         let delete = if WIN { 0x08 } else { 51 };
-        let press = |panel: &mut Panel, host: &mut Fake, kind: ShortcutKind, p: Pressed| {
-            panel.on(Action::RecordShortcut { kind }, host);
-            panel.on(Action::Shortcut { kind, pressed: p }, host);
-        };
-        press(
-            &mut panel,
-            &mut host,
-            ShortcutKind::Record,
-            pressed(delete, 0, ""),
-        );
-        assert_eq!(host.shortcuts, Shortcuts::default());
-        assert_eq!(
-            panel.view(&host).shortcuts[0].error,
-            Some(Rejection::NoModifier.message())
-        );
-        panel.on(
-            Action::ClearShortcut {
-                kind: ShortcutKind::Record,
-            },
-            &mut host,
-        );
-        assert_eq!(host.shortcuts, Shortcuts::default());
+        for kind in ShortcutKind::ALL {
+            act(&mut panel, &mut host, kind, pressed(delete, 0, ""));
+            assert_eq!(host.shortcuts, Shortcuts::default());
+            assert_eq!(
+                error(&panel, &host, Control::Shortcut(kind)),
+                Some(Rejection::NoModifier.message())
+            );
+        }
         assert!(!host.path.exists(), "nothing saved");
-        assert!(
-            save_shortcut_in(&host.path, ShortcutKind::Record, &ShortcutConfig::unset()).is_err()
-        );
+        let off = ShortcutConfig {
+            key_code: u32::MAX,
+            carbon_modifiers: 0,
+            label: String::new(),
+        };
+        assert!(save_shortcut_in(&host.path, ShortcutKind::Record, &off).is_err());
         // A `null` record shortcut written by hand is read as the default.
         std::fs::write(&host.path, r#"{"shortcuts":{"record":null}}"#).unwrap();
         let (loaded, _) = Shortcuts::load_from(&host.path, &dir.0.join("legacy.json"));
         assert_eq!(loaded, Shortcuts::default());
-        std::fs::remove_file(&host.path).unwrap();
 
-        press(
-            &mut panel,
-            &mut host,
-            ShortcutKind::Paste,
-            pressed(delete, CARBON_OPTION_KEY, ""),
-        );
-        assert!(!host.shortcuts.paste.is_unset(), "⌥⌫ is a combination");
-        press(
-            &mut panel,
-            &mut host,
-            ShortcutKind::Paste,
-            pressed(delete, 0, ""),
-        );
-        assert!(host.shortcuts.paste.is_unset());
+        // The removed paste shortcut's key, as older versions saved it (a combo or `null`), is
+        // ignored, and saving another shortcut keeps it and the rest of the config.
+        for paste in [
+            serde_json::json!({"keyCode": 9, "modifiers": 2560, "label": "⌥⇧V"}),
+            serde_json::Value::Null,
+        ] {
+            let config = serde_json::json!({"ingestToken": "secret", "shortcuts": {"paste": paste}});
+            std::fs::write(&host.path, config.to_string()).unwrap();
+            let (loaded, _) = Shortcuts::load_from(&host.path, &dir.0.join("legacy.json"));
+            assert_eq!(loaded, Shortcuts::default());
+            assert!(Shortcuts::dropped_in(&host.path).is_empty());
+            act(
+                &mut panel,
+                &mut host,
+                ShortcutKind::Record,
+                pressed(R, CARBON_CONTROL_KEY | CARBON_OPTION_KEY, "r"),
+            );
+            assert_eq!(host.shortcuts.record.label, label(CTRL_OPT, "R"));
+            let saved = read_json(&host.path);
+            assert_eq!(saved["ingestToken"], "secret");
+            assert_eq!(saved["shortcuts"]["paste"], paste);
+            panel.on(
+                Action::ResetShortcut {
+                    kind: ShortcutKind::Record,
+                },
+                &mut host,
+            );
+        }
         assert_eq!(panel.recording(), None);
         assert_eq!(host.paused.last(), Some(&false));
-        assert!(panel.view(&host).shortcuts[1].error.is_none());
     }
 
     #[test]
@@ -3157,10 +3020,10 @@ mod tests {
         let parse = |line: &str| serde_json::from_str::<Action>(line).unwrap();
         assert_eq!(
             parse(
-                r#"{"action":"shortcut","kind":"paste","keyCode":15,"modifiers":6144,"key":"r","reserved":false}"#
+                r#"{"action":"shortcut","kind":"undo","keyCode":15,"modifiers":6144,"key":"r","reserved":false}"#
             ),
             Action::Shortcut {
-                kind: ShortcutKind::Paste,
+                kind: ShortcutKind::Undo,
                 pressed: pressed(15, CARBON_CONTROL_KEY | CARBON_OPTION_KEY, "r")
             }
         );
@@ -3175,12 +3038,6 @@ mod tests {
             parse(r#"{"action":"record-shortcut","kind":"record"}"#),
             Action::RecordShortcut {
                 kind: ShortcutKind::Record
-            }
-        );
-        assert_eq!(
-            parse(r#"{"action":"clear-shortcut","kind":"paste"}"#),
-            Action::ClearShortcut {
-                kind: ShortcutKind::Paste
             }
         );
         assert_eq!(
@@ -3289,19 +3146,19 @@ mod tests {
         let dir = TempDir::new("clash");
         let mut host = fake(&dir);
         let mut panel = Panel::default();
-        let paste = Control::Shortcut(ShortcutKind::Paste);
+        let undo = Control::Shortcut(ShortcutKind::Undo);
         let record_label = ShortcutConfig::default_record().label;
 
-        // Paste on Record's keys.
+        // Undo on Record's keys.
         let s_key = ShortcutConfig::default_record().key_code;
         act(
             &mut panel,
             &mut host,
-            ShortcutKind::Paste,
+            ShortcutKind::Undo,
             pressed(s_key, OPT_SHIFT, "s"),
         );
         assert_eq!(
-            error(&panel, &host, paste),
+            error(&panel, &host, undo),
             Some(format!(
                 "{record_label} is already Record. Pick another key."
             ))
@@ -3314,15 +3171,15 @@ mod tests {
             act(
                 &mut panel,
                 &mut host,
-                ShortcutKind::Paste,
+                ShortcutKind::Undo,
                 pressed(s_key, alias, "s"),
             );
             assert_eq!(
-                error(&panel, &host, paste),
+                error(&panel, &host, undo),
                 Some("⌃⌥⌘S is already Record. Pick another key.".into())
             );
-            // The other order: with Record changed, Paste may take it, and then Record's
-            // Reset is refused, naming Paste.
+            // The other order: with Record changed, Undo may take it, and then Record's
+            // Reset is refused, naming Undo.
             act(
                 &mut panel,
                 &mut host,
@@ -3332,10 +3189,10 @@ mod tests {
             act(
                 &mut panel,
                 &mut host,
-                ShortcutKind::Paste,
+                ShortcutKind::Undo,
                 pressed(s_key, alias, "s"),
             );
-            assert_eq!(host.shortcuts.paste.label, "⌃⌥⌘S");
+            assert_eq!(host.shortcuts.undo.label, "⌃⌥⌘S");
             panel.on(
                 Action::ResetShortcut {
                     kind: ShortcutKind::Record,
@@ -3345,11 +3202,11 @@ mod tests {
             assert_eq!(host.shortcuts.record.label, "⌃⌥R");
             assert_eq!(
                 error(&panel, &host, Control::Shortcut(ShortcutKind::Record)),
-                Some("⌃⌥⌘S is already Paste last capture. Pick another key.".into())
+                Some("⌃⌥⌘S is already Undo stroke. Pick another key.".into())
             );
             panel.on(
                 Action::ResetShortcut {
-                    kind: ShortcutKind::Paste,
+                    kind: ShortcutKind::Undo,
                 },
                 &mut host,
             );
@@ -3531,7 +3388,7 @@ mod tests {
 
     /// Freeing the cancel key must not make a second clash: a saved Record on the cancel key
     /// goes back to its default, and when another row was saved on that default, the other
-    /// row moves (to its own default, else off) and its row says why. Record can never be off.
+    /// row moves to its own default and its row says why. No shortcut can be off.
     #[test]
     fn a_record_default_taken_by_another_row_moves_that_row_at_load() {
         let dir = TempDir::new("saved-clash-record");
@@ -3554,7 +3411,7 @@ mod tests {
             serde_json::json!({"shortcuts": {
                 "cancel": "f6",
                 "record": stored(&option_f6),
-                "paste": stored(&record_default),
+                "undo": stored(&record_default),
             }})
             .to_string(),
         )
@@ -3565,27 +3422,27 @@ mod tests {
             "{:?}",
             loaded.record
         );
-        assert_ne!(
-            (loaded.paste.key_code, loaded.paste.carbon_modifiers),
-            (record_default.key_code, record_default.carbon_modifiers),
-            "Paste still shares Record's key"
+        assert!(
+            loaded.undo.is_default_for(ShortcutKind::Undo),
+            "Undo still shares Record's key: {:?}",
+            loaded.undo
         );
         for row in Control::ALL {
             assert_eq!(check(&loaded, row), Ok(()), "{row:?} clashes after load");
         }
         let dropped = Shortcuts::dropped_in(&host.path);
-        let paste = dropped
+        let undo = dropped
             .iter()
-            .find(|d| d.kind == ShortcutKind::Paste)
-            .expect("Paste is reported as moved");
-        let note = paste.note(loaded.get(ShortcutKind::Paste));
+            .find(|d| d.kind == ShortcutKind::Undo)
+            .expect("Undo is reported as moved");
+        let note = undo.note(loaded.get(ShortcutKind::Undo));
         assert!(note.contains(ShortcutKind::Record.name()), "{note}");
     }
 
     /// A config saved before Settings refused a shortcut on the cancel key is checked when it
     /// is loaded: Cancel on F6 with Undo on ⇧F6 would undo and pause on one press, and throw
-    /// the recording away on two. The shortcut goes back to its default (or off, when another
-    /// row has the default), and its row in Settings says so until a key is picked there.
+    /// the recording away on two. The shortcut goes back to its default, and its row in
+    /// Settings says so until a key is picked there.
     #[test]
     fn a_saved_shortcut_on_the_cancel_key_is_dropped_at_load_and_settings_says_so() {
         let dir = TempDir::new("saved-clash");
@@ -3603,7 +3460,7 @@ mod tests {
             label: label(modifiers, "F6"),
         };
         let undo = Control::Shortcut(ShortcutKind::Undo);
-        let paste = Control::Shortcut(ShortcutKind::Paste);
+        let record_row = Control::Shortcut(ShortcutKind::Record);
         let save = |shortcuts: serde_json::Value| {
             std::fs::write(
                 dir.0.join("config.json"),
@@ -3638,7 +3495,7 @@ mod tests {
             ShortcutConfig::default_undo().label
         );
         assert_eq!(error(&panel, &host, undo), Some(undo_note.clone()));
-        assert_eq!(error(&panel, &host, paste), None);
+        assert_eq!(error(&panel, &host, record_row), None);
         // Picking its key again keeps it: the old one leaves the config and the note goes.
         let z = ShortcutConfig::default_undo();
         act(
@@ -3659,24 +3516,6 @@ mod tests {
         assert_eq!(error(&panel, &host, undo), None);
         assert_eq!(Shortcuts::load_from(&host.path, &legacy).0, host.shortcuts);
         assert!(host.shortcuts.undo.is_default_for(ShortcutKind::Undo));
-
-        // Paste on ⌃⌥F6 while Record has Paste's default: Paste has nowhere to go, so it is off.
-        let record = ShortcutConfig::default_paste();
-        let ctrl_opt_f6 = on_f6(CTRL_OPT);
-        save(serde_json::json!({
-            "cancel": "f6", "record": stored(&record), "paste": stored(&ctrl_opt_f6),
-        }));
-        let (loaded, _) = Shortcuts::load_from(&host.path, &legacy);
-        assert_eq!(loaded.record.label, record.label);
-        assert!(loaded.paste.is_unset(), "{:?}", loaded.paste);
-        host.shortcuts = loaded;
-        assert_eq!(
-            error(&panel, &host, paste),
-            Some(format!(
-                "{} is the Cancel recording key, so Paste last capture is off. Pick another key.",
-                ctrl_opt_f6.label
-            ))
-        );
 
         // A shortcut on another key loads as it is, with no note.
         let opt_f5 = ShortcutConfig {
@@ -3699,21 +3538,21 @@ mod tests {
             label: label(modifiers, key),
         };
         let mut shortcuts = Shortcuts::default();
-        // Annotator Dev's default Record is ⌃⌥S, with no aliases: ⌃⌥⌘S is free for Paste.
+        // Annotator Dev's default Record is ⌃⌥S, with no aliases: ⌃⌥⌘S is free for Undo.
         shortcuts.record = key(CTRL_OPT, "S");
-        shortcuts.paste = key(CTRL_OPT | CARBON_CMD_KEY, "S");
-        let paste = Control::Shortcut(ShortcutKind::Paste);
-        assert_eq!(check_in(Variant::Dev, &shortcuts, paste), Ok(()));
+        shortcuts.undo = key(CTRL_OPT | CARBON_CMD_KEY, "S");
+        let undo = Control::Shortcut(ShortcutKind::Undo);
+        assert_eq!(check_in(Variant::Dev, &shortcuts, undo), Ok(()));
         // The live default ⌥⇧S answers to ⌃⌥⌘S too.
         shortcuts.record = key(OPT_SHIFT, "S");
         assert!(matches!(
-            check_in(Variant::Live, &shortcuts, paste),
+            check_in(Variant::Live, &shortcuts, undo),
             Err(Rejection::Taken {
                 by: Control::Shortcut(ShortcutKind::Record),
                 ..
             })
         ));
-        assert!(check_in(Variant::Dev, &shortcuts, paste).is_ok());
+        assert!(check_in(Variant::Dev, &shortcuts, undo).is_ok());
     }
 
     #[test]
@@ -3749,7 +3588,10 @@ mod tests {
             ShortcutKind::ALL
         );
         assert_eq!(view.shortcuts[0].default_label, label(OPT_SHIFT, "S"));
-        assert_eq!(view.shortcuts[1].default_label, label(OPT_SHIFT, "V"));
+        assert_eq!(
+            view.shortcuts[1].default_label,
+            ShortcutConfig::default_undo().label
+        );
         assert_eq!(
             (view.draw.selected.as_str(), view.draw.default.as_str()),
             ("shift", "shift")
@@ -3782,7 +3624,7 @@ mod tests {
         let view = panel.view(&host);
         assert_eq!(view.draw.selected, "option");
         assert_eq!(view.cancel.selected, "f12");
-        assert!(!view.shortcuts[2].is_default);
+        assert!(!view.shortcuts[1].is_default);
 
         panel.on(
             Action::SetDraw {

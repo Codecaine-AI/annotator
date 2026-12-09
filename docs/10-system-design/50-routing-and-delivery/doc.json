@@ -78,7 +78,7 @@
       "props": {},
       "text": [
         {
-          "insert": "In the app, every finished capture goes to the clipboard. A Mac capture of a browser tab can also go to a destination, an OpenCode session on this Mac or on the agent host. This page covers how Annotator picks that session, how a send is retried, and how Paste hands a capture to the app in front. A cabled iPhone and ScrawlKit recordings use the same delivery, as "
+          "insert": "In the app, every finished capture goes to the clipboard. A Mac capture of a browser tab can also go to a destination, an OpenCode session on this Mac or on the agent host. This page covers how Annotator picks that session, how a send is retried, and how the clipboard hands a capture to an agent. A cabled iPhone and ScrawlKit recordings use the same delivery, as "
         },
         {
           "insert": "iPhone and ScrawlKit",
@@ -285,7 +285,7 @@
                         "text": "Stop routing"
                       }
                     ],
-                    "text": "If ✕ or Paste kept the capture first"
+                    "text": "If ✕ kept the capture first"
                   },
                   {
                     "steps": [
@@ -1971,7 +1971,7 @@
       },
       "text": [
         {
-          "insert": "Paste Chip and Paste Shortcut"
+          "insert": "Paste and Copy Image"
         }
       ],
       "children": []
@@ -1982,16 +1982,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Paste hands a capture to the app in front as two pastes: the contact sheet, then the "
-        },
-        {
-          "insert": "summary.md",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " text. Both post ⌘V, so both need Accessibility."
+          "insert": "A capture has one paste path. The text goes on the clipboard at finish, and you press ⌘V in the agent. Annotator posts no key press."
         }
       ],
       "children": []
@@ -2004,7 +1995,7 @@
       },
       "text": [
         {
-          "insert": "The paste shortcut",
+          "insert": "Paste",
           "attributes": {
             "bold": true
           }
@@ -2024,25 +2015,7 @@
       },
       "text": [
         {
-          "insert": "The shortcut is "
-        },
-        {
-          "insert": "⌥⇧V",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " in Annotator and "
-        },
-        {
-          "insert": "⌃⌥V",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " in Annotator Dev."
+          "insert": "The island shows Copied when the text is on the clipboard. Press ⌘V in the agent's composer or terminal."
         }
       ],
       "children": []
@@ -2055,7 +2028,16 @@
       },
       "text": [
         {
-          "insert": "It pastes the bundle on the Completed island when one is there."
+          "insert": "The text opens with "
+        },
+        {
+          "insert": "First, open <bundle>/contact-sheet.png.",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " The agent reads the image before the words."
         }
       ],
       "children": []
@@ -2068,7 +2050,7 @@
       },
       "text": [
         {
-          "insert": "Otherwise it pastes the newest unhandled iPhone capture, unless this Mac captured something since, else the latest bundle."
+          "insert": "Pasting needs no Accessibility, because you press ⌘V yourself."
         }
       ],
       "children": []
@@ -2081,7 +2063,7 @@
       },
       "text": [
         {
-          "insert": "The Paste chip",
+          "insert": "Copy image",
           "attributes": {
             "bold": true
           }
@@ -2100,16 +2082,31 @@
       },
       "text": [
         {
-          "insert": "Click "
-        },
-        {
-          "insert": "Paste",
+          "insert": "Copy image",
           "attributes": {
             "bold": true
           }
         },
         {
-          "insert": " on the Completed island to paste that bundle."
+          "insert": " on the Completed island and in the Review window puts "
+        },
+        {
+          "insert": "contact-sheet.png",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " on the clipboard as a PNG. "
+        },
+        {
+          "insert": "handoff::copy_contact_sheet_to_clipboard",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " does the copy."
         }
       ],
       "children": []
@@ -2122,16 +2119,7 @@
       },
       "text": [
         {
-          "insert": "Drag the chip onto a window or a field to click there first, which focuses it ("
-        },
-        {
-          "insert": "handoff::paste_bundle_at_target",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ")."
+          "insert": "The PNG replaces the text. Click Copy in the Review window to put the text back."
         }
       ],
       "children": []
@@ -2144,7 +2132,7 @@
       },
       "text": [
         {
-          "insert": "Both ways",
+          "insert": "Pending sends",
           "attributes": {
             "bold": true
           }
@@ -2152,8 +2140,7 @@
       ],
       "children": [
         "rd-paste-3a",
-        "rd-paste-4",
-        "rd-paste-5"
+        "rd-paste-4"
       ]
     },
     "rd-paste-3a": {
@@ -2164,7 +2151,7 @@
       },
       "text": [
         {
-          "insert": "In a terminal the first paste is the contact sheet's path, which the terminal attaches as an image. In a GUI app the first paste is the PNG."
+          "insert": "Copy image is not a delivery. It cancels no pending automatic send, and an iPhone capture stays in the inbox."
         }
       ],
       "children": []
@@ -2177,41 +2164,7 @@
       },
       "text": [
         {
-          "insert": "Paste, "
-        },
-        {
-          "insert": "⌥⇧V",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and ✕ each cancel a pending automatic send before the route arrives."
-        }
-      ],
-      "children": []
-    },
-    "rd-paste-5": {
-      "id": "rd-paste-5",
-      "type": "list-item",
-      "props": {
-        "ordered": false
-      },
-      "text": [
-        {
-          "insert": "Without Accessibility, Annotator opens the permissions window at the Accessibility row instead of pasting. "
-        },
-        {
-          "insert": "Onboarding and Settings",
-          "attributes": {
-            "reference": {
-              "kind": "doc",
-              "path": "10-system-design/70-onboarding-and-settings"
-            }
-          }
-        },
-        {
-          "insert": " covers the grant and how to change or turn off the paste shortcut."
+          "insert": "✕ cancels a pending automatic send before the route arrives, and the capture stays on the clipboard."
         }
       ],
       "children": []

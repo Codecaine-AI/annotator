@@ -5,7 +5,7 @@ import SwiftUI
 // The how-it-works screen's demo: a silent loop on a pretend checkout page with a button that
 // runs out of its window. ⌥⇧S opens the pill, words appear as if spoken, ⇧ draws a red mark
 // around the bug, a click points at the edge it should match, ⌥⇧S finishes, the frame lifts off
-// with its `1` chip, ⌥⇧V drops it into an agent chat and the agent fixes the button.
+// with its `1` chip, ⌘V drops it into an agent chat and the agent fixes the button.
 //
 // Everything on the stage is a function of one clock (`DemoScript`), so a frame at any time can
 // be rendered (`--render`) and the loop always looks the same. Holding ⇧ over the stage pauses

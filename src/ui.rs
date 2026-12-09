@@ -414,7 +414,7 @@ fn island_content_width(
                 )
                 + LEAD_TRAIL
                 + divider
-                + chip_width(window, "Paste", FontWeight::SEMIBOLD)
+                + chip_width(window, "Copy image", FontWeight::SEMIBOLD)
                 + chip_width(window, "Inspect", FontWeight::MEDIUM)
                 + CHIP_H
                 + 3.0 * CHIP_GAP
@@ -753,7 +753,6 @@ pub struct ScrawlCoordinator {
     selection_drag: Option<([f32; 2], [f32; 2])>,
     /// Global frame of the display the picker covers, highlighted in `SelectionMode::Screen`.
     display_rect: [f32; 4],
-    paste_drag_start: Option<[f32; 2]>,
     recording_shortcut_key: bool,
     review_bundle: Option<(PathBuf, ScrawlBundle)>,
     review_status: Option<String>,
@@ -766,11 +765,9 @@ pub struct ScrawlCoordinator {
     /// The Completed island's lead text for a local capture sent to a session ("Sent to …"),
     /// instead of "Copied".
     completed_note: Option<String>,
-    /// A local capture copied while its route is still being worked out; ✕ or Paste clears it,
+    /// A local capture copied while its route is still being worked out; ✕ clears it,
     /// keeping the capture on the clipboard whatever the route says.
     routing: Option<PathBuf>,
-    /// When this Mac last finished a capture, so ⌥⇧V prefers it over older inbox items.
-    last_local_capture_ms: u64,
     inbox: crate::inbox::Inbox,
     /// The mode the last recording used; the picker opens on it.
     last_mode: SelectionMode,
@@ -847,7 +844,6 @@ impl ScrawlCoordinator {
             animated_window_rect: None,
             selection_drag: None,
             display_rect: [0.0, 0.0, 1440.0, 900.0],
-            paste_drag_start: None,
             recording_shortcut_key: false,
             review_bundle: initial_bundle,
             review_status: None,
@@ -857,7 +853,6 @@ impl ScrawlCoordinator {
             completed_dir: None,
             completed_note: None,
             routing: None,
-            last_local_capture_ms: 0,
             inbox: crate::inbox::Inbox::load_default(),
             last_mode: SelectionMode::load_last_used(),
             open_iphone_when_found: false,
@@ -897,45 +892,6 @@ impl ScrawlCoordinator {
         if self.inbox.remove(dir) {
             set_status_inbox_count(self.inbox.len());
         }
-    }
-
-    /// What ⌥⇧V pastes: the bundle on the Completed island, else the newest unhandled iPhone
-    /// capture unless this Mac captured something since, else the latest bundle.
-    fn take_paste_target(&mut self) -> PathBuf {
-        let showing = matches!(self.island_phase, IslandPhase::Completed { .. })
-            .then(|| self.completed_dir.clone())
-            .flatten();
-        let dir = showing
-            .or_else(|| {
-                self.inbox
-                    .newest()
-                    .filter(|entry| entry.received_at_ms > self.last_local_capture_ms)
-                    .map(|entry| entry.dir.clone())
-            })
-            .unwrap_or_else(|| PathBuf::from("latest"));
-        self.mark_handled(&dir);
-        dir
-    }
-
-    pub fn paste_latest(&mut self, cx: &mut Context<Self>) {
-        // Without Accessibility macOS drops the posted ⌘V (onboarding asks for it, but it can be
-        // turned off later); bring the permissions window instead.
-        if !crate::capture::accessibility_granted() {
-            scrawl_log("⌥⇧V without Accessibility; asking for it");
-            self.gate
-                .defer(vec![crate::onboarding::Permission::Accessibility]);
-            return;
-        }
-        let dir = self.take_paste_target();
-        self.keep_pending_send(&dir);
-        if matches!(self.island_phase, IslandPhase::Completed { .. }) {
-            self.dismiss_island(cx);
-        }
-        std::thread::spawn(move || {
-            if let Err(err) = crate::handoff::paste_bundle_image_and_text(&dir) {
-                scrawl_log(format!("paste_bundle_image_and_text error: {err}"));
-            }
-        });
     }
 
     /// Looks for a cabled iPhone in the background; the picker shows "iPhone" when one is there.
@@ -2046,7 +2002,7 @@ impl ScrawlCoordinator {
                 }
             }
             PillAction::Finish => self.finish_recording(cx),
-            PillAction::Paste(target) => self.paste_completed_bundle(target, cx),
+            PillAction::CopyImage => self.copy_completed_image(cx),
             PillAction::Inspect => self.inspect_completed_bundle(cx),
             PillAction::DismissCompleted => self.dismiss_completed_bundle(cx),
         }
@@ -2098,27 +2054,16 @@ impl ScrawlCoordinator {
         cx.notify();
     }
 
-    pub fn paste_completed_bundle(
-        &mut self,
-        click_target: Option<[f32; 2]>,
-        cx: &mut Context<Self>,
-    ) {
-        let dir = self
-            .completed_dir
-            .clone()
-            .unwrap_or_else(|| PathBuf::from("latest"));
-        self.keep_pending_send(&dir);
-        self.dismiss_island(cx);
-        if !crate::capture::accessibility_granted() {
-            scrawl_log("Paste chip without Accessibility; asking for it");
-            self.gate
-                .defer(vec![crate::onboarding::Permission::Accessibility]);
+    /// The Completed island's Copy image chip: the contact sheet goes on the clipboard as a
+    /// PNG, for an app that takes an image but not a file path. Copying is not a delivery, so
+    /// a pending route still sends and the capture stays in the iPhone inbox.
+    pub fn copy_completed_image(&mut self, _cx: &mut Context<Self>) {
+        let Some(dir) = self.completed_dir.clone() else {
             return;
-        }
-        self.mark_handled(&dir);
+        };
         std::thread::spawn(move || {
-            if let Err(err) = crate::handoff::paste_bundle_at_target(&dir, click_target) {
-                scrawl_log(format!("paste_bundle_at_target error: {err}"));
+            if let Err(err) = crate::handoff::copy_contact_sheet_to_clipboard(&dir) {
+                scrawl_log(format!("copy image error: {err:#}"));
             }
         });
     }
@@ -2979,7 +2924,6 @@ impl ScrawlCoordinator {
                         frame_count = bundle.keyframes.len();
                         let _ = crate::handoff::copy_bundle_to_clipboard(&dir);
                         coord.completed_dir = Some(dir.clone());
-                        coord.last_local_capture_ms = crate::now_epoch_ms();
                         if route.is_some() {
                             coord.routing = Some(dir.clone());
                             routed = Some(dir.clone());
@@ -3014,8 +2958,8 @@ impl ScrawlCoordinator {
         .detach();
     }
 
-    /// Acts on a local capture's route once it's worked out, unless ✕ or Paste on the Completed
-    /// island kept the capture on the clipboard first.
+    /// Acts on a local capture's route once it's worked out, unless ✕ on the Completed island
+    /// kept the capture on the clipboard first.
     fn route_arrived(
         &mut self,
         dir: PathBuf,
@@ -3239,9 +3183,7 @@ impl Render for HudPillWindow {
             })
             .flatten();
 
-        let c_paste_down = self.coordinator.clone();
-        let c_paste_up = self.coordinator.clone();
-        let c_paste_out = self.coordinator.clone();
+        let c_copy_image = self.coordinator.clone();
         let c_inspect = self.coordinator.clone();
         let c_dismiss = self.coordinator.clone();
         let c_record = self.coordinator.clone();
@@ -3399,7 +3341,7 @@ impl Render for HudPillWindow {
             }
             IslandPhase::Completed { inbox_count, .. } => traced(
                 row,
-                ["done.lead", "divider.lead", "paste"]
+                ["done.lead", "divider.lead", "copy-image"]
                     .into_iter()
                     .map(str::to_owned)
                     .chain(["inspect".to_owned(), "close".to_owned()])
@@ -3432,32 +3374,9 @@ impl Render for HudPillWindow {
             )
             .child(island_divider())
             .child(
-                primary_chip("hud-paste", "Paste")
-                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                        let start = current_mouse_screen();
-                        c_paste_down.update(cx, |coord, _| {
-                            coord.paste_drag_start = start;
-                        });
-                    })
-                    .on_mouse_up(MouseButton::Left, move |_, _, cx| {
-                        c_paste_up.update(cx, |coord, cx| {
-                            coord.paste_drag_start = None;
-                            coord.paste_completed_bundle(None, cx);
-                        });
-                    })
-                    .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
-                        let end = current_mouse_screen();
-                        c_paste_out.update(cx, |coord, cx| {
-                            if let (Some(start), Some(drop_pt)) =
-                                (coord.paste_drag_start.take(), end)
-                            {
-                                let dist = (drop_pt[0] - start[0]).hypot(drop_pt[1] - start[1]);
-                                if dist >= 24.0 {
-                                    coord.paste_completed_bundle(Some(drop_pt), cx);
-                                }
-                            }
-                        });
-                    }),
+                primary_chip("hud-copy-image", "Copy image").on_click(move |_, _, cx| {
+                    c_copy_image.update(cx, |coord, cx| coord.copy_completed_image(cx));
+                }),
             )
             .child(
                 pill_chip("hud-inspect", "Inspect").on_click(move |_, _, cx| {
@@ -4523,10 +4442,12 @@ impl Render for BundleReviewWindow {
         let c_keydown = self.coordinator.clone();
         let c_shortcut = self.coordinator.clone();
         let c_copy = self.coordinator.clone();
+        let c_copy_image = self.coordinator.clone();
         let c_send = self.coordinator.clone();
         let c_tab_sheet = self.coordinator.clone();
         let c_tab_frames = self.coordinator.clone();
         let copy_dir = dir.clone();
+        let image_dir = dir.clone();
         let send_dir = dir.clone();
 
         div()
@@ -4723,6 +4644,29 @@ impl Render for BundleReviewWindow {
                                         coord.review_status = Some(match res {
                                             Ok(()) => format!("Opened in {manager}"),
                                             Err(e) => format!("Show in {manager} failed: {e}"),
+                                        });
+                                        cx.notify();
+                                    });
+                                }),
+                            )
+                            .child(
+                                action_button(
+                                    "btn-copy-image",
+                                    if status.as_deref() == Some("Image copied ✓") {
+                                        "Image copied"
+                                    } else {
+                                        "Copy image"
+                                    },
+                                    false,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    // Not a delivery: the capture stays in the inbox.
+                                    let res =
+                                        crate::handoff::copy_contact_sheet_to_clipboard(&image_dir);
+                                    c_copy_image.update(cx, |coord, cx| {
+                                        coord.review_status = Some(match res {
+                                            Ok(()) => "Image copied ✓".into(),
+                                            Err(e) => format!("Copy image failed: {e}"),
                                         });
                                         cx.notify();
                                     });
@@ -5869,11 +5813,6 @@ pub fn run_app(
                     while let Ok(ev) = ui_receiver.try_recv() {
                         loop_coord.update(cx, |coord, cx| match ev {
                             LiveOverlayEvent::CaptureShortcut => coord.press_shortcut(cx),
-                            LiveOverlayEvent::PasteLatestShortcut => {
-                                if !coord.is_recording() && !coord.is_selecting() {
-                                    coord.paste_latest(cx);
-                                }
-                            }
                             LiveOverlayEvent::UndoStroke => {
                                 coord.undo_stroke(cx);
                             }

@@ -133,7 +133,7 @@ pub fn measure_metrics() -> Metrics {
         resume: measure_text_pt("Resume", HUD_TEXT, WEIGHT_MEDIUM, false),
         paused: measure_text_pt("Paused", HUD_TEXT, WEIGHT_MEDIUM, false),
         processing: measure_text_pt("Processing…", HUD_TEXT, WEIGHT_SEMIBOLD, false),
-        paste: measure_text_pt("Paste", HUD_TEXT, WEIGHT_SEMIBOLD, false),
+        copy_image: measure_text_pt("Copy image", HUD_TEXT, WEIGHT_SEMIBOLD, false),
         inspect: measure_text_pt("Inspect", HUD_TEXT, WEIGHT_MEDIUM, false),
         clock_000: measure_text_pt("0:00", HUD_TEXT, WEIGHT_SEMIBOLD, true),
         clock_0000: measure_text_pt("00:00", HUD_TEXT, WEIGHT_SEMIBOLD, true),
@@ -386,7 +386,7 @@ impl GlyphAtlas {
             ("Resume", HUD_TEXT, WEIGHT_MEDIUM),
             ("Paused", HUD_TEXT, WEIGHT_MEDIUM),
             ("Processing…", HUD_TEXT, WEIGHT_SEMIBOLD),
-            ("Paste", HUD_TEXT, WEIGHT_SEMIBOLD),
+            ("Copy image", HUD_TEXT, WEIGHT_SEMIBOLD),
             ("Inspect", HUD_TEXT, WEIGHT_MEDIUM),
         ] {
             let (w, h, size_pt, bytes) = rasterize_text(text, size_pt, weight, false, scale);

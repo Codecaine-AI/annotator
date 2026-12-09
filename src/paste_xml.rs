@@ -10,9 +10,9 @@ use crate::agent_context::{events as event_line_texts, mark_text, without_positi
 use crate::model::*;
 use crate::sketch::{context_value, describe_event, marks_on};
 
-/// Read first: one wording for the paste shortcut (the sheet is attached above the text) and for
-/// `summary.md` and the automatic copy (text only), so all three stay the same text.
-pub const INSTRUCTIONS: &str = "Start with contact-sheet.png: it is attached above when the capture was pasted with its image, else it is in the bundle folder. It shows every moment on one image, numbered by the white chip in its corner. Read it before you change anything: the marks and words only make sense on the images. Open a moment's image for full size.";
+/// Read first, after the line that names the contact sheet by its absolute path
+/// (`instructions`). The paste on the clipboard and `summary.md` carry the same text.
+const READ_THE_SHEET: &str = "It shows every moment on one image, numbered by the white chip in its corner. Read it before you change anything: the marks and words only make sense on the images. Open a moment's image for full size.";
 
 /// A pin absorbs a tap or a partial mark drawn into or out of it this soon (`PIN_MAX_PRESS_MS`).
 const PIN_JOIN_MS: u64 = 1_000;
@@ -36,7 +36,7 @@ pub fn summary_xml(
         attr(&bundle.id),
         format_clock(bundle.duration_ms)
     );
-    section(&mut out, 1, "instructions", INSTRUCTIONS);
+    instructions(&mut out, &bundle_dir.join(&bundle.contact_sheet));
     out.push('\n');
     out.push_str(&source(bundle));
     let _ = writeln!(
@@ -97,7 +97,7 @@ pub fn summary_xml(
     if bundle.keyframes.is_empty() {
         out.push_str(&without_moments(bundle, agent_context));
     } else {
-        out.push_str(&moments(bundle, agent_context));
+        out.push_str(&moments(bundle, bundle_dir, agent_context));
     }
     out.push_str("</scrawl_capture>\n");
     out
@@ -157,7 +157,7 @@ fn source(bundle: &ScrawlBundle) -> String {
     line
 }
 
-fn moments(bundle: &ScrawlBundle, agent_context: bool) -> String {
+fn moments(bundle: &ScrawlBundle, bundle_dir: &std::path::Path, agent_context: bool) -> String {
     let frames = &bundle.keyframes;
     let mut events: Vec<Vec<(u64, String)>> = vec![Vec::new(); frames.len()];
     for (t, line) in event_lines(bundle, agent_context) {
@@ -185,7 +185,12 @@ fn moments(bundle: &ScrawlBundle, agent_context: bool) -> String {
         }
         shown_screen = screen;
         let _ = writeln!(out, "{head}>");
-        let _ = writeln!(out, "            <image>{}</image>", text(&frame.file));
+        let image = bundle_dir.join(&frame.file);
+        let _ = writeln!(
+            out,
+            "            <image>{}</image>",
+            text(&image.display().to_string())
+        );
 
         let marks = mark_lines(frame, &bundle.marks);
         let said = frame
@@ -477,6 +482,20 @@ fn without_moments(bundle: &ScrawlBundle, agent_context: bool) -> String {
 }
 
 /// `<tag>`, the body wrapped and indented one level in, `</tag>`, at nesting `level`.
+/// The `<instructions>` section: "First, open <sheet>." on a line of its own, so a path with a
+/// space (`Application Support`) never wraps, then `READ_THE_SHEET`.
+fn instructions(out: &mut String, sheet: &std::path::Path) {
+    let inner = "    ".repeat(2);
+    out.push_str("    <instructions>\n");
+    let _ = writeln!(
+        out,
+        "{inner}First, open {}.",
+        text(&sheet.display().to_string())
+    );
+    out.push_str(&wrap(&text(READ_THE_SHEET), &inner));
+    out.push_str("    </instructions>\n");
+}
+
 fn section(out: &mut String, level: usize, tag: &str, body: &str) {
     let pad = "    ".repeat(level);
     let inner = "    ".repeat(level + 1);

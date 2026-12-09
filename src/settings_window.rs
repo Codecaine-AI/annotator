@@ -100,8 +100,6 @@ struct Shortcut {
     option: bool,
     command: bool,
     is_default: bool,
-    #[serde(default)]
-    clearable: bool,
     recording: bool,
     error: Option<String>,
 }
@@ -974,19 +972,10 @@ impl SettingsWindow {
         let live = self.live;
         let lit = |on: bool, held: bool| if recording { held } else { on };
         let reset_hidden = shortcut.is_default || recording;
-        let off = shortcut.label.is_empty();
-        let clear_shown = shortcut.clearable && !off && !recording;
-        let caption_text = if recording && shortcut.clearable {
-            format!(
-                "Press the new shortcut. Esc cancels, {} turns it off.",
-                if WINDOWS { "Backspace" } else { "Delete" }
-            )
-        } else if recording {
+        let caption_text = if recording {
             "Press the new shortcut. Esc cancels.".to_owned()
         } else if let Some(error) = &shortcut.error {
             error.clone()
-        } else if kind == ShortcutKind::Paste {
-            "Pastes the last capture into the app in front.".to_owned()
         } else if kind == ShortcutKind::Undo {
             "Takes back the last stroke while you record.".to_owned()
         } else {
@@ -998,16 +987,7 @@ impl SettingsWindow {
             shortcut.key.clone()
         };
         // macOS draws ⇧ ⌃ ⌥ ⌘; Windows names its keys, in the order they sit on the keyboard.
-        let caps = if off && !recording {
-            div()
-                .h(px(52.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(14.0))
-                .text_color(theme.secondary())
-                .child("Set shortcut")
-        } else if WINDOWS {
+        let caps = if WINDOWS {
             div()
                 .flex()
                 .gap(px(6.0))
@@ -1102,23 +1082,6 @@ impl SettingsWindow {
                                     ))
                                 }),
                         )
-                        .when(clear_shown, |d| {
-                            d.child(
-                                div()
-                                    .id(id("clear"))
-                                    .size(px(20.0))
-                                    .rounded_full()
-                                    .bg(theme.control())
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .child(icon(crate::icons::X, 10.0, theme.secondary()))
-                                    .on_click(cx.listener(move |view, _, _, _| {
-                                        view.act(Action::ClearShortcut { kind });
-                                    })),
-                            )
-                        }),
                 ),
             )
             .child(
@@ -1383,18 +1346,13 @@ impl SettingsWindow {
     }
 
     fn permissions(&self, theme: Theme, state: &ViewState, cx: &mut Context<Self>) -> Div {
-        let paste = state
-            .shortcuts
-            .iter()
-            .find(|s| s.kind == ShortcutKind::Paste)
-            .map_or_else(crate::settings::paste_label, |s| s.label.clone());
         let required: Vec<&PermissionRow> =
             state.permissions.iter().filter(|p| p.required).collect();
         let optional: Vec<&PermissionRow> =
             state.permissions.iter().filter(|p| !p.required).collect();
         let mut column = div().flex().flex_col();
         if !required.is_empty() {
-            let required_rows = self.permission_lines(theme, &required, &paste, cx);
+            let required_rows = self.permission_lines(theme, &required, cx);
             column = column.child(group(theme, required_rows)).child(caption(
                 theme,
                 if WINDOWS {
@@ -1406,7 +1364,7 @@ impl SettingsWindow {
             ));
         }
         if !optional.is_empty() {
-            let optional_rows = self.permission_lines(theme, &optional, &paste, cx);
+            let optional_rows = self.permission_lines(theme, &optional, cx);
             column = column
                 .child(header(theme, "When you use them"))
                 .child(group(theme, optional_rows));
@@ -1418,13 +1376,11 @@ impl SettingsWindow {
         &self,
         theme: Theme,
         rows: &[&PermissionRow],
-        paste: &str,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         rows.iter()
             .map(|row| {
-                self.permission_line(theme, row, paste, cx)
-                    .into_any_element()
+                self.permission_line(theme, row, cx).into_any_element()
             })
             .collect()
     }
@@ -1433,7 +1389,6 @@ impl SettingsWindow {
         &self,
         theme: Theme,
         row: &PermissionRow,
-        paste: &str,
         cx: &mut Context<Self>,
     ) -> Div {
         let permission = row.permission;
@@ -1458,10 +1413,7 @@ impl SettingsWindow {
             ),
             Permission::Accessibility => (
                 "Accessibility",
-                format!(
-                    "To press {} when you use {paste}",
-                    crate::capture::system_paste_label()
-                ),
+                "For Undo, Esc and drawing while you record".to_owned(),
                 crate::icons::PERSON,
                 BLUE,
             ),

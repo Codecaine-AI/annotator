@@ -550,19 +550,10 @@
             ]
           ],
           [
-            "Record and Paste",
+            "Record",
             [
               {
                 "insert": "⌥⇧S",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
-                "insert": ", "
-              },
-              {
-                "insert": "⌥⇧V",
                 "attributes": {
                   "code": true
                 }
@@ -571,15 +562,6 @@
             [
               {
                 "insert": "⌃⌥S",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
-                "insert": ", "
-              },
-              {
-                "insert": "⌃⌥V",
                 "attributes": {
                   "code": true
                 }
@@ -746,7 +728,7 @@
       },
       "text": [
         {
-          "insert": "Dev's shortcuts use "
+          "insert": "Dev's shortcut uses "
         },
         {
           "insert": "⌃⌥",
@@ -755,7 +737,7 @@
           }
         },
         {
-          "insert": " because the live app's default Record and Paste shortcuts also answer to the three aliases. Dev has no aliases, since they would be the live app's keys."
+          "insert": " because the live app's default Record shortcut also answers to the three aliases. Dev has no aliases, since they would be the live app's keys."
         }
       ],
       "children": []

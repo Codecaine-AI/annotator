@@ -116,7 +116,6 @@ const FLAG_COMMAND: u64 = 1 << 20;
 /// The S key on the ANSI layout (`kVK_ANSI_S`).
 pub const KEY_S: u16 = 1;
 pub const KEY_Z: u16 = 6;
-pub const KEY_V: u16 = 9;
 
 // Carbon HIToolbox global hotkey constants (requires zero TCC permissions).
 const K_EVENT_CLASS_KEYBOARD: u32 = u32::from_be_bytes(*b"keyb");
@@ -126,7 +125,6 @@ const TYPE_EVENT_HOT_KEY_ID: u32 = u32::from_be_bytes(*b"hkid");
 const HOTKEY_SIG: u32 = u32::from_be_bytes(*b"SCRW");
 const HOTKEY_ID_TOGGLE: u32 = 1;
 const HOTKEY_ID_ALT1: u32 = 3;
-const HOTKEY_ID_PASTE_BASE: u32 = 100;
 
 #[repr(C, packed(2))]
 #[derive(Clone, Copy)]
@@ -222,19 +220,16 @@ unsafe extern "C" {
     fn CGEventTapIsEnabled(tap: *mut c_void) -> bool;
     fn CGEventSourceButtonState(state_id: u32, button: u32) -> bool;
     fn CGEventCreate(source: *const c_void) -> EventRef;
+    /// Synthetic events, for the tests that drive the key tap's callbacks.
+    #[cfg(test)]
     fn CGEventCreateMouseEvent(
         source: *const c_void,
         mouse_type: u32,
         mouse_cursor_position: CGPoint,
         mouse_button: u32,
     ) -> EventRef;
-    fn CGEventCreateKeyboardEvent(
-        source: *const c_void,
-        virtual_key: u16,
-        key_down: bool,
-    ) -> EventRef;
+    #[cfg(test)]
     fn CGEventSetFlags(event: EventRef, flags: u64);
-    fn CGEventPost(tap: u32, event: EventRef);
     fn CGEventSourceFlagsState(state_id: u32) -> u64;
     fn CGEventGetFlags(event: EventRef) -> u64;
     fn CGEventGetType(event: EventRef) -> u32;
@@ -369,10 +364,6 @@ pub fn layout_z_keycode() -> u16 {
     key_code_for_char('z').unwrap_or(KEY_Z)
 }
 
-pub fn layout_v_keycode() -> u16 {
-    key_code_for_char('v').unwrap_or(KEY_V)
-}
-
 /// The registered Carbon hotkeys, so a change can replace all of them.
 struct CarbonHotKeyState {
     refs: Vec<usize>,
@@ -413,11 +404,8 @@ unsafe extern "C" fn carbon_hotkey_handler(
     ));
     if status == 0 && sig == HOTKEY_SIG {
         let telemetry = unsafe { &*user_data.cast::<SharedCaptureTelemetry>() };
-        if id >= HOTKEY_ID_PASTE_BASE {
-            telemetry.emit_paste_shortcut();
-        } else {
-            telemetry.emit_capture_shortcut();
-        }
+        // Every registered hotkey is the record shortcut or one of its aliases.
+        telemetry.emit_capture_shortcut();
     }
     0
 }
@@ -472,11 +460,8 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
         }
         Mutex::new(CarbonHotKeyState { refs: Vec::new() })
     });
-    let (record, paste) = telemetry.shortcuts();
-    if let Err(kind) = register_shortcuts(state_mutex, &record, &paste) {
-        scrawl_log(format!(
-            "install_global_hotkeys: {kind:?} shortcut could not be registered"
-        ));
+    if register_shortcuts(state_mutex, &telemetry.shortcut()).is_err() {
+        scrawl_log("install_global_hotkeys: the record shortcut could not be registered");
     }
 }
 
@@ -497,12 +482,11 @@ fn unregister_all(state: &mut CarbonHotKeyState) {
     }
 }
 
-/// Replaces every registered hotkey with `record`'s and `paste`'s. Fails with the shortcut whose
-/// own combo macOS refused (another app may hold it); its aliases are best effort.
+/// Replaces every registered hotkey with `record`'s. Fails when macOS refused its own combo
+/// (another app may hold it); its aliases are best effort.
 fn register_shortcuts(
     state_mutex: &Mutex<CarbonHotKeyState>,
     record: &ShortcutConfig,
-    paste: &ShortcutConfig,
 ) -> Result<(), ShortcutKind> {
     let mut state = state_mutex
         .lock()
@@ -510,64 +494,58 @@ fn register_shortcuts(
     unregister_all(&mut state);
     let target = hotkey_target();
     let mut failed = None;
-    for (kind, cfg) in [(ShortcutKind::Record, record), (ShortcutKind::Paste, paste)] {
-        for (i, (code, mods)) in hotkey_combos(kind, cfg).into_iter().enumerate() {
-            let mut r: *mut c_void = ptr::null_mut();
-            let id = match (kind, i) {
-                (ShortcutKind::Record, 0) => HOTKEY_ID_TOGGLE,
-                (ShortcutKind::Record, i) => HOTKEY_ID_ALT1 + i as u32,
-                (ShortcutKind::Paste | ShortcutKind::Undo, i) => HOTKEY_ID_PASTE_BASE + i as u32,
-            };
-            let rc = unsafe {
-                RegisterEventHotKey(
-                    code,
-                    mods,
-                    EventHotKeyID {
-                        signature: HOTKEY_SIG,
-                        id,
-                    },
-                    target,
-                    0,
-                    &raw mut r,
-                )
-            };
-            scrawl_log(format!(
-                "RegisterEventHotKey({kind:?} {}, code={code}, mods={mods}) -> rc={rc} ref={r:p}",
-                if i == 0 { cfg.label.as_str() } else { "alias" }
-            ));
-            if rc == 0 && !r.is_null() {
-                state.refs.push(r as usize);
-            } else if i == 0 && failed.is_none() {
-                failed = Some(kind);
-            }
+    let (kind, cfg) = (ShortcutKind::Record, record);
+    for (i, (code, mods)) in hotkey_combos(kind, cfg).into_iter().enumerate() {
+        let mut r: *mut c_void = ptr::null_mut();
+        let id = if i == 0 {
+            HOTKEY_ID_TOGGLE
+        } else {
+            HOTKEY_ID_ALT1 + i as u32
+        };
+        let rc = unsafe {
+            RegisterEventHotKey(
+                code,
+                mods,
+                EventHotKeyID {
+                    signature: HOTKEY_SIG,
+                    id,
+                },
+                target,
+                0,
+                &raw mut r,
+            )
+        };
+        scrawl_log(format!(
+            "RegisterEventHotKey({kind:?} {}, code={code}, mods={mods}) -> rc={rc} ref={r:p}",
+            if i == 0 { cfg.label.as_str() } else { "alias" }
+        ));
+        if rc == 0 && !r.is_null() {
+            state.refs.push(r as usize);
+        } else if i == 0 && failed.is_none() {
+            failed = Some(kind);
         }
     }
     failed.map_or(Ok(()), Err)
 }
 
-/// Sets both shortcuts and registers them. If macOS refuses either, the old ones are put back
-/// and the refused one is returned. Nothing is saved here (`crate::settings` does that).
+/// Sets the record shortcut and registers it. If macOS refuses it, the old one is put back and
+/// `Record` is returned. Nothing is saved here (`crate::settings` does that).
 pub fn set_shortcuts(
     telemetry: &SharedCaptureTelemetry,
     record: ShortcutConfig,
-    paste: ShortcutConfig,
 ) -> Result<(), ShortcutKind> {
-    let (old_record, old_paste) = telemetry.shortcuts();
+    let old_record = telemetry.shortcut();
     if let Some(state) = CARBON_HOTKEYS.get()
         && !telemetry.shortcuts_paused.load(Ordering::Acquire)
-        && let Err(kind) = register_shortcuts(state, &record, &paste)
+        && let Err(kind) = register_shortcuts(state, &record)
     {
-        let _ = register_shortcuts(state, &old_record, &old_paste);
+        let _ = register_shortcuts(state, &old_record);
         return Err(kind);
     }
     *telemetry
         .shortcut
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = record;
-    *telemetry
-        .paste_shortcut
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = paste;
     Ok(())
 }
 
@@ -587,15 +565,13 @@ pub fn pause_shortcuts(telemetry: &SharedCaptureTelemetry, paused: bool) {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
     } else {
-        let (record, paste) = telemetry.shortcuts();
-        let _ = register_shortcuts(state, &record, &paste);
+        let _ = register_shortcuts(state, &telemetry.shortcut());
     }
 }
 
 /// The review window's own recorder: sets and saves the record shortcut.
 pub fn update_global_shortcut(telemetry: &SharedCaptureTelemetry, config: ShortcutConfig) {
-    let (_, paste) = telemetry.shortcuts();
-    match set_shortcuts(telemetry, config.clone(), paste) {
+    match set_shortcuts(telemetry, config.clone()) {
         Ok(()) => crate::settings::save_shortcut(ShortcutKind::Record, &config),
         Err(kind) => scrawl_log(format!("update_global_shortcut: {kind:?} refused")),
     }
@@ -682,7 +658,7 @@ pub fn request_screen_capture() {
     }
 }
 
-/// Whether ⌥⇧V may post ⌘V into the app in front (System Settings › Accessibility). Unlike
+/// Whether the key event tap may run (System Settings › Accessibility). Unlike
 /// Screen Recording, a grant shows up here while Scrawl runs.
 pub fn accessibility_granted() -> bool {
     unsafe { AXIsProcessTrusted() }
@@ -960,40 +936,6 @@ pub fn record_external_frontmost_app() {
         if pid > 0 && pid != std::process::id() as i32 {
             LAST_EXTERNAL_APP_PID.store(pid, Ordering::Release);
         }
-    }
-}
-
-pub fn ensure_external_app_active() {
-    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
-    let our_pid = std::process::id() as i32;
-    let workspace = NSWorkspace::sharedWorkspace();
-    let front_pid = workspace
-        .frontmostApplication()
-        .map_or(0, |a| a.processIdentifier());
-    if front_pid != 0 && front_pid != our_pid {
-        LAST_EXTERNAL_APP_PID.store(front_pid, Ordering::Release);
-        return;
-    }
-    let target_pid = LAST_EXTERNAL_APP_PID.load(Ordering::Acquire);
-    if target_pid > 0
-        && target_pid != our_pid
-        && let Some(target_app) =
-            NSRunningApplication::runningApplicationWithProcessIdentifier(target_pid)
-    {
-        #[allow(deprecated)]
-        let _ = target_app
-            .activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
-        let deadline = Instant::now() + Duration::from_millis(220);
-        while Instant::now() < deadline {
-            if workspace
-                .frontmostApplication()
-                .is_some_and(|a| a.processIdentifier() == target_pid)
-            {
-                break;
-            }
-            thread::sleep(Duration::from_millis(10));
-        }
-        thread::sleep(Duration::from_millis(25));
     }
 }
 
@@ -1435,7 +1377,7 @@ fn check_key_tap(telemetry: &Arc<SharedCaptureTelemetry>) -> bool {
 ///   event tap, which Accessibility allows and which is made, without a relaunch, as soon as
 ///   Accessibility is on (`check_key_tap`).
 ///
-/// ⌥⇧S and ⌥⇧V themselves are Carbon hotkeys and need nothing. Call on the main thread.
+/// ⌥⇧S itself is a Carbon hotkey and needs nothing. Call on the main thread.
 pub fn start_global_input_tap(telemetry: Arc<SharedCaptureTelemetry>) {
     let live = install_mouse_monitor(Arc::clone(&telemetry));
     telemetry.mouse_live.store(live, Ordering::Release);
@@ -1879,57 +1821,6 @@ fn current_mouse_location() -> Option<CGPoint> {
 
 pub fn current_mouse_screen() -> Option<[f32; 2]> {
     current_mouse_location().map(|p| [p.x as f32, p.y as f32])
-}
-
-pub fn wait_for_modifiers_released(max_wait_ms: u64) {
-    let deadline = Instant::now() + Duration::from_millis(max_wait_ms);
-    while Instant::now() < deadline {
-        let flags = unsafe { CGEventSourceFlagsState(0) | CGEventSourceFlagsState(1) };
-        let any_mod = (flags & (FLAG_COMMAND | FLAG_CONTROL | FLAG_ALTERNATE | FLAG_SHIFT)) != 0;
-        if !any_mod {
-            break;
-        }
-        thread::sleep(Duration::from_millis(10));
-    }
-}
-
-pub fn post_synthetic_cmd_v() {
-    let v_code = layout_v_keycode();
-    unsafe {
-        let down = CGEventCreateKeyboardEvent(ptr::null(), v_code, true);
-        if !down.is_null() {
-            CGEventSetFlags(down, FLAG_COMMAND);
-            CGEventPost(0, down);
-            CFRelease(down.cast());
-        }
-        thread::sleep(Duration::from_millis(12));
-        let up = CGEventCreateKeyboardEvent(ptr::null(), v_code, false);
-        if !up.is_null() {
-            CGEventSetFlags(up, FLAG_COMMAND);
-            CGEventPost(0, up);
-            CFRelease(up.cast());
-        }
-    }
-}
-
-pub fn post_synthetic_click(screen_x: f64, screen_y: f64) {
-    let pt = CGPoint {
-        x: screen_x,
-        y: screen_y,
-    };
-    unsafe {
-        let down = CGEventCreateMouseEvent(ptr::null(), EVENT_LEFT_MOUSE_DOWN, pt, 0);
-        if !down.is_null() {
-            CGEventPost(0, down);
-            CFRelease(down.cast());
-        }
-        thread::sleep(Duration::from_millis(14));
-        let up = CGEventCreateMouseEvent(ptr::null(), EVENT_LEFT_MOUSE_UP, pt, 0);
-        if !up.is_null() {
-            CGEventPost(0, up);
-            CFRelease(up.cast());
-        }
-    }
 }
 
 /// 120 Hz poller of modifier flags and mouse buttons, neither of which needs a permission, so

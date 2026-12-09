@@ -12,8 +12,8 @@ Scrawl records someone's screen, voice, clicks and red ink, then packs the resul
 ```xml
 <scrawl_capture id="scrawl-1792432139176" duration="0:33">
     <instructions>
-        Start with contact-sheet.png: it is attached above when the capture was pasted with its
-        image, else it is in the bundle folder. ...
+        First, open /Users/me/Library/Application Support/scrawl/captures/scrawl-1792432139176.scrawl/contact-sheet.png.
+        It shows every moment on one image, numbered by the white chip in its corner. ...
     </instructions>
 
     <source app="OpenCode" window="Settings" cropped_to="OpenCode" uncropped="frames-full/" />
@@ -21,14 +21,14 @@ Scrawl records someone's screen, voice, clicks and red ink, then packs the resul
 
     <moments count="4">
         <moment n="1" t="0:04">
-            <image>frames/frame-01.png</image>
+            <image>/Users/me/Library/Application Support/scrawl/captures/scrawl-1792432139176.scrawl/frames/frame-01.png</image>
             <action>clicked button “New tab”</action>
             <said>
                 Command T makes a new session, but here it should make a tab.
             </said>
         </moment>
         <moment n="3" t="0:10">
-            <image>frames/frame-03.png</image>
+            <image>/Users/me/Library/Application Support/scrawl/captures/scrawl-1792432139176.scrawl/frames/frame-03.png</image>
             <action>flagged this moment</action>
             <marks>
                 - 0:09 circled
@@ -44,9 +44,9 @@ Scrawl records someone's screen, voice, clicks and red ink, then packs the resul
 ```
 
 - `<source>` names the app and window recorded, and the crop. `<bundle path>` is the bundle folder.
-- `<instructions>` asks you to read the images first. Do: the text is only what was said and done, and a problem can show in a frame without being marked or mentioned.
+- `<instructions>` names the contact sheet by its absolute path and asks you to open it first. Do: the text is only what was said and done, and a problem can show in a frame without being marked or mentioned.
 - Each `<moment>` is a keyframe. `n` is the number on its image's white chip, and `t` is its time.
-  - `<image>` is its frame file, and `<action>` is what cut it (a click, a tap, a flag, a screen change).
+  - `<image>` is its frame file, by absolute path, and `<action>` is what cut it (a click, a tap, a flag, a screen change).
   - `<marks>` lists the red ink drawn on that screen. `<events>` lists app events and, with app state on, clicks, keys, drags and windows.
   - `<said>` is what they said while it was on screen.
 - A `screen="…"` on a moment means the app reported a new screen.
@@ -57,7 +57,7 @@ When you answer, refer to moments as "#3 (0:10)", so the person can find them on
 
 ## Reading a bundle
 
-1. Look at `contact-sheet.png` in the bundle first (it's often attached already). It shows every keyframe in time order, left to right and top to bottom, each with its number `N` in a small white chip in a top corner (the `n` of its `<moment>` in `summary.md`).
+1. Open `contact-sheet.png` first, at the path the `<instructions>` give. It shows every keyframe in time order, left to right and top to bottom, each with its number `N` in a small white chip in a top corner (the `n` of its `<moment>` in `summary.md`).
 2. Read the transcript lines next to it. Speech recognition mishears names and code terms, so trust the screen when the two disagree.
 3. Open `frames/frame-NN.png` for any keyframe you need at full size (`frame-03.png` is #3). When `<source>` has `cropped_to`, the uncropped screens are in `frames-full/`.
 

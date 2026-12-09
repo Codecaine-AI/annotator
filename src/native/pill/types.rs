@@ -58,7 +58,8 @@ pub enum PillAction {
     /// The Pause or Resume button.
     TogglePause,
     Finish,
-    Paste(Option<[f32; 2]>),
+    /// Copy the contact sheet to the clipboard as a PNG.
+    CopyImage,
     Inspect,
     DismissCompleted,
 }
