@@ -305,7 +305,8 @@
       "group": "finish",
       "name": "Recent Captures",
       "says": "Recent Captures in the menu lists the five newest captures by time and apps. Click one to put it on the clipboard, then paste it anywhere with ⌘V.",
-      "status": "review:#PR",
+      "status": "review:#18",
+      "pr": 18,
       "platforms": ["mac"],
       "added": "2026-12-09",
       "docs": ["docs/10-system-design/80-export-and-retention"]
