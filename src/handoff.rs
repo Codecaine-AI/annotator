@@ -63,28 +63,15 @@ pub fn configured_captures_dir(value: &str) -> Option<PathBuf> {
     }
 }
 
-/// `~/Library/Application Support/scrawl/captures` on macOS (`scrawl-dev` in Annotator Dev,
-/// `app_identity`), `%LOCALAPPDATA%\scrawl\captures`
-/// on Windows (local, not roaming: the movies are large).
+/// `~/Library/Application Support/scrawl/captures` (`scrawl-dev` in Annotator Dev,
+/// `app_identity`).
 pub fn builtin_captures_dir() -> PathBuf {
-    if cfg!(target_os = "windows") {
-        dirs::data_local_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("scrawl")
-            .join("captures")
-    } else {
-        crate::app_identity::Variant::current()
-            .captures_dir(&dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")))
-    }
+    crate::app_identity::Variant::current()
+        .captures_dir(&dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")))
 }
 
 /// Opens a file, folder or URL with its default app (Finder, Explorer, the browser).
 pub fn open_path(target: &Path) -> Result<()> {
-    #[cfg(target_os = "windows")]
-    {
-        crate::win::shell::open(target)
-    }
-    #[cfg(not(target_os = "windows"))]
     {
         let status = Command::new("/usr/bin/open").arg(target).status()?;
         ensure!(status.success(), "open {} failed", target.display());
@@ -94,11 +81,6 @@ pub fn open_path(target: &Path) -> Result<()> {
 
 /// Shows a file selected in Finder or Explorer.
 pub fn reveal_path(target: &Path) -> Result<()> {
-    #[cfg(target_os = "windows")]
-    {
-        crate::win::shell::reveal(target)
-    }
-    #[cfg(not(target_os = "windows"))]
     {
         Command::new("/usr/bin/open")
             .arg("-R")
@@ -207,7 +189,6 @@ pub fn load_bundle(bundle_dir: &Path) -> Result<(PathBuf, ScrawlBundle)> {
     Ok((directory, bundle))
 }
 
-#[cfg(target_os = "macos")]
 pub fn copy_string_to_clipboard(content: &str) -> Result<()> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
     use objc2_foundation::{NSArray, NSString};
@@ -226,7 +207,6 @@ pub fn copy_string_to_clipboard(content: &str) -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
 pub fn copy_png_to_clipboard(png_bytes: &[u8]) -> Result<()> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
     use objc2_foundation::{NSArray, NSData};
@@ -245,17 +225,6 @@ pub fn copy_png_to_clipboard(png_bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
-pub fn copy_string_to_clipboard(content: &str) -> Result<()> {
-    crate::win::clipboard::set_text(content)
-}
-
-#[cfg(target_os = "windows")]
-pub fn copy_png_to_clipboard(png_bytes: &[u8]) -> Result<()> {
-    crate::win::clipboard::set_png(png_bytes)
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn copy_bundle_to_clipboard(bundle_dir: &Path) -> Result<()> {
     let (directory, bundle) = load_bundle(bundle_dir)?;
     copy_string_to_clipboard(&crate::sketch::summary_markdown(&bundle, &directory))
@@ -263,23 +232,12 @@ pub fn copy_bundle_to_clipboard(bundle_dir: &Path) -> Result<()> {
 
 /// Puts the bundle's contact sheet on the clipboard as a PNG (Copy image). The text paste
 /// already names the sheet by path; this is for an app that takes an image but not a path.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn copy_contact_sheet_to_clipboard(bundle_dir: &Path) -> Result<()> {
     let (directory, bundle) = load_bundle(bundle_dir)?;
     let sheet_path = directory.join(&bundle.contact_sheet);
     let image = fs::read(&sheet_path)
         .with_context(|| format!("Could not read {}", sheet_path.display()))?;
     copy_png_to_clipboard(&image)
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn copy_bundle_to_clipboard(_bundle_dir: &Path) -> Result<()> {
-    bail!("Image and text clipboard handoff requires macOS or Windows")
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn copy_contact_sheet_to_clipboard(_bundle_dir: &Path) -> Result<()> {
-    bail!("Copying an image requires macOS or Windows")
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -341,28 +299,15 @@ fn executable(path: &Path) -> bool {
     if !path.is_file() {
         return false;
     }
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::metadata(path).is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0)
     }
-    #[cfg(not(unix))]
-    {
-        true
-    }
 }
 
-/// `name` on `PATH`. On Windows `name.exe` and `name.cmd` (npm and bun shims) count too.
+/// `name` on `PATH`.
 pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
-    let names: Vec<String> = if cfg!(windows) && Path::new(name).extension().is_none() {
-        vec![
-            format!("{name}.exe"),
-            format!("{name}.cmd"),
-            name.to_owned(),
-        ]
-    } else {
-        vec![name.to_owned()]
-    };
+    let names: Vec<String> = vec![name.to_owned()];
     std::env::var_os("PATH").and_then(|paths| {
         std::env::split_paths(&paths)
             .flat_map(|path| names.iter().map(move |name| path.join(name)))
@@ -553,11 +498,6 @@ fn config() -> Config {
 
 fn random_bytes_32() -> Result<[u8; 32]> {
     let mut bytes = [0_u8; 32];
-    #[cfg(windows)]
-    {
-        crate::win::shell::random_bytes(&mut bytes)?;
-    }
-    #[cfg(not(windows))]
     {
         use std::io::Read as _;
         let mut file = fs::File::open("/dev/urandom").context("Could not open /dev/urandom")?;
@@ -614,7 +554,6 @@ pub fn ensure_ingest_token_in(path: &Path) -> Result<String> {
     }
     let mut body = serde_json::to_vec_pretty(&serde_json::Value::Object(map))?;
     body.push(b'\n');
-    #[cfg(unix)]
     {
         use std::io::Write as _;
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -628,10 +567,6 @@ pub fn ensure_ingest_token_in(path: &Path) -> Result<String> {
         file.write_all(&body)?;
         file.sync_all()?;
         fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
-    }
-    #[cfg(not(unix))]
-    {
-        fs::write(path, &body).with_context(|| format!("Could not write {}", path.display()))?;
     }
     Ok(token)
 }
@@ -697,11 +632,8 @@ pub fn transcribe_command()
 }
 
 /// Whether the native AppKit + Metal recording pill is enabled (`SCRAWL_NATIVE_PILL` or
-/// `nativePill` in `config.json`, default `true`). macOS only: elsewhere the GPUI capsule draws.
+/// `nativePill` in `config.json`, default `true`).
 pub fn native_pill() -> bool {
-    if cfg!(not(target_os = "macos")) {
-        return false;
-    }
     if let Ok(val) = std::env::var("SCRAWL_NATIVE_PILL") {
         let s = val.trim().to_ascii_lowercase();
         if matches!(s.as_str(), "0" | "false" | "gpui" | "off" | "no") {
@@ -777,7 +709,6 @@ pub fn set_config_value_in(path: &Path, key: &str, value: serde_json::Value) -> 
     let mut body = serde_json::to_vec_pretty(&config)?;
     body.push(b'\n');
     fs::write(&tmp, body)?;
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
@@ -826,14 +757,9 @@ fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// A system command: `/usr/bin/<name>` on macOS; on Windows the copy in System32 (OpenSSH and
-/// bsdtar ship with Windows 10 and later), found through `PATH`.
+/// A system command: `/usr/bin/<name>`.
 fn system_tool(name: &str) -> PathBuf {
-    if cfg!(windows) {
-        on_path(name).unwrap_or_else(|| PathBuf::from(name))
-    } else {
-        Path::new("/usr/bin").join(name)
-    }
+    Path::new("/usr/bin").join(name)
 }
 
 fn ssh(host: &str) -> Command {
@@ -1453,7 +1379,7 @@ pub fn send_bundle_to_session(bundle_dir: &Path, session: &str) -> Result<()> {
 fn file_uri(path: &Path) -> String {
     let mut text = path.to_string_lossy().into_owned();
     let mut uri = String::from("file://");
-    let windows_path = cfg!(windows) || text.as_bytes().get(1) == Some(&b':');
+    let windows_path = text.as_bytes().get(1) == Some(&b':');
     if windows_path {
         if let Some(rest) = text.strip_prefix(r"\\?\") {
             text = rest.to_owned();
@@ -1810,7 +1736,6 @@ mod tests {
             serde_json::from_slice(&fs::read(&config_path).unwrap()).unwrap();
         assert_eq!(raw["customKey"], serde_json::json!(42));
 
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = fs::metadata(&config_path).unwrap().permissions().mode() & 0o777;
@@ -1860,7 +1785,6 @@ mod tests {
         assert_eq!(hex_language_from(&config), "nl");
         assert_eq!(config.ingest_token.as_deref(), Some("abc"));
         assert_eq!(config.auto_send, Some(false));
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = fs::metadata(&path).unwrap().permissions().mode();
@@ -1898,7 +1822,6 @@ mod tests {
         assert_eq!(config.ingest_token.as_deref(), Some("abc"));
         let raw: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(raw["retention"]["mediaDays"], 7);
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(

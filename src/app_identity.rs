@@ -27,7 +27,7 @@ impl Variant {
     pub fn current() -> Self {
         static CURRENT: OnceLock<Variant> = OnceLock::new();
         *CURRENT.get_or_init(|| {
-            if cfg!(test) || !cfg!(target_os = "macos") {
+            if cfg!(test) {
                 return Self::Live;
             }
             let exe = std::env::current_exe().and_then(std::fs::canonicalize).ok();

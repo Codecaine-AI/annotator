@@ -12,8 +12,6 @@
 //!
 //! macOS only: other systems take nothing.
 
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -977,7 +975,7 @@ pub struct Walker {
 
 /// The app's walker, on systems that take app shots.
 pub fn walker() -> Option<&'static Walker> {
-    cfg!(target_os = "macos").then(Walker::shared)
+    Some(Walker::shared())
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -1345,28 +1343,10 @@ impl Spool {
     }
 }
 
-/// Takes nothing: systems without app shots.
-#[cfg(not(target_os = "macos"))]
-struct NoTaker;
-
-#[cfg(not(target_os = "macos"))]
-impl Taker for NoTaker {
-    fn take(&mut self, _: &Session, _: &dyn Fn() -> bool) -> Option<Taken> {
-        None
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn platform_taker() -> impl Taker {
-    NoTaker
-}
-
-#[cfg(target_os = "macos")]
 fn platform_taker() -> impl Taker {
     mac::MacTaker::default()
 }
 
-#[cfg(target_os = "macos")]
 mod mac {
     use std::collections::HashMap;
     use std::time::Instant;
@@ -2800,7 +2780,6 @@ mod tests {
     /// A disk that stalls: the spool file of `big_shot` is a named pipe that nothing reads for
     /// `stall`, so the write of the shot blocks that long. Returns the pipe's path and the
     /// thread that then reads it to its end.
-    #[cfg(unix)]
     fn stalled_spool_file(dir: &Path, stall: Duration) -> (PathBuf, std::thread::JoinHandle<()>) {
         use std::os::unix::ffi::OsStrExt as _;
         use std::os::unix::fs::OpenOptionsExt as _;
@@ -2829,7 +2808,6 @@ mod tests {
         (path, reader)
     }
 
-    #[cfg(unix)]
     #[test]
     fn appshot_a_stalled_spool_write_holds_up_neither_finish_nor_cancel() {
         // The stall is long, so a cancel that waits for the write takes about 2 s, and the

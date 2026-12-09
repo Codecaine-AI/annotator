@@ -28,24 +28,3 @@ jobs:
         run: scripts/check-ca-roots.sh target/debug/scrawl
       - run: cargo test --locked
 
-  windows:
-    name: Windows
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-      - run: cargo build --locked
-      - name: No AVX-512 outside the CPU backends that need it
-        run: scripts\check-windows-cpu-tiers.ps1 target\debug
-      - run: cargo test --locked
-      - uses: actions/upload-artifact@v5
-        with:
-          name: scrawl-windows-x86_64
-          path: |
-            target/debug/scrawl.exe
-            target/debug/transcribe.dll
-            target/debug/ggml*.dll

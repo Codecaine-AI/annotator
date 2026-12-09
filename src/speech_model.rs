@@ -276,13 +276,8 @@ pub fn note_grants(grants: &crate::onboarding::Grants) {
 }
 
 /// The plain sentence for a capture without a transcript, from the helper's `missing`.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn missing(why: &str, locale: &str, error: Option<&str>) -> MissingTranscript {
-    let model = if cfg!(target_os = "windows") {
-        format!("The Parakeet speech model ({locale})")
-    } else {
-        format!("Apple's speech model ({locale})")
-    };
+    let model = format!("Apple's speech model ({locale})");
     match why {
         "downloading" => MissingTranscript {
             reason: format!(

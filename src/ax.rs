@@ -5,12 +5,9 @@
 //! name and never its value or anything under it, nothing but the role in a password manager,
 //! and every string short and without a URL's query.
 
-#[cfg(target_os = "macos")]
 use core_foundation::base::{CFType, CFTypeRef, TCFType};
-#[cfg(target_os = "macos")]
 use core_foundation::string::{CFString, CFStringRef};
 use std::collections::HashMap;
-#[cfg(target_os = "macos")]
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -19,10 +16,8 @@ use std::time::{Duration, Instant};
 use crate::model::{Place, PlaceSource};
 use crate::privacy::{ReadFailed, Tree};
 
-#[cfg(target_os = "macos")]
 pub(crate) type AxElement = *const c_void;
 
-#[cfg(target_os = "macos")]
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXUIElementCreateSystemWide() -> AxElement;
@@ -47,7 +42,6 @@ unsafe extern "C" {
 const MAX_CHARS: usize = 60;
 
 /// Each Accessibility message to an app gives up after this.
-#[cfg(target_os = "macos")]
 const MESSAGE_TIMEOUT_S: f32 = 0.1;
 
 /// A lookup stops reading more attributes after this, whatever it has by then.
@@ -57,7 +51,6 @@ const LOOKUP_BUDGET: Duration = Duration::from_millis(250);
 const DRAIN_WAIT: Duration = Duration::from_millis(400);
 
 /// A place lookup that ends on a bare web area looks again once after this: right after a page change the tree can lag by about 200 ms.
-#[cfg(target_os = "macos")]
 const RETRY_WAIT: Duration = Duration::from_millis(120);
 
 /// The most points one mark is probed at.
@@ -110,16 +103,13 @@ pub fn clip(raw: &str) -> Option<String> {
 }
 
 /// How many ancestors a lookup follows to reach the element's window.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 const MAX_ANCESTORS: usize = 64;
 
 /// Roles that are usually a piece of a control (its text or icon), so the control names it.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn is_part(role: &str) -> bool {
     matches!(role, "AXStaticText" | "AXImage" | "AXGroup" | "AXUnknown")
 }
 
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn is_control(role: &str) -> bool {
     matches!(
         role,
@@ -140,10 +130,8 @@ fn is_control(role: &str) -> bool {
 }
 
 /// Owns a CoreFoundation value returned under the create rule.
-#[cfg(target_os = "macos")]
 pub(crate) struct Owned(pub(crate) CFTypeRef);
 
-#[cfg(target_os = "macos")]
 impl Clone for Owned {
     fn clone(&self) -> Self {
         if !self.0.is_null() {
@@ -153,7 +141,6 @@ impl Clone for Owned {
     }
 }
 
-#[cfg(target_os = "macos")]
 impl Drop for Owned {
     fn drop(&mut self) {
         if !self.0.is_null() {
@@ -162,14 +149,12 @@ impl Drop for Owned {
     }
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn attribute(element: AxElement, name: &'static str) -> Option<Owned> {
     read_attribute(element, name).ok().flatten()
 }
 
 /// `attribute`, with `Err` for any answer but a value, `kAXErrorNoValue` and
 /// `kAXErrorAttributeUnsupported` (a timeout is `kAXErrorCannotComplete`).
-#[cfg(target_os = "macos")]
 fn read_attribute(element: AxElement, name: &'static str) -> Result<Option<Owned>, ReadFailed> {
     let key = CFString::from_static_string(name);
     let mut out: CFTypeRef = std::ptr::null();
@@ -182,7 +167,6 @@ fn read_attribute(element: AxElement, name: &'static str) -> Result<Option<Owned
     }
 }
 
-#[cfg(target_os = "macos")]
 fn string_attribute(element: AxElement, name: &'static str) -> Result<Option<String>, ReadFailed> {
     Ok(read_attribute(element, name)?.and_then(|value| {
         unsafe { CFType::wrap_under_get_rule(value.0) }
@@ -192,7 +176,6 @@ fn string_attribute(element: AxElement, name: &'static str) -> Result<Option<Str
     }))
 }
 
-#[cfg(target_os = "macos")]
 fn element_attribute(element: AxElement, name: &'static str) -> Option<Owned> {
     let value = attribute(element, name)?;
     let is_element =
@@ -202,12 +185,10 @@ fn element_attribute(element: AxElement, name: &'static str) -> Option<Owned> {
 
 /// The real Accessibility tree. Every element it hands out gives up on a message after
 /// `timeout_s`, so an app that hangs costs one timeout per read, never the caller's thread.
-#[cfg(target_os = "macos")]
 pub(crate) struct MacTree {
     pub timeout_s: f32,
 }
 
-#[cfg(target_os = "macos")]
 impl MacTree {
     /// `element` with this tree's timeout set, ready to be asked.
     pub(crate) fn adopt(&self, element: Owned) -> Owned {
@@ -216,7 +197,6 @@ impl MacTree {
     }
 }
 
-#[cfg(target_os = "macos")]
 impl Tree for MacTree {
     type Element = Owned;
 
@@ -266,7 +246,6 @@ impl Tree for MacTree {
     }
 }
 
-#[cfg(target_os = "macos")]
 impl MacTree {
     /// The elements of a list attribute (`AXChildren`, `AXWindows`).
     pub(crate) fn elements(&self, element: &Owned, name: &'static str) -> Vec<Owned> {
@@ -291,13 +270,11 @@ impl MacTree {
     }
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn pid_of(element: AxElement) -> Option<i32> {
     let mut pid = 0;
     (unsafe { AXUIElementGetPid(element, &raw mut pid) } == 0).then_some(pid)
 }
 
-#[cfg(target_os = "macos")]
 fn element_at(root: AxElement, x: f64, y: f64) -> Option<Owned> {
     let mut out: AxElement = std::ptr::null();
     let status =
@@ -306,7 +283,6 @@ fn element_at(root: AxElement, x: f64, y: f64) -> Option<Owned> {
 }
 
 /// The topmost element at a global top-left point, looking past Scrawl's own windows.
-#[cfg(target_os = "macos")]
 fn element_under(x: f64, y: f64) -> Option<Owned> {
     let own = std::process::id() as i32;
     let system = Owned(unsafe { AXUIElementCreateSystemWide() });
@@ -329,7 +305,6 @@ fn element_under(x: f64, y: f64) -> Option<Owned> {
 
 /// The element at a global top-left point, looking past Scrawl's own windows, and with
 /// `places` its place. Stops reading at `deadline`. Blocking; call it off the main thread.
-#[cfg(target_os = "macos")]
 pub fn hit_test(x: f64, y: f64, places: bool, deadline: Instant) -> Option<Hit> {
     let tree = MacTree {
         timeout_s: MESSAGE_TIMEOUT_S,
@@ -358,7 +333,6 @@ pub fn hit_test(x: f64, y: f64, places: bool, deadline: Instant) -> Option<Hit> 
 }
 
 /// What is under a point: the element, its process and its app's bundle id.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub(crate) struct At<E> {
     pub(crate) element: E,
     pub(crate) pid: Option<i32>,
@@ -370,7 +344,6 @@ pub(crate) struct At<E> {
 /// inside the same budget. The second result is kept only when it comes from the same process
 /// (the window under the point may have changed meanwhile) and found a place id. It is read
 /// with every rule, for the app it hit.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub(crate) fn lookup_point<T: Tree>(
     tree: &T,
     first: At<T::Element>,
@@ -422,7 +395,6 @@ pub(crate) fn lookup<T: Tree>(
 
 /// `lookup`, and with `places` the place (`place_of`). Also says whether the element under the
 /// point is a bare web area (the tree may still be building).
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn look<T: Tree>(
     tree: &T,
     element: T::Element,
@@ -523,7 +495,6 @@ fn look<T: Tree>(
 /// The kind of an id of the place form `kind:`: a lowercase ASCII letter, then letters, digits
 /// and single hyphens between them, then `:`. Ids that UI libraries make up (`:r1:`,
 /// `radix-:r1:`) and plain ids (`main`, `comment-body`) have none.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn place_kind(id: &str) -> Option<&str> {
     let (kind, _) = id.split_once(':')?;
     (kind.starts_with(|c: char| c.is_ascii_lowercase())
@@ -540,7 +511,6 @@ fn place_kind(id: &str) -> Option<&str> {
 /// empty, it has at most `MAX_CHARS` characters, and the privacy policy changes none of it
 /// (`crate::privacy::text` gives it back equal). An exact id is stored as it is, never cut or
 /// cleaned, so 2 kept ids are equal only when the ids are.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub fn is_place_id(id: &str) -> bool {
     place_kind(id).is_some()
         && id
@@ -562,7 +532,6 @@ pub fn is_place_id(id: &str) -> bool {
 /// must be exact (`is_place_id`) and is stored as it is. `None` (no place for the whole
 /// lookup) when an id read failed or an id with the `kind:` form is not exact: that id may be
 /// the nearest, so a parent's would be a guess.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn place_of<T: Tree>(
     tree: &T,
     chain: &[(T::Element, String, String)],
@@ -624,17 +593,8 @@ fn place_of<T: Tree>(
     Some(place)
 }
 
-/// The element at a global point (physical pixels) from UI Automation, looking past Scrawl's own
-/// windows. Blocking; call it off the main thread. UI Automation never reads a control's value,
-/// and its strings come through `clip` (`crate::privacy`).
-#[cfg(target_os = "windows")]
-pub fn hit_test(x: f64, y: f64, _places: bool, deadline: Instant) -> Option<Hit> {
-    crate::win::uia::hit_test(x, y, deadline.saturating_duration_since(Instant::now()))
-}
-
 /// `file:///Users/kit/src/main.rs` → `main.rs`. A URL's query and fragment are dropped first
 /// (`page.html?token=…` → `page.html`).
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn document_name(url: &str) -> Option<String> {
     let url = url.split(['?', '#']).next().unwrap_or(url);
     let path = url.strip_prefix("file://").unwrap_or(url);

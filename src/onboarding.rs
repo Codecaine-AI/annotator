@@ -806,15 +806,12 @@ pub fn read_grants() -> Option<Grants> {
     Some(grants)
 }
 
-/// What draws the welcome window: the SwiftUI `scrawl-helper onboarding` process on macOS, an
-/// in-process GPUI window (`crate::onboarding_window`) on Windows. Both take the same JSON
-/// messages and report the same button actions.
+/// What draws the welcome window: the SwiftUI `scrawl-helper onboarding` process.
 enum Transport {
     Helper {
         child: std::process::Child,
         stdin: Option<std::process::ChildStdin>,
     },
-    InProcess(Option<flume::Sender<serde_json::Value>>),
 }
 
 /// The open welcome window: the `Flow`, the window drawing it, and a poller re-reading the
@@ -837,18 +834,7 @@ impl Session {
     ) -> anyhow::Result<Self> {
         use std::sync::atomic::{AtomicBool, Ordering};
 
-        let transport = if cfg!(target_os = "windows") {
-            let (sender, receiver) = flume::unbounded();
-            let window_events = events.clone();
-            crate::onboarding_window::request_open(
-                receiver,
-                shortcut.to_owned(),
-                std::sync::Arc::new(move |event| window_events(event)),
-            );
-            Transport::InProcess(Some(sender))
-        } else {
-            Self::spawn_helper(shortcut, events.clone())?
-        };
+        let transport = Self::spawn_helper(shortcut, events.clone())?;
 
         let polling = std::sync::Arc::new(AtomicBool::new(true));
         let alive = std::sync::Arc::clone(&polling);
@@ -962,9 +948,7 @@ impl Session {
                     // After macOS's own questions (System Settings' "Quit & Reopen") are
                     // answered and this window is back in front with its note, so the one
                     // question comes up by itself, over the explanation.
-                    #[cfg(target_os = "macos")]
                     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
-                    #[cfg(target_os = "macos")]
                     while std::time::Instant::now() < deadline
                         && crate::windows::macos_is_asking(&objc2::rc::autoreleasepool(|_| {
                             crate::windows::raw_windows()
@@ -1054,14 +1038,6 @@ impl Session {
                     *stdin = None;
                 }
             }
-            Transport::InProcess(sender) => {
-                if sender
-                    .as_ref()
-                    .is_some_and(|s| s.send(message.clone()).is_err())
-                {
-                    *sender = None;
-                }
-            }
         }
     }
 }
@@ -1076,35 +1052,10 @@ impl Drop for Session {
                 *stdin = None;
                 let _ = child.wait();
             }
-            Transport::InProcess(sender) => *sender = None,
         }
     }
 }
 
-/// Starts Scrawl again once this copy has quit: the new copy waits for this one
-/// (`win::shell::wait_for_relauncher`) before it starts the app.
-#[cfg(windows)]
-pub fn relaunch() {
-    use std::os::windows::process::CommandExt;
-    /// No console window flashes up for the new copy (`scrawl.exe` is a console program).
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let _ = std::process::Command::new(exe)
-        .args(std::env::args_os().skip(1))
-        .env(
-            crate::win::shell::RELAUNCHED_BY,
-            std::process::id().to_string(),
-        )
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
-}
-
-#[cfg(not(windows))]
 /// Waits (at most 10 s) for process `$1` to exit, then runs the rest.
 const AFTER_EXIT: &str = "pid=$1; shift; i=0; \
     while kill -0 \"$pid\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; ";
@@ -1112,7 +1063,6 @@ const AFTER_EXIT: &str = "pid=$1; shift; i=0; \
 /// Starts Scrawl again once this copy has quit (after a Screen Recording grant). The app is
 /// opened without `-n`: if macOS's own "Quit & Reopen" already started a new copy, `open` only
 /// brings that one forward, so there are never two.
-#[cfg(not(windows))]
 pub fn relaunch() {
     let Ok(exe) = std::env::current_exe() else {
         return;

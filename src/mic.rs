@@ -164,34 +164,25 @@ pub fn note_pick(pick: &Pick) {
 /// Calls `changed` on its own thread once at the start, then whenever an input device is plugged
 /// in or out or the macOS default changes (bursts coalesced). Stops when dropped.
 pub struct Watch {
-    #[cfg(target_os = "macos")]
     sender: std::sync::mpsc::Sender<watch::Message>,
 }
 
 impl Watch {
     pub fn start(changed: impl Fn() + Send + 'static) -> Self {
-        #[cfg(target_os = "macos")]
         {
             Self {
                 sender: watch::start(Box::new(changed)),
             }
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            std::thread::spawn(changed);
-            Self {}
         }
     }
 }
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        #[cfg(target_os = "macos")]
         let _ = self.sender.send(watch::Message::Stop);
     }
 }
 
-#[cfg(target_os = "macos")]
 mod watch {
     use std::ffi::c_void;
     use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};

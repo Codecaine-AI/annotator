@@ -86,31 +86,22 @@ impl DrawModifier {
         Self::ALL.into_iter().find(|m| m.id() == id)
     }
 
-    /// The key alone: `⇧` on macOS, `Shift` on Windows.
+    /// The key alone: `⇧`.
     pub fn symbol(self) -> String {
-        if cfg!(target_os = "windows") {
-            return self.name().to_owned();
-        }
         modifier_symbols(self.carbon())
     }
 
     fn name(self) -> &'static str {
         match self {
             Self::Shift => "Shift",
-            Self::Option if cfg!(target_os = "windows") => "Alt",
             Self::Option => "Option",
-            Self::Control if cfg!(target_os = "windows") => "Ctrl",
             Self::Control => "Control",
-            Self::Command if cfg!(target_os = "windows") => "Win",
             Self::Command => "Command",
         }
     }
 
-    /// What the menu shows: `⇧ Shift` on macOS, `Shift` on Windows.
+    /// What the menu shows: `⇧ Shift`.
     pub fn title(self) -> String {
-        if cfg!(target_os = "windows") {
-            return self.name().to_owned();
-        }
         format!("{} {}", self.symbol(), self.name())
     }
 }
@@ -597,20 +588,9 @@ pub enum Rejection {
 impl Rejection {
     pub fn message(&self) -> String {
         match self {
-            Self::NoModifier if cfg!(target_os = "windows") => {
-                "Hold Ctrl, Alt or Win with the key.".to_owned()
-            }
             Self::NoModifier => "Hold ⌘, ⌥ or ⌃ with the key.".to_owned(),
             Self::UnsupportedKey => {
                 "Annotator can't use that key. Try a letter or number.".to_owned()
-            }
-            Self::Reserved(label) if cfg!(target_os = "windows") => {
-                if label.starts_with("Ctrl+") && !label.contains("Alt+") && !label.contains("Win+")
-                {
-                    format!("Apps use {label}. Add Alt.")
-                } else {
-                    format!("Windows uses {label}.")
-                }
             }
             Self::Reserved(label) if label.starts_with('⌘') && !label.contains(['⌃', '⌥']) => {
                 format!("Apps use {label}. Add ⌥ or ⌃.")
@@ -624,44 +604,7 @@ impl Rejection {
     }
 }
 
-/// Virtual-key codes: F1–F16, then the keys named rather than typed.
-#[cfg(target_os = "windows")]
-const FUNCTION_KEYS: [(u32, &str); 16] = [
-    (0x70, "F1"),
-    (0x71, "F2"),
-    (0x72, "F3"),
-    (0x73, "F4"),
-    (0x74, "F5"),
-    (0x75, "F6"),
-    (0x76, "F7"),
-    (0x77, "F8"),
-    (0x78, "F9"),
-    (0x79, "F10"),
-    (0x7A, "F11"),
-    (0x7B, "F12"),
-    (0x7C, "F13"),
-    (0x7D, "F14"),
-    (0x7E, "F15"),
-    (0x7F, "F16"),
-];
-
-#[cfg(target_os = "windows")]
-const NAMED_KEYS: [(u32, &str); 8] = [
-    (0x20, "Space"),
-    (0x0D, "Enter"),
-    (0x09, "Tab"),
-    (0x08, "Backspace"),
-    (0x25, "Left"),
-    (0x27, "Right"),
-    (0x28, "Down"),
-    (0x26, "Up"),
-];
-
-#[cfg(target_os = "windows")]
-const KEY_ESCAPE: u32 = 0x1B;
-
 /// macOS virtual key codes (`kVK_*`).
-#[cfg(not(target_os = "windows"))]
 const FUNCTION_KEYS: [(u32, &str); 16] = [
     (122, "F1"),
     (120, "F2"),
@@ -681,7 +624,6 @@ const FUNCTION_KEYS: [(u32, &str); 16] = [
     (106, "F16"),
 ];
 
-#[cfg(not(target_os = "windows"))]
 const NAMED_KEYS: [(u32, &str); 8] = [
     (49, "Space"),
     (36, "↩"),
@@ -693,7 +635,6 @@ const NAMED_KEYS: [(u32, &str); 8] = [
     (126, "↑"),
 ];
 
-#[cfg(not(target_os = "windows"))]
 const KEY_ESCAPE: u32 = 53;
 
 /// The name a key is shown with: a function key, a named key, or the typed character in capitals.
@@ -731,21 +672,6 @@ fn reserved(modifiers: u32, key: &str, apps: bool) -> bool {
     const SHIFT: u32 = CARBON_SHIFT_KEY;
     const OPT: u32 = CARBON_OPTION_KEY;
     const CTRL: u32 = CARBON_CONTROL_KEY;
-    if cfg!(target_os = "windows") {
-        // Win (⌘'s bit) with a key, alone or with Shift, is Windows' own (Win+R, Win+Shift+S…);
-        // Ctrl with one key is an app's (Ctrl+C, Ctrl+Shift+T…).
-        return modifiers & CMD != 0 && modifiers & (CTRL | OPT) == 0
-            || apps && modifiers & (CTRL | CMD | OPT) == CTRL
-            || [
-                (OPT, "Tab"),
-                (OPT | SHIFT, "Tab"),
-                (OPT, "F4"),
-                (OPT, "Space"),
-                (CTRL | OPT, "Tab"),
-                (CTRL | CMD | OPT, "Space"),
-            ]
-            .contains(&(modifiers, key));
-    }
     // ⌘ with one key is an app's menu shortcut somewhere (⌘Q, ⌘W, ⌘R…).
     if apps && modifiers == CMD
         || modifiers == CMD | SHIFT && ["3", "4", "5", "6", "Q", "/"].contains(&key)
@@ -816,10 +742,8 @@ pub enum LoginItem {
     Unavailable,
 }
 
-#[cfg(target_os = "macos")]
 pub use self::login::{login_item, open_login_items_settings, set_login_item};
 
-#[cfg(target_os = "macos")]
 mod login {
     use super::LoginItem;
 
@@ -901,25 +825,6 @@ mod login {
             assert_eq!(login_item_from_status(99), LoginItem::Off);
         }
     }
-}
-
-#[cfg(target_os = "windows")]
-pub fn login_item() -> LoginItem {
-    match crate::win::login::status() {
-        (false, _) => LoginItem::Off,
-        (true, false) => LoginItem::On,
-        (true, true) => LoginItem::NeedsApproval,
-    }
-}
-
-#[cfg(target_os = "windows")]
-pub fn set_login_item(on: bool) -> anyhow::Result<()> {
-    crate::win::login::set(on)
-}
-
-#[cfg(target_os = "windows")]
-fn open_login_items_settings() {
-    crate::win::login::open_startup_settings();
 }
 
 // MARK: What the window shows
@@ -1262,11 +1167,7 @@ fn retention_note(policy: &crate::retention::Policy) -> String {
             format!("{n} days")
         }
     };
-    let bin = if cfg!(target_os = "windows") {
-        "Recycle Bin"
-    } else {
-        "Trash"
-    };
+    let bin = "Trash";
     match (policy.media_days, policy.bundle_days) {
         (None, None) => String::new(),
         (Some(media), Some(bundle)) => format!(
@@ -1690,18 +1591,13 @@ impl Panel {
             .map(|program| program.name());
         let policy = crate::retention::Policy::load_from(&host.config_path());
         let login = login_item();
-        // Windows asks for no screen or accessibility grant, and has no cabled iPhone.
-        let order: &[Permission] = if cfg!(target_os = "windows") {
-            &[Permission::Microphone]
-        } else {
-            &[
-                Permission::ScreenRecording,
-                Permission::Microphone,
-                Permission::Accessibility,
-                Permission::Camera,
-                Permission::SpeechRecognition,
-            ]
-        };
+        let order: &[Permission] = &[
+            Permission::ScreenRecording,
+            Permission::Microphone,
+            Permission::Accessibility,
+            Permission::Camera,
+            Permission::SpeechRecognition,
+        ];
         View {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             login: LoginView {
@@ -1823,21 +1719,12 @@ impl Panel {
 /// Whether this copy can check for updates: Sparkle in Scrawl.app; on Windows the releases
 /// page always opens.
 fn updates_available() -> bool {
-    #[cfg(target_os = "macos")]
     return crate::sparkle::available();
-    #[cfg(not(target_os = "macos"))]
-    true
 }
 
 fn check_for_updates() {
-    #[cfg(target_os = "macos")]
     crate::sparkle::check_for_updates();
-    #[cfg(not(target_os = "macos"))]
-    let _ = crate::handoff::open_path(Path::new(RELEASES_URL));
 }
-
-#[cfg(not(target_os = "macos"))]
-const RELEASES_URL: &str = "https://github.com/kitlangton/scrawl/releases/latest";
 
 // MARK: The live window
 
@@ -1886,14 +1773,12 @@ pub enum Event {
     Exited,
 }
 
-/// Where the window runs: the SwiftUI helper on macOS, a GPUI window in this process on Windows
-/// (`settings_window`). Both take the same JSON messages and report the same `Action`s.
+/// Where the window runs: the SwiftUI helper.
 enum Transport {
     Helper {
         child: std::process::Child,
         stdin: Option<std::process::ChildStdin>,
     },
-    InProcess(Option<flume::Sender<serde_json::Value>>),
 }
 
 /// The open Settings window.
@@ -1915,13 +1800,7 @@ impl Session {
         use std::sync::atomic::{AtomicBool, Ordering};
 
         let events: std::sync::Arc<dyn Fn(Event) + Send + Sync> = std::sync::Arc::new(events);
-        let transport = if cfg!(target_os = "windows") {
-            let (sender, receiver) = flume::unbounded();
-            crate::settings_window::request_open(receiver, pane, std::sync::Arc::clone(&events));
-            Transport::InProcess(Some(sender))
-        } else {
-            Self::spawn_helper(pane, std::sync::Arc::clone(&events))?
-        };
+        let transport = Self::spawn_helper(pane, std::sync::Arc::clone(&events))?;
 
         let polling = std::sync::Arc::new(AtomicBool::new(true));
         let alive = std::sync::Arc::clone(&polling);
@@ -2120,13 +1999,6 @@ impl Session {
                     *stdin = None;
                 }
             }
-            Transport::InProcess(sender) => {
-                if let Some(channel) = sender.as_ref()
-                    && channel.send(message.clone()).is_err()
-                {
-                    *sender = None;
-                }
-            }
         }
     }
 }
@@ -2141,7 +2013,6 @@ impl Drop for Session {
                 *stdin = None;
                 let _ = child.wait();
             }
-            Transport::InProcess(sender) => *sender = None,
         }
     }
 }
@@ -2150,15 +2021,14 @@ impl Drop for Session {
 mod tests {
     use super::*;
 
-    // Key codes: macOS `kVK_*` (ANSI), Windows virtual keys.
-    const WIN: bool = cfg!(target_os = "windows");
-    const R: u32 = if WIN { 0x52 } else { 15 };
-    const V: u32 = if WIN { 0x56 } else { 9 };
-    const F1: u32 = if WIN { 0x70 } else { 122 };
-    const F5: u32 = if WIN { 0x74 } else { 96 };
-    const ESC: u32 = if WIN { 0x1B } else { 53 };
-    const SPACE: u32 = if WIN { 0x20 } else { 49 };
-    const SLASH: u32 = if WIN { 0xBF } else { 44 };
+    // Key codes: macOS `kVK_*` (ANSI).
+    const R: u32 = 15;
+    const V: u32 = 9;
+    const F1: u32 = 122;
+    const F5: u32 = 96;
+    const ESC: u32 = 53;
+    const SPACE: u32 = 49;
+    const SLASH: u32 = 44;
     const OPT_SHIFT: u32 = CARBON_OPTION_KEY | CARBON_SHIFT_KEY;
     const CTRL_OPT: u32 = CARBON_CONTROL_KEY | CARBON_OPTION_KEY;
 
@@ -2262,14 +2132,7 @@ mod tests {
             &current,
         )
         .unwrap();
-        assert_eq!(
-            ok.label,
-            if WIN {
-                "Ctrl+Win+Alt+Shift+R"
-            } else {
-                "⌃⌥⇧⌘R"
-            }
-        );
+        assert_eq!(ok.label, "⌃⌥⇧⌘R");
         let no = |p: Pressed| validate(ShortcutKind::Record, &p, &current).unwrap_err();
         assert_eq!(no(pressed(R, 0, "r")), Rejection::NoModifier);
         assert_eq!(no(pressed(R, CARBON_SHIFT_KEY, "r")), Rejection::NoModifier);
@@ -2303,7 +2166,6 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn apps_and_macos_keep_their_shortcuts() {
         let current = Shortcuts::default();
@@ -2328,51 +2190,6 @@ mod tests {
         assert_eq!(
             Rejection::NoModifier.message(),
             "Hold ⌘, ⌥ or ⌃ with the key."
-        );
-    }
-
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn apps_and_windows_keep_their_shortcuts() {
-        let current = Shortcuts::default();
-        let no = |p: Pressed| validate(ShortcutKind::Record, &p, &current).unwrap_err();
-        // Ctrl and one key belongs to apps; Win and a key, and Alt+Tab and friends, to Windows.
-        assert_eq!(
-            no(pressed(R, CARBON_CONTROL_KEY, "r")),
-            Rejection::Reserved("Ctrl+R".into())
-        );
-        assert_eq!(
-            no(pressed(R, CARBON_CONTROL_KEY | CARBON_SHIFT_KEY, "r")).message(),
-            "Apps use Ctrl+Shift+R. Add Alt."
-        );
-        assert_eq!(
-            no(pressed(R, CARBON_CMD_KEY, "r")).message(),
-            "Windows uses Win+R."
-        );
-        assert_eq!(
-            no(pressed(0x53, CARBON_CMD_KEY | CARBON_SHIFT_KEY, "s")).message(),
-            "Windows uses Win+Shift+S."
-        );
-        assert_eq!(
-            no(pressed(0x73, CARBON_OPTION_KEY, "")).message(),
-            "Windows uses Alt+F4."
-        );
-        assert_eq!(
-            no(pressed(SPACE, CARBON_OPTION_KEY, " ")),
-            Rejection::Reserved("Alt+Space".into())
-        );
-        // Win with Ctrl or Alt is free (Ctrl+Win+Alt+S is one of the default's aliases).
-        assert!(
-            validate(
-                ShortcutKind::Record,
-                &pressed(R, CARBON_CMD_KEY | CARBON_OPTION_KEY, "r"),
-                &current
-            )
-            .is_ok()
-        );
-        assert_eq!(
-            Rejection::NoModifier.message(),
-            "Hold Ctrl, Alt or Win with the key."
         );
     }
 
@@ -2417,7 +2234,6 @@ mod tests {
             config["shortcuts"].get("undo").is_none(),
             "defaults aren't written"
         );
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(&path).unwrap().permissions().mode();
@@ -2594,7 +2410,7 @@ mod tests {
         let dir = TempDir::new("clear-delete");
         let mut host = fake(&dir);
         let mut panel = Panel::default();
-        let delete = if WIN { 0x08 } else { 51 };
+        let delete = 51;
         for kind in ShortcutKind::ALL {
             act(&mut panel, &mut host, kind, pressed(delete, 0, ""));
             assert_eq!(host.shortcuts, Shortcuts::default());
@@ -2708,7 +2524,7 @@ mod tests {
             view.retention.note,
             format!(
                 "Video and audio go to the {} after 30 days, the rest of each capture after 90 days.",
-                if WIN { "Recycle Bin" } else { "Trash" }
+                "Trash"
             )
         );
         let config = read_json(&host.path);
@@ -2898,7 +2714,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn command_shows_only_while_it_is_configured() {
         let dir = TempDir::new("command");
         let mut host = fake(&dir);
@@ -2933,12 +2748,7 @@ mod tests {
         let mut host = fake(&dir);
         let mut panel = Panel::default();
         std::fs::write(&host.path, "{}").unwrap();
-        let unset = if cfg!(target_os = "macos") {
-            "deepgram"
-        } else {
-            "apple"
-        };
-        assert_eq!(panel.view(&host).transcriber.engine, unset);
+        assert_eq!(panel.view(&host).transcriber.engine, "deepgram");
         panel.on(
             Action::Set {
                 key: "transcriber".into(),
@@ -2990,25 +2800,19 @@ mod tests {
             Effect::OpenSettings(Permission::Camera)
         );
         let view = panel.view(&host);
-        if WIN {
-            // Only the microphone has a switch on Windows.
-            assert_eq!(view.permissions.len(), 1);
-            assert_eq!(view.permissions[0].permission, Permission::Microphone);
-        } else {
-            let order: Vec<_> = view.permissions.iter().map(|p| p.permission).collect();
-            assert_eq!(
-                order,
-                [
-                    Permission::ScreenRecording,
-                    Permission::Microphone,
-                    Permission::Accessibility,
-                    Permission::Camera
-                ],
-                "no Input Monitoring"
-            );
-            assert!(view.permissions[..3].iter().all(|p| p.required));
-            assert!(!view.permissions[3].required);
-        }
+        let order: Vec<_> = view.permissions.iter().map(|p| p.permission).collect();
+        assert_eq!(
+            order,
+            [
+                Permission::ScreenRecording,
+                Permission::Microphone,
+                Permission::Accessibility,
+                Permission::Camera
+            ],
+            "no Input Monitoring"
+        );
+        assert!(view.permissions[..3].iter().all(|p| p.required));
+        assert!(!view.permissions[3].required);
         // Screen Recording granted but not yet usable: Reopen relaunches.
         assert_eq!(panel.on(Action::Reopen, &mut host), Effect::None);
         grants
@@ -3016,7 +2820,7 @@ mod tests {
             .insert(Permission::ScreenRecording, Status::Granted);
         grants.screen_needs_relaunch = true;
         panel.set_grants(grants);
-        assert_eq!(panel.view(&host).permissions[0].relaunch, !WIN);
+        assert!(panel.view(&host).permissions[0].relaunch);
         assert_eq!(panel.on(Action::Reopen, &mut host), Effect::Relaunch);
     }
 
@@ -3060,7 +2864,6 @@ mod tests {
     }
 
     /// Links are a unix thing; Windows has no Scrawl.app to link (`State::Unavailable`).
-    #[cfg(unix)]
     #[test]
     fn the_command_line_row_installs_uninstalls_and_says_why_not() {
         let dir = TempDir::new("cli");
@@ -3170,59 +2973,57 @@ mod tests {
         );
         assert_eq!(host.shortcuts, Shortcuts::default());
 
-        if !WIN {
-            // One of the live Record default's aliases (⌃⌥⌘S) is Record's too.
-            let alias = CARBON_CONTROL_KEY | CARBON_OPTION_KEY | CARBON_CMD_KEY;
-            act(
-                &mut panel,
-                &mut host,
-                ShortcutKind::Undo,
-                pressed(s_key, alias, "s"),
-            );
-            assert_eq!(
-                error(&panel, &host, undo),
-                Some("⌃⌥⌘S is already Record. Pick another key.".into())
-            );
-            // The other order: with Record changed, Undo may take it, and then Record's
-            // Reset is refused, naming Undo.
-            act(
-                &mut panel,
-                &mut host,
-                ShortcutKind::Record,
-                pressed(R, CTRL_OPT, "r"),
-            );
-            act(
-                &mut panel,
-                &mut host,
-                ShortcutKind::Undo,
-                pressed(s_key, alias, "s"),
-            );
-            assert_eq!(host.shortcuts.undo.label, "⌃⌥⌘S");
-            panel.on(
-                Action::ResetShortcut {
-                    kind: ShortcutKind::Record,
-                },
-                &mut host,
-            );
-            assert_eq!(host.shortcuts.record.label, "⌃⌥R");
-            assert_eq!(
-                error(&panel, &host, Control::Shortcut(ShortcutKind::Record)),
-                Some("⌃⌥⌘S is already Undo stroke. Pick another key.".into())
-            );
-            panel.on(
-                Action::ResetShortcut {
-                    kind: ShortcutKind::Undo,
-                },
-                &mut host,
-            );
-            panel.on(
-                Action::ResetShortcut {
-                    kind: ShortcutKind::Record,
-                },
-                &mut host,
-            );
-            assert_eq!(host.shortcuts, Shortcuts::default());
-        }
+        // One of the live Record default's aliases (⌃⌥⌘S) is Record's too.
+        let alias = CARBON_CONTROL_KEY | CARBON_OPTION_KEY | CARBON_CMD_KEY;
+        act(
+            &mut panel,
+            &mut host,
+            ShortcutKind::Undo,
+            pressed(s_key, alias, "s"),
+        );
+        assert_eq!(
+            error(&panel, &host, undo),
+            Some("⌃⌥⌘S is already Record. Pick another key.".into())
+        );
+        // The other order: with Record changed, Undo may take it, and then Record's
+        // Reset is refused, naming Undo.
+        act(
+            &mut panel,
+            &mut host,
+            ShortcutKind::Record,
+            pressed(R, CTRL_OPT, "r"),
+        );
+        act(
+            &mut panel,
+            &mut host,
+            ShortcutKind::Undo,
+            pressed(s_key, alias, "s"),
+        );
+        assert_eq!(host.shortcuts.undo.label, "⌃⌥⌘S");
+        panel.on(
+            Action::ResetShortcut {
+                kind: ShortcutKind::Record,
+            },
+            &mut host,
+        );
+        assert_eq!(host.shortcuts.record.label, "⌃⌥R");
+        assert_eq!(
+            error(&panel, &host, Control::Shortcut(ShortcutKind::Record)),
+            Some("⌃⌥⌘S is already Undo stroke. Pick another key.".into())
+        );
+        panel.on(
+            Action::ResetShortcut {
+                kind: ShortcutKind::Undo,
+            },
+            &mut host,
+        );
+        panel.on(
+            Action::ResetShortcut {
+                kind: ShortcutKind::Record,
+            },
+            &mut host,
+        );
+        assert_eq!(host.shortcuts, Shortcuts::default());
 
         // The cancel key against a shortcut that is that key alone, both ways.
         act(
@@ -3259,7 +3060,7 @@ mod tests {
 
         // The draw modifier against a shortcut whose only modifier it is, both ways.
         let undo_label = ShortcutConfig::default_undo().label;
-        let undo_draw = if WIN { "control" } else { "command" };
+        let undo_draw = "command";
         panel.on(
             Action::SetDraw {
                 modifier: undo_draw.into(),
@@ -3564,11 +3365,7 @@ mod tests {
     fn undo_may_be_an_app_s_menu_shortcut_but_needs_a_modifier() {
         let current = Shortcuts::default();
         let undo = |p: Pressed| validate(ShortcutKind::Undo, &p, &current);
-        let menu = if WIN {
-            CARBON_CONTROL_KEY
-        } else {
-            CARBON_CMD_KEY
-        };
+        let menu = CARBON_CMD_KEY;
         assert_eq!(
             undo(pressed(R, menu, "r")).map(|c| c.label),
             Ok(label(menu, "R"))

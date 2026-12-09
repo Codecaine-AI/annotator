@@ -43,7 +43,7 @@ Scrawl is the human-to-agent half of a feedback loop: the agent builds, the huma
 
 ## Test commands
 
-Run every command from the repo root. The Rust suite and the Swift suite run on macOS. `cargo test` also builds on Windows for the `src/win/` tests. Neither suite runs on Linux.
+Run every command from the repo root. The Rust suite and the Swift suite run on macOS. Neither suite runs on Linux.
 
 **Tier 1, every change:** `taskpolicy -c utility cargo build -j 3 --offline`, then `taskpolicy -c utility cargo test -j 3 --offline <module or test name> -- --test-threads=2` for the changed module. The tests are inline `#[cfg(test)]` blocks in each `src/` file. For `Sources/ScrawlKit`, run `swift test --filter <TestName>` (see Known failures).
 
@@ -51,7 +51,7 @@ Run every command from the repo root. The Rust suite and the Swift suite run on 
 
 | Area | Owns | Command | Size, wall time on the MacBook |
 |---|---|---|---|
-| Rust app (macOS only) | every subsystem of the map below | `cargo test --locked` | 631 tests in 69 files (622 run, 9 ignored), about 20 s warm |
+| Rust app (macOS only) | every subsystem of the map below | `cargo test --locked` | 633 tests in 58 files (624 run, 9 ignored), about 20 s warm |
 | CA roots (macOS only) | the trusted roots of the binary | `cargo build --locked && scripts/check-ca-roots.sh target/debug/scrawl` | under 1 s warm |
 | ScrawlKit (macOS only) | `Sources/ScrawlKit`, the iPhone capture kit | `swift test` | 6 files |
 
@@ -88,4 +88,3 @@ The docs are a Docs System corpus in `docs/` (`codecaine.docs.json`): Foundation
 | iPhone capture, ScrawlKit ingest and `scrawl serve` | `src/phone.rs`, `src/ingest_http.rs`, `Sources/ScrawlKit/`, `helper/` | `docs/10-system-design/60-iphone-and-scrawlkit` |
 | Capsule motion, the pill lab, tuning | `src/ui/lab.rs`, `src/ui/motion.rs`, `perf/pill/` | `docs/10-system-design/85-capsule-motion` |
 | Video export, retention and shrinking | `src/export/`, `src/retention.rs`, `helper/Export.swift`, `helper/Media.swift` | `docs/10-system-design/80-export-and-retention` |
-| Windows: the OS shell behind `platform::`, overlay, hotkeys, Media Foundation, Parakeet, GPUI Settings and tour | `src/capture/windows.rs`, `src/ui/windows.rs`, `src/win/`, `src/settings_window.rs`, `src/onboarding_window.rs`, `src/ax_other.rs` | `docs/10-system-design/90-windows` |
