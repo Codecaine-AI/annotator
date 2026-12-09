@@ -46,6 +46,54 @@ impl HistoryEntry {
     pub fn apps_tooltip(&self) -> String {
         self.apps.join(" → ")
     }
+
+    /// The status menu's Recent Captures row: "2:41 PM · Chrome → Ghostty", with the date
+    /// when the capture isn't from today.
+    pub fn menu_label(&self, now_ms: u64) -> String {
+        let when = match (moment(self.created_at_ms), moment(now_ms)) {
+            (Some(at), Some(now)) => format_menu_moment(at, now),
+            _ => self.date.clone(),
+        };
+        match self.apps_label() {
+            apps if apps.is_empty() => when,
+            apps => format!("{when} · {apps}"),
+        }
+    }
+}
+
+/// The `limit` newest captures in `dir`, newest first, for the status menu. It reads only the
+/// manifests of the newest folders, so a menu open stays fast with hundreds of captures.
+pub fn recent(dir: &Path, now_ms: u64, limit: usize) -> Vec<HistoryEntry> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut folders: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e == "scrawl") && path.is_dir())
+        .map(|path| {
+            let made = std::fs::metadata(&path)
+                .and_then(|m| m.created().or_else(|_| m.modified()))
+                .unwrap_or(std::time::UNIX_EPOCH);
+            (made, path)
+        })
+        .collect();
+    folders.sort_by(|a, b| b.cmp(a));
+    let mut rows: Vec<HistoryEntry> = folders
+        .into_iter()
+        .filter_map(|(_, path)| {
+            let bytes = std::fs::read(path.join("scrawl.json")).ok()?;
+            let bundle: ScrawlBundle = serde_json::from_slice(&bytes).ok()?;
+            Some(HistoryEntry::new(&path, &bundle, now_ms))
+        })
+        .take(limit)
+        .collect();
+    rows.sort_by(|a, b| {
+        b.created_at_ms
+            .cmp(&a.created_at_ms)
+            .then_with(|| b.dir.cmp(&a.dir))
+    });
+    rows
 }
 
 /// The bundle's video when it is still on disk: the Review window shows its Video tab only then.
@@ -111,6 +159,17 @@ fn format_moment(at: Moment, this_year: i32) -> String {
         format!(" {},", at.year)
     };
     format!("{month} {},{year} {hour12}:{:02} {half}", at.day, at.minute)
+}
+
+/// "2:41 PM" today, else the full History date.
+fn format_menu_moment(at: Moment, now: Moment) -> String {
+    let full = format_moment(at, now.year);
+    if (at.year, at.month, at.day) == (now.year, now.month, now.day) {
+        full.rsplit_once(", ")
+            .map_or(full.clone(), |(_, time)| time.to_owned())
+    } else {
+        full
+    }
 }
 
 #[cfg(unix)]
@@ -239,6 +298,13 @@ mod tests {
         std::fs::remove_file(dir.join("recording.mov")).unwrap();
         assert_eq!(playable_video(&dir, &bundle), None);
         assert!(scan(&root.path().join("missing"), 0).is_empty());
+
+        // The status menu reads only the newest folders and skips the ones it can't read.
+        let recent_apps: Vec<String> = recent(root.path(), 3_000, 2)
+            .into_iter()
+            .map(|r| r.apps[0].clone())
+            .collect();
+        assert_eq!(recent_apps, ["Safari", "Figma"]);
     }
 
     #[test]
@@ -282,6 +348,17 @@ mod tests {
         assert_eq!(
             format_moment(at(2025, 9, 28, 15, 55), 2026),
             "Oct 28, 2025, 3:55 PM"
+        );
+        // The status menu drops the date for today's captures.
+        let now = at(2026, 11, 9, 17, 0);
+        assert_eq!(format_menu_moment(at(2026, 11, 9, 14, 41), now), "2:41 PM");
+        assert_eq!(
+            format_menu_moment(at(2026, 11, 8, 14, 41), now),
+            "Dec 8, 2:41 PM"
+        );
+        assert_eq!(
+            format_menu_moment(at(2025, 11, 9, 14, 41), now),
+            "Dec 9, 2025, 2:41 PM"
         );
         // A real timestamp gets a date whatever the time zone.
         assert!(local_date(1_794_610_038_922, 1_794_610_038_922).contains(", "));
