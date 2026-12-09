@@ -19,7 +19,7 @@ use screencapturekit::screenshot_manager::{CGImageExt, SCScreenshotManager};
 use super::{
     CANDIDATE_EDGE, CANDIDATE_EDGE_NO_VIDEO, CARBON_CMD_KEY, CARBON_CONTROL_KEY, CARBON_OPTION_KEY,
     CARBON_SHIFT_KEY, FRAME_SAMPLE_INTERVAL, LiveOverlayEvent, Sampler, SharedCaptureTelemetry,
-    ShortcutConfig, ShortcutKind, capture_size, carbon_modifiers, clean_label, draws,
+    ShortcutConfig, ShortcutKind, Trigger, capture_size, carbon_modifiers, clean_label, draws,
     hotkey_combos, pick_display, poll_clicks, scrawl_log, track_shift_ink,
 };
 use crate::model::{CaptureMode, InteractionEvent, RgbaFrame, TargetInfo};
@@ -460,7 +460,7 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
         }
         Mutex::new(CarbonHotKeyState { refs: Vec::new() })
     });
-    if register_shortcuts(state_mutex, &telemetry.shortcut()).is_err() {
+    if register_shortcuts(state_mutex, &telemetry.trigger()).is_err() {
         scrawl_log("install_global_hotkeys: the record shortcut could not be registered");
     }
 }
@@ -482,19 +482,22 @@ fn unregister_all(state: &mut CarbonHotKeyState) {
     }
 }
 
-/// Replaces every registered hotkey with `record`'s. Fails when macOS refused its own combo
-/// (another app may hold it); its aliases are best effort.
+/// Replaces every registered hotkey with `trigger`'s chord, if it has one. Fails when macOS
+/// refused its own combo (another app may hold it); its aliases are best effort.
 fn register_shortcuts(
     state_mutex: &Mutex<CarbonHotKeyState>,
-    record: &ShortcutConfig,
+    trigger: &Trigger,
 ) -> Result<(), ShortcutKind> {
     let mut state = state_mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     unregister_all(&mut state);
+    let Some(cfg) = trigger.chord() else {
+        return Ok(());
+    };
     let target = hotkey_target();
     let mut failed = None;
-    let (kind, cfg) = (ShortcutKind::Record, record);
+    let kind = ShortcutKind::Record;
     for (i, (code, mods)) in hotkey_combos(kind, cfg).into_iter().enumerate() {
         let mut r: *mut c_void = ptr::null_mut();
         let id = if i == 0 {
@@ -528,24 +531,24 @@ fn register_shortcuts(
     failed.map_or(Ok(()), Err)
 }
 
-/// Sets the record shortcut and registers it. If macOS refuses it, the old one is put back and
+/// Sets what starts a Record and registers it. If macOS refuses it, the old one is put back and
 /// `Record` is returned. Nothing is saved here (`crate::settings` does that).
 pub fn set_shortcuts(
     telemetry: &SharedCaptureTelemetry,
-    record: ShortcutConfig,
+    trigger: Trigger,
 ) -> Result<(), ShortcutKind> {
-    let old_record = telemetry.shortcut();
+    let old = telemetry.trigger();
     if let Some(state) = CARBON_HOTKEYS.get()
         && !telemetry.shortcuts_paused.load(Ordering::Acquire)
-        && let Err(kind) = register_shortcuts(state, &record)
+        && let Err(kind) = register_shortcuts(state, &trigger)
     {
-        let _ = register_shortcuts(state, &old_record);
+        let _ = register_shortcuts(state, &old);
         return Err(kind);
     }
     *telemetry
-        .shortcut
+        .trigger
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = record;
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = trigger;
     Ok(())
 }
 
@@ -565,13 +568,13 @@ pub fn pause_shortcuts(telemetry: &SharedCaptureTelemetry, paused: bool) {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
     } else {
-        let _ = register_shortcuts(state, &telemetry.shortcut());
+        let _ = register_shortcuts(state, &telemetry.trigger());
     }
 }
 
 /// The review window's own recorder: sets and saves the record shortcut.
 pub fn update_global_shortcut(telemetry: &SharedCaptureTelemetry, config: ShortcutConfig) {
-    match set_shortcuts(telemetry, config.clone()) {
+    match set_shortcuts(telemetry, Trigger::Chord(config.clone())) {
         Ok(()) => crate::settings::save_shortcut(ShortcutKind::Record, &config),
         Err(kind) => scrawl_log(format!("update_global_shortcut: {kind:?} refused")),
     }

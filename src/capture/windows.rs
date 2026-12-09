@@ -29,9 +29,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::{
     CARBON_CMD_KEY, CARBON_CONTROL_KEY, CARBON_OPTION_KEY, CARBON_SHIFT_KEY, LiveOverlayEvent,
-    Sampler, SharedCaptureTelemetry, ShortcutConfig, ShortcutKind, carbon_modifiers, clean_label,
-    draw_in_chord, draws, hotkey_combos, layout_default_keycode, pick_display, poll_clicks,
-    scrawl_log, shortcut_label, shortcut_matches, track_shift_ink,
+    Sampler, SharedCaptureTelemetry, ShortcutConfig, ShortcutKind, Trigger, carbon_modifiers,
+    clean_label, draw_in_chord, draws, hotkey_combos, layout_default_keycode, pick_display,
+    poll_clicks, scrawl_log, shortcut_label, shortcut_matches, track_shift_ink,
 };
 use crate::model::{CaptureMode, InteractionEvent, TargetFrame, TargetInfo};
 use crate::win;
@@ -430,11 +430,8 @@ fn hot_key_modifiers(carbon: u32) -> HOT_KEY_MODIFIERS {
 /// What the hotkey thread is asked to do. Hotkeys belong to the thread that registers them,
 /// so every change goes through it.
 enum HotkeyRequest {
-    /// Replace every registered hotkey with the record shortcut's; answers with the refused one.
-    Register(
-        ShortcutConfig,
-        std::sync::mpsc::Sender<Result<(), ShortcutKind>>,
-    ),
+    /// Replace every registered hotkey with the trigger's chord; answers with the refused one.
+    Register(Trigger, std::sync::mpsc::Sender<Result<(), ShortcutKind>>),
     /// Unregister everything, so Settings' recorder gets the keys.
     Pause(std::sync::mpsc::Sender<Result<(), ShortcutKind>>),
 }
@@ -448,12 +445,15 @@ fn hotkey_id(index: usize) -> i32 {
     }
 }
 
-/// Replaces every registered hotkey with `record`'s. Fails when Windows refused its own combo
-/// (another app holds it); its aliases are best effort.
-fn register_shortcuts(ids: &mut Vec<i32>, record: &ShortcutConfig) -> Result<(), ShortcutKind> {
+/// Replaces every registered hotkey with `trigger`'s chord, if it has one. Fails when Windows
+/// refused its own combo (another app holds it); its aliases are best effort.
+fn register_shortcuts(ids: &mut Vec<i32>, trigger: &Trigger) -> Result<(), ShortcutKind> {
     unregister_all(ids);
+    let Some(cfg) = trigger.chord() else {
+        return Ok(());
+    };
     let mut failed = None;
-    let (kind, cfg) = (ShortcutKind::Record, record);
+    let kind = ShortcutKind::Record;
     for (i, (code, mods)) in hotkey_combos(kind, cfg).into_iter().enumerate() {
         let id = hotkey_id(i);
         let ok = unsafe { RegisterHotKey(None, id, hot_key_modifiers(mods), code) }.is_ok();
@@ -520,7 +520,7 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
                 return;
             };
             let mut ids = Vec::new();
-            if register_shortcuts(&mut ids, &telemetry.shortcut()).is_err() {
+            if register_shortcuts(&mut ids, &telemetry.trigger()).is_err() {
                 scrawl_log("install_global_hotkeys: the record shortcut could not be registered");
             }
             let _ = ready_tx.send(());
@@ -538,8 +538,8 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
                     WM_UPDATE_SHORTCUT => {
                         while let Ok(request) = request_rx.try_recv() {
                             match request {
-                                HotkeyRequest::Register(record, reply) => {
-                                    let _ = reply.send(register_shortcuts(&mut ids, &record));
+                                HotkeyRequest::Register(trigger, reply) => {
+                                    let _ = reply.send(register_shortcuts(&mut ids, &trigger));
                                 }
                                 HotkeyRequest::Pause(reply) => {
                                     unregister_all(&mut ids);
@@ -557,24 +557,24 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     }
 }
 
-/// Sets the record shortcut and registers it. If Windows refuses it, the old one is put back
+/// Sets what starts a Record and registers it. If Windows refuses it, the old one is put back
 /// and `Record` is returned. Nothing is saved here (`crate::settings` does that).
 pub fn set_shortcuts(
     telemetry: &SharedCaptureTelemetry,
-    record: ShortcutConfig,
+    trigger: Trigger,
 ) -> Result<(), ShortcutKind> {
-    let old_record = telemetry.shortcut();
+    let old = telemetry.trigger();
     if !telemetry.shortcuts_paused.load(Ordering::Acquire)
         && let Some(Err(kind)) =
-            ask_hotkey_thread(|reply| HotkeyRequest::Register(record.clone(), reply))
+            ask_hotkey_thread(|reply| HotkeyRequest::Register(trigger.clone(), reply))
     {
-        let _ = ask_hotkey_thread(|reply| HotkeyRequest::Register(old_record, reply));
+        let _ = ask_hotkey_thread(|reply| HotkeyRequest::Register(old, reply));
         return Err(kind);
     }
     *telemetry
-        .shortcut
+        .trigger
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = record;
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = trigger;
     Ok(())
 }
 
@@ -587,14 +587,14 @@ pub fn pause_shortcuts(telemetry: &SharedCaptureTelemetry, paused: bool) {
     if paused {
         let _ = ask_hotkey_thread(HotkeyRequest::Pause);
     } else {
-        let record = telemetry.shortcut();
-        let _ = ask_hotkey_thread(|reply| HotkeyRequest::Register(record, reply));
+        let trigger = telemetry.trigger();
+        let _ = ask_hotkey_thread(|reply| HotkeyRequest::Register(trigger, reply));
     }
 }
 
 /// The review window's own recorder: sets and saves the record shortcut.
 pub fn update_global_shortcut(telemetry: &SharedCaptureTelemetry, config: ShortcutConfig) {
-    match set_shortcuts(telemetry, config.clone()) {
+    match set_shortcuts(telemetry, Trigger::Chord(config.clone())) {
         Ok(()) => crate::settings::save_shortcut(ShortcutKind::Record, &config),
         Err(kind) => scrawl_log(format!("update_global_shortcut: {kind:?} refused")),
     }
@@ -708,14 +708,10 @@ fn handle_hook_event(telemetry: &SharedCaptureTelemetry, event: HookEvent) {
             if telemetry.shortcuts_paused.load(Ordering::Acquire) {
                 return;
             }
-            let record = telemetry.shortcut();
-            let hit = |kind: ShortcutKind, cfg: &ShortcutConfig| {
-                let layout = layout_default_keycode(kind);
-                shortcut_matches(
-                    kind, cfg, layout, vk, mods.win, mods.ctrl, mods.alt, mods.shift,
-                )
-            };
-            if hit(ShortcutKind::Record, &record) {
+            if telemetry
+                .trigger()
+                .matches_key(vk, mods.win, mods.ctrl, mods.alt, mods.shift)
+            {
                 if !repeat {
                     if mods.alt || mods.win {
                         mask_menu_key();
@@ -914,7 +910,7 @@ fn run_key_poller(telemetry: Arc<SharedCaptureTelemetry>) {
         }
         prev_escape = escape_now;
 
-        let record_cfg = telemetry.shortcut();
+        let trigger = telemetry.trigger();
         // Whether `kind`'s shortcut is down: its own key, or for a default its alias keys.
         let shortcut_down = |kind: ShortcutKind, cfg: &ShortcutConfig| {
             let mut codes = vec![cfg.key_code as u16];
@@ -925,7 +921,9 @@ fn run_key_poller(telemetry: Arc<SharedCaptureTelemetry>) {
                 key_down(code) && shortcut_matches(kind, cfg, code, code, win, ctrl, alt, shift)
             })
         };
-        let shortcut_now = shortcut_down(ShortcutKind::Record, &record_cfg);
+        let shortcut_now = trigger
+            .chord()
+            .is_some_and(|cfg| shortcut_down(ShortcutKind::Record, cfg));
         if shortcut_now && !prev_shortcut {
             telemetry.emit_capture_shortcut();
         }

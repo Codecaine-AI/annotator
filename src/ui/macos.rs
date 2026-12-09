@@ -508,7 +508,7 @@ const RECORD_MENU_TAG: isize = 0x5c4d;
 fn record_menu_title() -> String {
     format!(
         "Record Screen  {}",
-        crate::settings::Shortcuts::load().record.label
+        crate::settings::Shortcuts::load().trigger().label()
     )
 }
 

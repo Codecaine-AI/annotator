@@ -259,6 +259,11 @@ struct Stored {
 }
 
 impl Shortcuts {
+    /// What starts a Record, from the stored `record` chord. A new `Trigger` kind is read here.
+    pub fn trigger(&self) -> crate::capture::Trigger {
+        crate::capture::Trigger::Chord(self.record.clone())
+    }
+
     pub fn get(&self, kind: ShortcutKind) -> &ShortcutConfig {
         match kind {
             ShortcutKind::Record => &self.record,
@@ -1847,7 +1852,7 @@ impl Host for AppHost<'_> {
     }
 
     fn set_shortcuts(&mut self, shortcuts: &Shortcuts) -> Result<(), ShortcutKind> {
-        crate::capture::set_shortcuts(self.telemetry, shortcuts.record.clone())?;
+        crate::capture::set_shortcuts(self.telemetry, shortcuts.trigger())?;
         self.telemetry.set_recording_keys(shortcuts);
         Ok(())
     }
