@@ -26,8 +26,6 @@ macOS 26). There is no DMG, Homebrew cask or Sparkle update for the fork. Build 
   - It keeps its own state: `~/.config/scrawl-dev/`, `~/Library/Application Support/scrawl-dev/captures/`, ingest port `47778`.
 - `install-app.sh` never deletes upstream's `/Applications/Scrawl.app` or its data. It quits a running Scrawl.app so the two apps do not share the shortcut.
 
-The Windows build is upstream's (see [Windows](#windows)). The fork does not publish Windows releases.
-
 ## Agents
 
 Install the agent skill for Claude Code, OpenCode, Codex and other agents:
@@ -265,7 +263,7 @@ Preview every pane, dark and light, with the recorder listening and a combinatio
 - **Finish**: the capture goes on the clipboard as text. Press `⌘V` in your agent. The text opens with "First, open <absolute path of contact-sheet.png>.", so the agent reads the image before the words. **Copy image** on the finished capsule (or in the Review window) puts the contact sheet on the clipboard as a PNG instead, for an app that takes an image but not a path
 - **Normal pointer**: Clicks and scrolls pass straight through to the app underneath
 - **Hold `⇧` (Shift) + move**: Draw a red marker stroke (`#ff3b30`) on screen that fades out after release. `⇧` is the default draw modifier; Settings › Shortcuts can make it ⌥, ⌃ or ⌘
-- **`⇧`-click**: Drop a numbered pin where you click (a press that moves under 12 pt and lets go within 1 s). It shows on screen as a red circle, 22 pt across, with the pin's number in white (1, 2, 3 in the order you drop them): whole for 2 s, then it fades out over 0.5 s (on Windows it is still a brief red pulse). The recorded video never shows it, and the same numbered circle lands on the keyframes, the contact sheet and exported videos. Every `⇧`-click drops a pin, also after you've drawn in the same `⇧` hold: the line stays and ends at the pin. Keep `⇧` down and click more places to drop more pins, with the lines between them; let go of `⇧` between clicks for pins alone
+- **`⇧`-click**: Drop a numbered pin where you click (a press that moves under 12 pt and lets go within 1 s). It shows on screen as a red circle, 22 pt across, with the pin's number in white (1, 2, 3 in the order you drop them): whole for 2 s, then it fades out over 0.5 s. The recorded video never shows it, and the same numbered circle lands on the keyframes, the contact sheet and exported videos. Every `⇧`-click drops a pin, also after you've drawn in the same `⇧` hold: the line stays and ends at the pin. Keep `⇧` down and click more places to drop more pins, with the lines between them; let go of `⇧` between clicks for pins alone
 - **`⇧`-drag**: Mark a region with a red box in a Mac screen recording. Hold `⇧`, press, drag at least 12 pt across and 12 pt down, and let go. A quick flick under 24 pt that lets go within 1 s is still a pin. The box needs Accessibility, so the key tap can keep the press from the app. The box shows its outline while you drag and lands on the keyframes and the contact sheet as a mark of its own. The app under the pointer never gets the press. With `"blockDrawClicks": false`, or in the iPhone mirror, the same drag is ink
 - **`⌘Z`**: Undo the last stroke
 - **`Esc`**: Close the picker. While recording, one press pauses and the next resumes; two presses within 400 ms cancel the capture. Esc still reaches the app under the pointer. Paused time is cut out of the video, the audio, the transcript and every timeline at finish
@@ -840,7 +838,7 @@ On macOS, Annotator transcribes narration with **Deepgram nova-3** by default (`
 - No key, no answer within 120 s, an error or an empty result means Apple Speech transcribes that recording. Settings › Recording shows why until the next Deepgram success.
 - The transcript says `"source": "deepgram:nova-3"`, with measured word times.
 
-Apple Speech is the fallback. (Windows uses its on-device engine, Parakeet, by default.) Apple Speech runs on device: Apple's
+Apple Speech is the fallback. Apple Speech runs on device: Apple's
 SpeechAnalyzer on macOS 26, or the older on-device `SFSpeechRecognizer` on macOS 15. On macOS 15
 onboarding asks for Speech Recognition, and Dictation's on-device model has to be on the Mac (System
 Settings › Keyboard › Dictation); Apple Speech never uses Apple's servers. Every engine reports when
@@ -903,8 +901,7 @@ and ignore the hint.
 Any other local model (whisper.cpp, MLX Whisper, faster-whisper, Parakeet, a Core ML model…) can
 transcribe through a small wrapper program. Scrawl runs it on the recording's audio and reads a
 JSON transcript from its stdout; it knows nothing about the model, adds no network requests and
-doesn't sandbox the program. It runs on macOS only for now; on Windows recordings keep the local
-engine. In `~/.config/scrawl/config.json` (Settings shows **Command** once it is set; editing it
+doesn't sandbox the program. In `~/.config/scrawl/config.json` (Settings shows **Command** once it is set; editing it
 stays in the file):
 
 ```json
@@ -981,63 +978,6 @@ then `granted` or `cancelled` with a `reason` (`back`, `settings-closed`, `no-se
 X,Y,W,H --visible X,Y,W,H` prints where the card would dock (`below`, `inside`, `right`, `left` or
 `clamped`); `scripts/check-permission-panel-dock.sh` checks the cases.
 
-## Windows
-
-Scrawl runs on Windows 10 (2004) and later as the same app: the same capsule, picker, overlay,
-review window, welcome tour and Settings, from the same GPUI code. Only the parts the operating
-system owns differ:
-
-| | macOS | Windows |
-|---|---|---|
-| Shortcut | `⌥⇧S` | `Alt+Shift+S` |
-| Menu | Menu bar item | Notification area icon (left or right click) |
-| Screen and window capture | ScreenCaptureKit | Windows.Graphics.Capture, H.264 through Media Foundation |
-| Clicks, keys, Shift ink | Mouse monitor, Accessibility key tap, modifier state | Low-level hooks and key state |
-| Ink overlay | Metal panel | Click-through GPUI window, left out of recordings |
-| Transcription | SpeechAnalyzer, or Hex | Parakeet on device (`transcribe.cpp`), Hex's model or Scrawl's own copy |
-| Movie decoding | `scrawl-helper` (AVFoundation) | Media Foundation, in process |
-| Paste | `⌘V` | `Ctrl+V` |
-| Settings and welcome tour | SwiftUI (`scrawl-helper`) | GPUI windows in process, same panes and protocol |
-| Recording capsule | Native AppKit + Metal pill (or GPUI) | GPUI capsule |
-| Launch at login | `SMAppService` | The user's `Run` key (Settings › Apps › Startup) |
-| Captures | `~/Library/Application Support/scrawl/captures` | `%LOCALAPPDATA%\scrawl\captures` |
-| Log | `~/Library/Logs/Scrawl/scrawl.log` | `%LOCALAPPDATA%\Scrawl\Logs\scrawl.log` |
-
-- **Permissions:** none, apart from the microphone switch in Settings › Privacy & security, which
-  the welcome tour and Scrawl's Settings › Permissions check. Screen capture, input hooks and
-  pasting need no grant on Windows.
-- **Shortcuts:** both are recorded in Settings › General like on macOS, as `Ctrl`, `Alt`, `Win` and
-  `Shift` combinations. Scrawl turns down `Ctrl` with one key (apps use those), `Win` with a key
-  (Windows uses those), and `Alt+Tab`, `Alt+F4` and `Alt+Space`.
-- **Transcription:** Parakeet runs on device with measured word timings, so spoken cues ("look
-  here") cut keyframes as on macOS. If [Hex](https://github.com/anomalyco/hex) has installed a
-  model (`%APPDATA%\hex\models`, or `%APPDATA%\voice-control\models` from older Hex), Scrawl
-  uses it. Otherwise the first launch downloads Hex's Parakeet Unified English (730 MB, checked
-  against its SHA-256) into `%LOCALAPPDATA%\Scrawl\models` in the background; Settings › Recording
-  shows the progress, and captures made before it finishes get their transcript once it lands.
-- **Command-line tool:** **Install** in Settings › Agents writes a `scrawl.cmd` shim into
-  `%LOCALAPPDATA%\Microsoft\WindowsApps`, which is on every user's PATH, so agents and terminals
-  can run `scrawl`.
-- **App state:** off by default on Windows (Settings › Recording › Save app state turns it on).
-  What clicks and marks land on then comes from UI Automation, as it does from the Accessibility
-  tree on macOS. App shots (`scrawl appshot`) are macOS only.
-- **Not on Windows:** the cabled iPhone (it needs AVFoundation's screen capture devices), video
-  export, the **History…** menu item, pause and resume (Esc cancels there), and the dev-site tab URL
-  (`/sdk.js` registrations still route). Review's Video tab opens the movie in the default player,
-  and the default transcriber is the on-device engine, not Deepgram. **Check for Updates…** opens upstream's
-  releases page.
-- **Releases:** upstream's `v*` tag builds `Scrawl-<version>-windows-x64.zip` on GitHub Actions
-  (`.github/workflows/release-windows.yml`). The fork does not publish releases.
-
-Build with the MSVC toolchain, CMake and the Windows SDK (Visual Studio Build Tools with the C++
-workload). Release builds also need GPUI's shader compiler: set `GPUI_FXC_PATH` to the SDK's
-`fxc.exe` (for example `C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\fxc.exe`).
-
-```powershell
-cargo build --release
-.\target\release\scrawl.exe app
-```
-
 ## Testing
 
 ```sh
@@ -1046,10 +986,6 @@ taskpolicy -c utility cargo test -j 3 --offline -- --test-threads=2
 ```
 
 Test in Annotator Dev.app (`⌃⌥S`), never in the live Annotator.app.
-
-On Windows, `cargo test`; then run `scrawl.exe app` and record with `Alt+Shift+S`.
-`SCRAWL_SHOW_OWN_WINDOWS=1` keeps Scrawl's own windows (capsule, overlay, picker) in screenshots,
-which normally leave them out.
 
 - **iPhone:** connect a phone, press `⌃⌥S` in Annotator Dev, click the iPhone chip, talk, draw over the mirror, press M,
   Finish. Inspect the bundle's `summary.md`, `scrawl.json` (`source`, `device`), contact sheet, and

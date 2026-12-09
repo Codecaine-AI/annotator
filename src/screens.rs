@@ -34,7 +34,6 @@ pub struct Screen {
 
 /// AppKit rect → global rect (and back: the flip is its own inverse). `primary_h` is the
 /// primary display's height.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn flip(r: Rect, primary_h: f64) -> Rect {
     [r[0], primary_h - r[1] - r[3], r[2], r[3]]
 }
@@ -83,7 +82,6 @@ pub fn index_for_rect(screens: &[Screen], r: Rect) -> Option<usize> {
 }
 
 /// Global point → points from `screen`'s top-left corner.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn to_local(screen: Rect, p: [f64; 2]) -> [f64; 2] {
     [p[0] - screen[0], p[1] - screen[1]]
 }
@@ -103,7 +101,6 @@ pub fn clamp_to(r: Rect, screen: Rect) -> Rect {
 
 /// `SCStreamConfiguration.sourceRect` for an area: points from its display's top-left corner,
 /// not global ones.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn source_rect(area: Rect, display: Rect) -> Rect {
     let [x, y, w, h] = clamp_to(area, display);
     let [lx, ly] = to_local(display, [x, y]);
@@ -131,7 +128,6 @@ pub fn area_on_display(screens: &[Screen], area: Rect) -> Option<(usize, Rect)> 
 }
 
 /// `frame` with its display's scale.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn with_scale(frame: Rect, scale: f64) -> TargetFrame {
     TargetFrame {
         x: frame[0],
@@ -159,7 +155,7 @@ pub fn pill_origin(screen: &Screen, width: f64, panel_y: f64) -> [f64; 2] {
 
 /// The GPUI pill window's rect on `screen` (Windows, global pixels): `w`×`h` points at the
 /// screen's scale, placed as `pill_origin` places the capsule (below a taskbar on top).
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[allow(dead_code)]
 pub fn pill_window_rect(screen: &Screen, w: f64, h: f64, top: f64) -> Rect {
     let width = (w * screen.scale).round();
     let [x, y] = pill_origin(screen, width, top * screen.scale);
@@ -168,7 +164,6 @@ pub fn pill_window_rect(screen: &Screen, w: f64, h: f64, top: f64) -> Rect {
 
 /// Every active display from CoreGraphics (any thread). `visible` is the whole frame and
 /// `safe_top` 0: only `NSScreen` knows the menu bar and the notch (`current`).
-#[cfg(target_os = "macos")]
 pub fn displays() -> Vec<Screen> {
     use core_graphics::display::CGDisplay;
     let ids = CGDisplay::active_displays().unwrap_or_default();
@@ -205,7 +200,6 @@ pub fn displays() -> Vec<Screen> {
 
 /// Every screen with its menu bar, Dock and notch, from `NSScreen` (main thread only; falls
 /// back to `displays` elsewhere).
-#[cfg(target_os = "macos")]
 pub fn current() -> Vec<Screen> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSScreen;
@@ -245,36 +239,8 @@ pub fn current() -> Vec<Screen> {
 }
 
 /// The global pointer, from `CGEvent` (any thread).
-#[cfg(target_os = "macos")]
 pub fn pointer() -> Option<[f64; 2]> {
     crate::capture::current_mouse_screen().map(|[x, y]| [f64::from(x), f64::from(y)])
-}
-
-/// Every display, the primary first, in global pixels; `id` is its index (`TargetInfo::display_id`).
-#[cfg(target_os = "windows")]
-pub fn displays() -> Vec<Screen> {
-    crate::win::monitors()
-        .into_iter()
-        .enumerate()
-        .map(|(i, m)| Screen {
-            id: i as u32,
-            frame: m.rect,
-            visible: m.work,
-            scale: m.scale,
-            safe_top: 0.0,
-        })
-        .collect()
-}
-
-#[cfg(target_os = "windows")]
-pub fn current() -> Vec<Screen> {
-    displays()
-}
-
-/// The global pointer, physical pixels.
-#[cfg(target_os = "windows")]
-pub fn pointer() -> Option<[f64; 2]> {
-    crate::win::cursor_position().map(|(x, y)| [x, y])
 }
 
 #[cfg(test)]

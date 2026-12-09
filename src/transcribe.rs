@@ -22,14 +22,10 @@ pub enum Engine {
     Deepgram,
 }
 
-/// Deepgram on macOS; elsewhere the on-device engine.
+/// Deepgram.
 impl Default for Engine {
     fn default() -> Self {
-        if cfg!(target_os = "macos") {
-            Self::Deepgram
-        } else {
-            Self::Apple
-        }
+        Self::Deepgram
     }
 }
 
@@ -74,12 +70,8 @@ impl Engine {
     }
 }
 
-/// The on-device engine's name in menus: Apple's SpeechAnalyzer on macOS; on Windows, Parakeet
-/// through `transcribe.cpp` (`crate::win::speech`). Both are `Engine::Apple` in the config.
-#[cfg(target_os = "macos")]
+/// The on-device engine's name in menus: Apple's SpeechAnalyzer (`Engine::Apple` in the config).
 pub const LOCAL_ENGINE_TITLE: &str = "Apple Speech";
-#[cfg(not(target_os = "macos"))]
-pub const LOCAL_ENGINE_TITLE: &str = "Parakeet (on this PC)";
 
 static OVERRIDE: AtomicU8 = AtomicU8::new(0);
 static LOGGED_NOT_CONNECTED: std::sync::Once = std::sync::Once::new();
@@ -314,12 +306,7 @@ mod tests {
         assert_eq!(Engine::parse("Command"), Some(Engine::Command));
         assert_eq!(Engine::parse(" Deepgram"), Some(Engine::Deepgram));
         assert_eq!(Engine::parse("whisper"), None);
-        let default = if cfg!(target_os = "macos") {
-            Engine::Deepgram
-        } else {
-            Engine::Apple
-        };
-        assert_eq!(Engine::default(), default);
+        assert_eq!(Engine::default(), Engine::Deepgram);
     }
 
     /// `run` notes Deepgram's outcome in one place for the whole process; tests that go

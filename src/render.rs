@@ -523,14 +523,8 @@ pub fn stamp_keyframe_badges(frames: &mut [(Keyframe, RgbaFrame)]) {
 }
 
 /// Where the vertical middle of a digit sits below the top of a text mask, as a fraction of the
-/// font size: Helvetica Neue through CoreText, Arial through `ab_glyph`, the 5×7 fallback.
-const DIGIT_MIDDLE: f32 = if cfg!(target_os = "macos") {
-    0.59
-} else if cfg!(target_os = "windows") {
-    0.55
-} else {
-    0.5
-};
+/// font size: Helvetica Neue through CoreText.
+const DIGIT_MIDDLE: f32 = 0.59;
 
 /// The keyframe's number, bold black on a small white rounded square with a thin dark ring,
 /// inset from the top-left corner of `rect` (top-right when ink, a click or the cursor is there).
@@ -621,7 +615,6 @@ fn draw_pin_label(frame: &mut RgbaFrame, point: [f32; 2], number: u32, radius: f
 /// How much of each pixel a pin's number covers (0–255), in a square of `side` pixels centred
 /// on the pin, for a disc of `radius` pixels: the label `draw_pin` puts on a keyframe, for the
 /// live overlay to show the same one.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn pin_label_coverage(number: u32, radius: f32, side: u32) -> Vec<u8> {
     let mut frame = solid(side, side, [0, 0, 0, 255]);
     let centre = side as f32 / 2.0;
@@ -1560,7 +1553,6 @@ fn wrap_text_indented(
     lines
 }
 
-#[cfg(target_os = "macos")]
 mod native_text {
     use core_foundation::{
         attributed_string::CFMutableAttributedString,
@@ -1635,86 +1627,9 @@ mod native_text {
     }
 }
 
-/// Arial (Windows' Helvetica) from the system fonts, through `ab_glyph`.
-#[cfg(target_os = "windows")]
-mod native_text {
-    use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
-    use std::sync::OnceLock;
-
-    fn font(bold: bool) -> Option<&'static FontVec> {
-        static REGULAR: OnceLock<Option<FontVec>> = OnceLock::new();
-        static BOLD: OnceLock<Option<FontVec>> = OnceLock::new();
-        let load = |name: &str| {
-            let dir = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
-            let bytes = std::fs::read(std::path::Path::new(&dir).join("Fonts").join(name)).ok()?;
-            FontVec::try_from_vec(bytes).ok()
-        };
-        if bold {
-            BOLD.get_or_init(|| load("arialbd.ttf")).as_ref()
-        } else {
-            REGULAR.get_or_init(|| load("arial.ttf")).as_ref()
-        }
-    }
-
-    /// Glyph positions along the baseline, kerned.
-    fn layout(text: &str, size: f32, bold: bool) -> Option<(f32, Vec<ab_glyph::Glyph>)> {
-        let font = font(bold)?.as_scaled(PxScale::from(size));
-        let mut x = 0.0;
-        let mut previous = None;
-        let mut glyphs = Vec::new();
-        for ch in text.chars() {
-            let id = font.glyph_id(ch);
-            if let Some(prev) = previous {
-                x += font.kern(prev, id);
-            }
-            glyphs.push(id.with_scale_and_position(size, ab_glyph::point(x, font.ascent())));
-            x += font.h_advance(id);
-            previous = Some(id);
-        }
-        Some((x, glyphs))
-    }
-
-    pub fn width(text: &str, size: f32, bold: bool) -> Option<f32> {
-        layout(text, size, bold).map(|(w, _)| w)
-    }
-
-    /// An 8-bit coverage mask with 2 px of padding, like the macOS CoreText one.
-    pub fn mask(text: &str, size: f32, bold: bool) -> Option<(usize, usize, Vec<u8>)> {
-        let font = font(bold)?;
-        let scaled = font.as_scaled(PxScale::from(size));
-        let (w, glyphs) = layout(text, size, bold)?;
-        let width = w.ceil().max(1.0) as usize + 4;
-        let height = (scaled.ascent() - scaled.descent() + scaled.line_gap())
-            .ceil()
-            .max(1.0) as usize
-            + 4;
-        let mut pixels = vec![0_u8; width * height];
-        for glyph in glyphs {
-            let Some(outline) = font.outline_glyph(glyph) else {
-                continue;
-            };
-            let bounds = outline.px_bounds();
-            outline.draw(|gx, gy, coverage| {
-                let x = bounds.min.x as i32 + gx as i32 + 2;
-                let y = bounds.min.y as i32 + gy as i32 + 2;
-                if x >= 0 && y >= 0 && (x as usize) < width && (y as usize) < height {
-                    let p = &mut pixels[y as usize * width + x as usize];
-                    *p = (*p).max((coverage.clamp(0.0, 1.0) * 255.0) as u8);
-                }
-            });
-        }
-        Some((width, height, pixels))
-    }
-}
-
 fn text_width(text: &str, size: f32, bold: bool) -> f32 {
-    #[cfg(target_os = "macos")]
     if let Some((_, line)) = native_text::line(text, size, bold) {
         return line.get_typographic_bounds().width as f32;
-    }
-    #[cfg(target_os = "windows")]
-    if let Some(width) = native_text::width(text, size, bold) {
-        return width;
     }
     let _ = bold;
     text.chars().count() as f32 * size * 6.0 / 7.0
@@ -1732,7 +1647,6 @@ fn draw_text(
     if text.is_empty() || size <= 0.0 {
         return;
     }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
     if let Some((width, height, pixels)) = native_text::mask(text, size, bold) {
         for py in 0..height {
             for px in 0..width {

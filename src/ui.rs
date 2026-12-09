@@ -12,15 +12,12 @@ use gpui::{
 
 // The operating system around the shared UI: the menu bar or notification area menu, native
 // window levels and styles, and the pill's native shell. Each module provides the same items.
-#[cfg_attr(target_os = "macos", path = "ui/macos.rs")]
-#[cfg_attr(target_os = "windows", path = "ui/windows.rs")]
+#[path = "ui/macos.rs"]
 mod platform;
 use platform::{
     PillChrome, install_status_bar, pointer_on_hud_pill, reduce_motion, set_status_inbox_count,
     set_status_text,
 };
-#[cfg(target_os = "windows")]
-pub(crate) use platform::{gpui_display_for, hwnd_of, set_app_icon};
 
 use crate::audio::AudioRecorder;
 use crate::capture::{
@@ -30,13 +27,10 @@ use crate::capture::{
     shortcut_from_key_and_mods, start_global_input_tap, update_global_shortcut,
 };
 use crate::helper::PhoneDevice;
-#[cfg(target_os = "macos")]
 use crate::laser_overlay::MetalLaserOverlay as LaserOverlay;
 use crate::model::{CaptureMode, ScrawlBundle, TargetFrame, TargetInfo, format_clock};
 use crate::phone::PhoneSession;
 use crate::sketch::timeline;
-#[cfg(target_os = "windows")]
-use crate::win::overlay::InkOverlay as LaserOverlay;
 
 const SIDEBAR_BG: u32 = 0x111111;
 const CANVAS_BG: u32 = 0x161616;
@@ -561,7 +555,7 @@ impl SelectionMode {
     /// Modes shown in the HUD, in order; iPhone only while one is cabled.
     pub(crate) fn available(has_iphone: bool) -> &'static [SelectionMode] {
         // A cabled iPhone's screen is an AVFoundation capture device, which only macOS has.
-        if has_iphone && cfg!(target_os = "macos") {
+        if has_iphone {
             &Self::ALL
         } else {
             &Self::ALL[..3]
@@ -966,9 +960,7 @@ impl ScrawlCoordinator {
     /// in any app. The picker closes. A recording pauses or resumes on a single press and is
     /// thrown away on the second of two within 400 ms (`pause::classify`).
     pub fn press_cancel_key(&mut self, presses: &[u64], cx: &mut Context<Self>) {
-        // Only macOS's capsule shows a paused recording and only its helper cuts a movie, so
-        // elsewhere the key cancels as it always did.
-        if self.is_selecting() || (self.is_recording() && !cfg!(target_os = "macos")) {
+        if self.is_selecting() {
             self.cancel_recording(cx);
             return;
         }
@@ -5295,8 +5287,7 @@ fn open_review_window(coord_entity: &Entity<ScrawlCoordinator>, cx: &mut App) {
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(gpui::TitlebarOptions {
-                // The taskbar and Alt+Tab show it on Windows; macOS draws no title here.
-                title: cfg!(target_os = "windows").then(|| "Annotator".into()),
+                title: None,
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(16.0), px(16.0))),
             }),
@@ -5578,14 +5569,7 @@ impl Render for HistoryWindow {
                             hint_button(
                                 "history-copy",
                                 if copied { "Copied" } else { "Copy" },
-                                Some(
-                                    if cfg!(target_os = "macos") {
-                                        "⌘C"
-                                    } else {
-                                        "Ctrl+C"
-                                    }
-                                    .to_owned(),
-                                ),
+                                Some("⌘C".to_owned()),
                                 true,
                             )
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -5653,7 +5637,7 @@ fn open_history_window(coord_entity: &Entity<ScrawlCoordinator>, cx: &mut App) {
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(gpui::TitlebarOptions {
-                title: cfg!(target_os = "windows").then(|| "Annotator History".into()),
+                title: None,
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(16.0), px(14.0))),
             }),
@@ -5830,8 +5814,6 @@ pub fn run_app(
                         shown_status = status;
                     }
                     platform::poll_status_bar();
-                    crate::onboarding_window::poll(cx);
-                    crate::settings_window::poll(cx);
                     if let Some(ref rx) = menu_rx {
                         while let Ok(action) = rx.try_recv() {
                             match action {
@@ -6044,13 +6026,8 @@ mod tests {
             }
             seen
         };
-        if cfg!(target_os = "macos") {
-            assert_eq!(walk(true, true), [Window, Screen, Iphone, Area, Window]);
-            assert_eq!(walk(true, false), [Iphone, Screen, Window, Area, Iphone]);
-        } else {
-            // No cabled iPhone off macOS, even when one is plugged in.
-            assert_eq!(walk(true, true), walk(false, true));
-        }
+        assert_eq!(walk(true, true), [Window, Screen, Iphone, Area, Window]);
+        assert_eq!(walk(true, false), [Iphone, Screen, Window, Area, Iphone]);
         assert_eq!(walk(false, true), [Window, Screen, Area, Window, Screen]);
         assert_eq!(walk(false, false), [Screen, Window, Area, Screen, Window]);
         // An unplugged phone leaves the picker on a mode that is no longer listed.
@@ -6065,7 +6042,7 @@ mod tests {
         assert_eq!(pick("1", true), Some(Area));
         assert_eq!(pick("2", true), Some(Window));
         assert_eq!(pick("3", false), Some(Screen));
-        assert_eq!(pick("4", true), cfg!(target_os = "macos").then_some(Iphone));
+        assert_eq!(pick("4", true), Some(Iphone));
         assert_eq!(pick("4", false), None);
         assert_eq!(pick("0", true), None);
         assert_eq!(pick("5", true), None);

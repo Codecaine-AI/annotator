@@ -14,8 +14,7 @@ use crate::model::{
 
 // The operating system side of capture: global shortcuts, input monitoring, the frontmost app,
 // displays and windows, and the screen recorder. Each platform module provides the same items.
-#[cfg_attr(target_os = "macos", path = "capture/macos.rs")]
-#[cfg_attr(target_os = "windows", path = "capture/windows.rs")]
+#[path = "capture/macos.rs"]
 mod platform;
 pub use platform::*;
 
@@ -107,7 +106,6 @@ impl CandidateBuffer {
     }
 
     /// Forgets frames taken after `t_ms`, except the first.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn drop_since(&mut self, t_ms: u64) {
         let mut index = 0;
         self.frames.retain(|(frame, _)| {
@@ -241,11 +239,10 @@ impl ShortcutKind {
     }
 
     /// The default's modifiers: the variant's for Record (`app_identity`), the system's undo
-    /// modifier (⌘, or Ctrl on Windows) for Undo.
+    /// modifier (⌘) for Undo.
     fn default_modifiers_in(self, variant: Variant) -> u32 {
         match self {
             Self::Record => variant.shortcut_modifiers(),
-            Self::Undo if cfg!(target_os = "windows") => CARBON_CONTROL_KEY,
             Self::Undo => CARBON_CMD_KEY,
         }
     }
@@ -332,13 +329,8 @@ impl ShortcutConfig {
     }
 }
 
-/// `⌃⌥⇧⌘` in the order macOS writes them, for Carbon modifier bits; on Windows the same
-/// modifiers as `Ctrl+Win+Alt+Shift+` (ready to take a key).
+/// `⌃⌥⇧⌘` in the order macOS writes them, for Carbon modifier bits.
 pub fn modifier_symbols(carbon_modifiers: u32) -> String {
-    if cfg!(target_os = "windows") {
-        let label = shortcut_label(carbon_modifiers, "");
-        return label;
-    }
     [
         (CARBON_CONTROL_KEY, '⌃'),
         (CARBON_OPTION_KEY, '⌥'),
@@ -351,66 +343,27 @@ pub fn modifier_symbols(carbon_modifiers: u32) -> String {
     .collect()
 }
 
-/// A shortcut as this platform writes it: `⌥⇧S` on macOS, `Alt+Shift+S` on Windows.
+/// A shortcut as this platform writes it: `⌥⇧S`.
 pub fn shortcut_label(carbon_modifiers: u32, key: &str) -> String {
     let held = |bit: u32| carbon_modifiers & bit != 0;
-    if cfg!(target_os = "windows") {
-        let mut parts = Vec::new();
-        for (bit, name) in [
-            (CARBON_CONTROL_KEY, "Ctrl"),
-            (CARBON_CMD_KEY, "Win"),
-            (CARBON_OPTION_KEY, "Alt"),
-            (CARBON_SHIFT_KEY, "Shift"),
-        ] {
-            if held(bit) {
-                parts.push(name);
-            }
+    let mut label = String::new();
+    for (bit, glyph) in [
+        (CARBON_CONTROL_KEY, '⌃'),
+        (CARBON_OPTION_KEY, '⌥'),
+        (CARBON_SHIFT_KEY, '⇧'),
+        (CARBON_CMD_KEY, '⌘'),
+    ] {
+        if held(bit) {
+            label.push(glyph);
         }
-        parts.push(key);
-        parts.join("+")
-    } else {
-        let mut label = String::new();
-        for (bit, glyph) in [
-            (CARBON_CONTROL_KEY, '⌃'),
-            (CARBON_OPTION_KEY, '⌥'),
-            (CARBON_SHIFT_KEY, '⇧'),
-            (CARBON_CMD_KEY, '⌘'),
-        ] {
-            if held(bit) {
-                label.push(glyph);
-            }
-        }
-        label.push_str(key);
-        label
     }
+    label.push_str(key);
+    label
 }
 
-/// The system paste keystroke: `⌘V` on macOS, `Ctrl+V` on Windows.
+/// The system paste keystroke: `⌘V`.
 pub fn system_paste_label() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "Ctrl+V"
-    } else {
-        "⌘V"
-    }
-}
-
-/// The keys of a shortcut label, one per keycap: `⌥⇧S` → `⌥`, `⇧`, `S`; `Alt+Shift+S` →
-/// `Alt`, `Shift`, `S`.
-pub fn shortcut_keys(label: &str) -> Vec<String> {
-    if label.contains('+') && label.len() > 1 {
-        let mut keys: Vec<String> = label
-            .split('+')
-            .filter(|key| !key.is_empty())
-            .map(str::to_owned)
-            .collect();
-        // `Ctrl++` binds the plus key itself.
-        if label.ends_with("++") {
-            keys.push("+".into());
-        }
-        keys
-    } else {
-        label.chars().map(String::from).collect()
-    }
+    "⌘V"
 }
 
 pub fn scrawl_log(msg: impl AsRef<str>) {
@@ -634,7 +587,7 @@ impl WindowHit {
 }
 
 /// The active layout's key for `kind`'s default letter (Windows' hooks and poller match on it).
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[allow(dead_code)]
 pub fn layout_default_keycode(kind: ShortcutKind) -> u16 {
     key_code_for_char(kind.default_char()).unwrap_or(kind.ansi_code())
 }
@@ -807,7 +760,6 @@ pub(crate) struct Sampler {
     pub target: TargetInfo,
     pub video_output_path: Option<PathBuf>,
     /// Scrawl's own windows to leave out of the recording.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub excluded_window_ids: Arc<Mutex<Vec<u32>>>,
     pub started_at: Instant,
     pub stopping: Arc<AtomicBool>,
@@ -980,16 +932,12 @@ pub struct SharedCaptureTelemetry {
     /// writes it: each press it judges gets an answer of its own (`press_misses_target`).
     scrawl_hit: Mutex<Option<(Instant, f64, f64, bool)>>,
     /// macOS's key event tap (`CFMachPortRef`), made once Accessibility is on (`check_key_tap`).
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     tap_port: AtomicU64,
     /// The key event tap thread's run loop (retained), so `check_key_tap` can stop it.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     tap_run_loop: AtomicU64,
     /// A key tap thread is being started.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     tap_starting: AtomicBool,
     /// When the last key tap was tried (ms since `UNIX_EPOCH`), to space out retries.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     tap_tried_ms: AtomicU64,
     /// Whether key presses are arriving (macOS's key tap, Windows' keyboard hook), as the
     /// poller last found it (every 500 ms): for the log and `keys_live`, never for who records
@@ -1046,27 +994,21 @@ pub struct SharedCaptureTelemetry {
     /// The left button is down on a press the key tap kept from the app: its drags and its
     /// release are kept too, even if the recording pauses or finishes before the release.
     /// Set and forgotten under `shift_press`'s lock, with the press it belongs to.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     blocked_press: AtomicBool,
     /// Counts the events the key tap was handed (`note_tap_event`), notices aside.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     tap_events: AtomicU64,
     /// `tap_events` when the kept press came down. While they are equal, the kept press is
     /// the last event the tap took, so it may be the one macOS timed the tap out on.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     kept_at_event: AtomicU64,
     /// The poller found the key tap off and has not seen it on since (`recover_tap`). Each
     /// tap starts with it clear (`tap_presses_on` making a tap, `tap_presses_off`).
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     tap_found_off: AtomicBool,
     /// How many left presses the system had seen when the key tap judged its last one
     /// (`note_left_downs`), so the kept press's count while it is kept.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     kept_downs: AtomicU64,
 }
 
 /// Why the key tap is being brought back (`SharedCaptureTelemetry::recover_tap`).
-#[cfg_attr(target_os = "windows", allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TapOff {
     /// The tap's notice that macOS timed it out on a slow callback.
@@ -1237,7 +1179,7 @@ impl SharedCaptureTelemetry {
     }
 
     /// Undo's key codes and modifiers, for a poller that reads key state (Windows).
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[allow(dead_code)]
     pub fn undo_keys(&self) -> Option<([u16; 2], u32)> {
         let packed = self.undo_combo.load(Ordering::Acquire);
         (packed != u64::MAX).then(|| {
@@ -1247,7 +1189,7 @@ impl SharedCaptureTelemetry {
     }
 
     /// The cancel key's code.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[allow(dead_code)]
     pub fn cancel_key(&self) -> u16 {
         self.cancel_key.load(Ordering::Acquire) as u16
     }
@@ -1350,12 +1292,11 @@ impl SharedCaptureTelemetry {
         self.block_draw_clicks
             .store(crate::handoff::block_draw_clicks(), Ordering::Release);
         // Read once per recording, and only for a Mac screen recording (not the iPhone mirror).
-        let mac_screen =
-            cfg!(target_os = "macos") && self.capture_mode.load(Ordering::Acquire) != 3;
+        let mac_screen = self.capture_mode.load(Ordering::Acquire) != 3;
         self.box_mark.store(mac_screen, Ordering::Release);
         if agent_context {
-            // Places come from the Mac's Accessibility tree. Windows' UI Automation has none.
-            crate::ax::Prober::shared().begin(cfg!(target_os = "macos"));
+            // Places come from the Mac's Accessibility tree.
+            crate::ax::Prober::shared().begin(true);
         }
         self.active.store(true, Ordering::Release);
         let clicks = if self.mouse_live.load(Ordering::Acquire) {
@@ -1493,7 +1434,6 @@ impl SharedCaptureTelemetry {
         if !self.contains_screen_point(screen_x, screen_y) {
             return;
         }
-        #[cfg(target_os = "macos")]
         {
             let raw = objc2::rc::autoreleasepool(|_| crate::windows::raw_windows());
             if crate::windows::system_prompt_at(&raw, screen_x, screen_y) {
@@ -1576,7 +1516,6 @@ impl SharedCaptureTelemetry {
     /// same order as the presses it judges, so each one counts, and it is counted so that an
     /// older polled sample can't replace it (`note_polled_modifiers`). One latch decides ink,
     /// pins and kept presses alike.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn note_tap_modifiers(&self, held: u32) -> bool {
         let draw = self.draw_mask();
         let mut word = self.draw_latch.load(Ordering::Acquire);
@@ -1597,7 +1536,6 @@ impl SharedCaptureTelemetry {
 
     /// The chord latch as it is now, for the poller to take before it reads the modifier flags
     /// and hand back with what it read (`note_polled_modifiers`).
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn draw_latch_mark(&self) -> LatchMark {
         LatchMark(self.draw_latch.load(Ordering::Acquire))
     }
@@ -1612,7 +1550,6 @@ impl SharedCaptureTelemetry {
     /// (`note_tap_modifiers`). A change the tap never sees leaves the latch on until it sees
     /// the next one, and a latched press passes. Without a tap every sample counts, as there
     /// is no other writer.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn note_polled_modifiers(&self, mark: LatchMark, held: u32) -> bool {
         let LatchMark(mark) = mark;
         let was = mark & DRAW_LATCHED != 0;
@@ -1631,7 +1568,6 @@ impl SharedCaptureTelemetry {
     }
 
     /// Whether the draw modifier alone is held and draws: not left over from a chord.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn draws_now(&self, held: u32) -> bool {
         draws(self.draw_mask(), held) && self.draw_latch.load(Ordering::Acquire) & DRAW_LATCHED == 0
     }
@@ -1649,7 +1585,6 @@ impl SharedCaptureTelemetry {
     /// did not come on, under one lock with `tap_presses_off`. So the tap never delivers a
     /// press while the mouse monitor and the polled buttons still start draw-presses, and no
     /// late answer from an earlier look at the tap can undo it.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn tap_presses_on(&self, turn_on: impl FnOnce() -> bool) -> bool {
         let _gate = self
             .tap_gate
@@ -1688,7 +1623,6 @@ impl SharedCaptureTelemetry {
     /// finds on is left as it is. One it finds off is left for the notice that is on its way;
     /// only a tap still off at its next look, with no notice between, is taken as timed out and
     /// brought back.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn recover_tap(
         &self,
         off: TapOff,
@@ -1719,7 +1653,6 @@ impl SharedCaptureTelemetry {
 
     /// Turns the key tap off with `turn_off`, and only then hands draw-presses back to the mouse
     /// monitor and the polled buttons.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn tap_presses_off(&self, turn_off: impl FnOnce()) {
         let _gate = self
             .tap_gate
@@ -1732,14 +1665,12 @@ impl SharedCaptureTelemetry {
 
     /// A new key tap is being made (call it inside `tap_presses_on`): no look at an earlier
     /// tap counts for it, so its first time found off waits for its own notice.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn tap_made(&self) {
         self.tap_found_off.store(false, Ordering::Release);
     }
 
     /// The key tap is about to judge a left press, and the system has seen `downs` left presses
     /// so far (its own count, this one in it). Call it before `block_press`, on the tap's thread.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn note_left_downs(&self, downs: u64) {
         self.kept_downs.store(downs, Ordering::Release);
     }
@@ -1751,7 +1682,6 @@ impl SharedCaptureTelemetry {
     /// release reach the app, which saw it go down. The system counts each press as it comes
     /// in, before any tap sees it, so this needs no other thread to catch up. Call it on the
     /// tap's thread, before `press_blocked` or `release_press`.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn check_kept_press(&self, downs: u64) {
         if self.blocked_press.load(Ordering::Acquire)
             && downs != self.kept_downs.load(Ordering::Acquire)
@@ -1765,7 +1695,6 @@ impl SharedCaptureTelemetry {
     /// `held` is the event's modifiers (Carbon bits). `elsewhere` says the press lands on
     /// something that is not being recorded (`press_misses_target`). A press while an earlier
     /// kept one never saw its release (the tap was off for a moment) starts afresh.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn block_press(
         &self,
         screen_x: f64,
@@ -1800,7 +1729,6 @@ impl SharedCaptureTelemetry {
     /// release the app never pressed for does no harm and a press it never sees released does.
     /// Its pin goes with it, so no later release is taken for it. A press the mouse monitor or
     /// the polled buttons started is theirs and stays.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn forget_press(&self) {
         let mut press = self
             .shift_press
@@ -1817,7 +1745,6 @@ impl SharedCaptureTelemetry {
     /// A drag of the kept press reached global (`screen_x`, `screen_y`), as the key tap saw it.
     /// A press that can become a box (`PinPress::box_mark`) follows the pointer, and past the
     /// pin distance it is a box: the ink of its draw-key hold is dropped, once.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn drag_press(&self, screen_x: f64, screen_y: f64) {
         let mut guard = self
             .shift_press
@@ -1842,7 +1769,6 @@ impl SharedCaptureTelemetry {
     }
 
     /// The poller read the left button (`down`), for `box_live`.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn note_left_button(&self, down: bool) {
         self.left_down.store(down, Ordering::Release);
     }
@@ -1865,7 +1791,6 @@ impl SharedCaptureTelemetry {
     /// event left it, so the poller's reading stays put: the tap's own location stands in until
     /// the reading moves, when the system has the pointer again. Without box marks (the iPhone
     /// mirror) this is `polled`.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn true_pointer(&self, polled: (f64, f64)) -> (f64, f64) {
         let mut guard = self
             .kept_pointer
@@ -1913,7 +1838,6 @@ impl SharedCaptureTelemetry {
     }
 
     /// Whether the left button is down on a kept press, so a drag is kept too.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn press_blocked(&self) -> bool {
         self.blocked_press.load(Ordering::Acquire)
     }
@@ -1921,7 +1845,6 @@ impl SharedCaptureTelemetry {
     /// The left button came up: when its press was kept, the release is kept too, and it ends
     /// the press as `shift_up` would while the recording still takes input (a pause or finish
     /// during the press drops it). Returns whether the release is kept.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn release_press(&self, screen_x: f64, screen_y: f64) -> bool {
         if !self.blocked_press.swap(false, Ordering::AcqRel) {
             return false;
@@ -1990,7 +1913,6 @@ impl SharedCaptureTelemetry {
 
     /// The key tap was handed an event (not a notice that it was disabled). Call it first in
     /// the tap's callback, before the event is judged.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn note_tap_event(&self) {
         self.tap_events.fetch_add(1, Ordering::AcqRel);
     }
@@ -1999,7 +1921,6 @@ impl SharedCaptureTelemetry {
     /// the event its callback is busy with and hands no other event on until the tap is on
     /// again, so only that press can be the one the app got when the tap went off. A press
     /// with a later event after it was kept in time: the app never saw it go down.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     fn kept_press_is_last_event(&self) -> bool {
         self.kept_at_event.load(Ordering::Acquire) == self.tap_events.load(Ordering::Acquire)
     }
@@ -2173,7 +2094,6 @@ impl SharedCaptureTelemetry {
     }
 
     /// The helper process whose window is the capture target (the iPhone mirror).
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub fn set_capture_source_pid(&self, pid: u32) {
         self.capture_source_pid
             .store(i32::try_from(pid).unwrap_or(0), Ordering::Release);
@@ -2224,12 +2144,8 @@ impl SharedCaptureTelemetry {
     /// window list for each one: an answer for another press, however near in time and place,
     /// says nothing about this one (another window starts a point away, a prompt or a menu
     /// has just opened under the pointer).
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub(crate) fn press_misses_target(&self, x: f64, y: f64) -> bool {
-        #[cfg(target_os = "macos")]
         let pressed = || platform::window_taking_press(x, y);
-        #[cfg(not(target_os = "macos"))]
-        let pressed = || None;
         self.press_misses_target_in(
             x,
             y,
@@ -2241,7 +2157,6 @@ impl SharedCaptureTelemetry {
 
     /// `press_misses_target` with `windows` to read the window list (front to back) and
     /// `pressed` to ask the window server which window a press at the point goes to.
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     fn press_misses_target_in(
         &self,
         x: f64,
@@ -2578,7 +2493,6 @@ pub fn write_bundle_artifacts(
 ) -> Result<()> {
     std::fs::create_dir_all(out_dir.join("frames"))
         .with_context(|| format!("could not create {}", out_dir.display()))?;
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(out_dir, std::fs::Permissions::from_mode(0o700));
@@ -2870,9 +2784,7 @@ mod tests {
                 "{kind:?}: {dev:?} is one of {live:?}"
             );
         }
-        if cfg!(target_os = "macos") {
-            assert_eq!(default_in(Variant::Dev, ShortcutKind::Record).label, "⌃⌥S");
-        }
+        assert_eq!(default_in(Variant::Dev, ShortcutKind::Record).label, "⌃⌥S");
     }
 
     #[test]
@@ -2922,15 +2834,9 @@ mod tests {
             "⌥⇧S and three aliases, on the layout's key and the ANSI one"
         );
 
-        #[cfg(target_os = "macos")]
         assert_eq!(
             modifier_symbols(CARBON_CMD_KEY | CARBON_CONTROL_KEY | CARBON_SHIFT_KEY),
             "⌃⇧⌘"
-        );
-        #[cfg(target_os = "windows")]
-        assert_eq!(
-            modifier_symbols(CARBON_CMD_KEY | CARBON_CONTROL_KEY | CARBON_SHIFT_KEY),
-            "Ctrl+Win+Shift+"
         );
 
         assert_eq!(shortcut_parts("⌥⇧S"), ("⌥⇧", "S"));
@@ -2993,10 +2899,7 @@ mod tests {
                 display_id: 2,
                 frame,
             };
-            // Windows frames are pixels already and never upscaled.
-            if cfg!(target_os = "macos") {
-                assert_eq!(capture_size(&target, 2560.0), size, "{rect:?}");
-            }
+            assert_eq!(capture_size(&target, 2560.0), size, "{rect:?}");
             telemetry.reset_for_session(frame);
             assert!(telemetry.contains_screen_point(point[0], point[1]));
             // The laptop's centre is outside this target.
@@ -3045,11 +2948,7 @@ mod tests {
     fn undo_cancel_and_draw_follow_settings_at_once() {
         use crate::settings::{CancelKey, DrawModifier, Shortcuts};
         let telemetry = session(1000.0, 1000.0);
-        let menu = if cfg!(target_os = "windows") {
-            CARBON_CONTROL_KEY
-        } else {
-            CARBON_CMD_KEY
-        };
+        let menu = CARBON_CMD_KEY;
         let mut shortcuts = Shortcuts::default();
         telemetry.set_recording_keys(&shortcuts);
         let z = shortcuts.undo.key_code as u16;
@@ -4031,10 +3930,7 @@ mod tests {
     #[test]
     fn box_marks_are_on_for_a_mac_screen_recording_and_off_for_the_iphone_mirror() {
         let telemetry = session(1000.0, 1000.0);
-        assert_eq!(
-            telemetry.box_mark.load(Ordering::Acquire),
-            cfg!(target_os = "macos")
-        );
+        assert!(telemetry.box_mark.load(Ordering::Acquire));
         telemetry.capture_mode.store(3, Ordering::Release);
         telemetry.reset_for_session(TargetFrame {
             x: 0.0,
@@ -4054,7 +3950,6 @@ mod tests {
     /// pin, and without box marks (the iPhone mirror) or from the polled buttons a drag makes no
     /// box.
     #[test]
-    #[cfg(target_os = "macos")]
     fn a_kept_draw_key_drag_with_box_mark_on_becomes_one_box() {
         let telemetry = session(1000.0, 1000.0);
         let draw = telemetry.draw_mask();
@@ -4140,7 +4035,6 @@ mod tests {
     /// A box needs both its sides at the pin distance: a quick click flicked sideways drops a
     /// pin, and a long thin drag is no box (the poller's ink, as on main).
     #[test]
-    #[cfg(target_os = "macos")]
     fn a_flicked_click_is_a_pin_and_a_thin_drag_is_no_box() {
         let telemetry = session(1000.0, 1000.0);
         let draw = telemetry.draw_mask();
@@ -4172,7 +4066,6 @@ mod tests {
     /// starts where the box was let go, never at the stale point. With no move after the
     /// release, the box is alone.
     #[test]
-    #[cfg(target_os = "macos")]
     fn ink_after_a_box_in_one_hold_starts_where_the_box_was_let_go() {
         let telemetry = session(1000.0, 1000.0);
         let draw = telemetry.draw_mask();
@@ -4372,16 +4265,8 @@ mod tests {
         assert_eq!(capture_size(&display, CANDIDATE_EDGE), (480, 310));
         let region = target(CaptureMode::Region, 480.0, 320.0);
         assert_eq!(capture_size(&region, CANDIDATE_EDGE), (480, 320));
-        if cfg!(target_os = "windows") {
-            // Frames are in pixels: never upscaled past the screen's own.
-            assert_eq!(capture_size(&display, 2560.0), (1728, 1116));
-            assert_eq!(capture_size(&region, 1280.0), (480, 320));
-            let wide = target(CaptureMode::Display, 3440.0, 1440.0);
-            assert_eq!(capture_size(&wide, 2560.0), (2560, 1072));
-        } else {
-            assert_eq!(capture_size(&display, 2560.0), (2560, 1654));
-            assert_eq!(capture_size(&region, 1280.0), (960, 640));
-        }
+        assert_eq!(capture_size(&display, 2560.0), (2560, 1654));
+        assert_eq!(capture_size(&region, 1280.0), (960, 640));
 
         // A 1x external display is recorded at its own pixels, never upscaled.
         let external = |mode, width, height| TargetInfo {

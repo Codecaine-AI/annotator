@@ -27,8 +27,8 @@
       "name": "Record the screen",
       "says": "Press the shortcut and Scrawl records the display under the pointer once the keys come up, with a red edge glow as the cue.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
-      "shortcuts": [{ "keys": "⌥⇧S", "does": "Start or finish a capture (Alt+Shift+S on Windows and Linux)" }],
+      "platforms": ["mac", "linux"],
+      "shortcuts": [{ "keys": "⌥⇧S", "does": "Start or finish a capture (Alt+Shift+S on Linux)" }],
       "docs": ["README.md#capture-controls", "docs/10-system-design/10-capture"]
     },
     {
@@ -37,7 +37,7 @@
       "name": "Switch target as it starts",
       "says": "The capsule opens onto Area · Window · Screen · iPhone for 3.5 s; a chip restarts the capture on that target.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "note": "The iPhone chip is Mac only.",
       "docs": ["docs/10-system-design/10-capture"]
     },
@@ -47,7 +47,7 @@
       "name": "Choose What to Record…",
       "says": "The menu's picker opens on the pointer's display: drag an area, click a window, or pick Screen or iPhone.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "note": "The Linux preview's Window mode lists X11 windows only.",
       "shortcuts": [
         { "keys": "1–4", "does": "Picker: jump to a mode" },
@@ -63,7 +63,7 @@
       "name": "Auto-crop",
       "says": "Screen captures crop each keyframe to the window or region you worked in; uncropped frames stay in frames-full/.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "config": [{ "key": "autocrop", "value": "false | {\"padding\": 24, …}", "does": "Turn auto-crop off or change its settings" }],
       "docs": ["README.md#auto-crop-screen-captures"]
     },
@@ -73,7 +73,7 @@
       "name": "More than one display",
       "says": "The picker, overlay and capsule follow the pointer between displays; each capture belongs to one display.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows"],
+      "platforms": ["mac"],
       "docs": ["docs/10-system-design/10-capture", "docs/10-system-design/90-windows"]
     },
     {
@@ -82,7 +82,7 @@
       "name": "What to record and Recent Area",
       "says": "A Recording setting picks what the shortcut records, including the last area drawn, reused without another drag.",
       "status": "review:#69",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "added": "2026-10-21",
       "pr": 69,
       "config": [
@@ -108,7 +108,7 @@
       "name": "Draw with ⇧",
       "says": "Hold ⇧ and move to draw red ink over any app; it fades after release and is redrawn on the keyframes.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "note": "On Wayland the Linux preview needs the input group for ink outside its own windows.",
       "shortcuts": [{ "keys": "⇧ + move", "does": "Draw" }],
       "docs": ["README.md#capture-controls"]
@@ -118,9 +118,8 @@
       "group": "record",
       "name": "Pins",
       "says": "⇧-click drops a numbered pin: a red numbered circle on screen for 2 s, and the same one on the keyframe.",
-      "note": "On Windows the live pin is a brief pulse.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "shortcuts": [{ "keys": "⇧ click", "does": "Drop a numbered pin" }],
       "docs": ["README.md#capture-controls"]
     },
@@ -144,7 +143,7 @@
       "status": "main",
       "platforms": ["mac"],
       "added": "2026-11-17",
-      "note": "Needs Accessibility (the key tap). Plain clicks, and ⇧-clicks outside the area or while paused, still reach the app. Windows and Linux pass every click through.",
+      "note": "Needs Accessibility (the key tap). Plain clicks, and ⇧-clicks outside the area or while paused, still reach the app. Linux passes every click through.",
       "config": [
         { "key": "blockDrawClicks", "value": "false", "does": "Let ⇧-clicks and ⇧-drags reach the app as well" }
       ],
@@ -156,9 +155,9 @@
       "name": "Undo and cancel",
       "says": "Undo removes the last stroke; Esc closes the picker, and pressed twice cancels a recording.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "shortcuts": [
-        { "keys": "⌘Z", "does": "Undo the last stroke (Ctrl+Z on Windows)" },
+        { "keys": "⌘Z", "does": "Undo the last stroke" },
         { "keys": "Esc", "does": "Close the picker" },
         { "keys": "Esc Esc", "does": "Cancel the recording (two presses within 400 ms)" }
       ],
@@ -172,7 +171,7 @@
       "status": "branch:cp4b-esc-pause",
       "platforms": ["mac"],
       "added": "2026-11-13",
-      "note": "Windows and Linux keep Esc as cancel. The microphone and the screen stay on while paused; what they record then is removed when the recording finishes.",
+      "note": "Linux keeps Esc as cancel. The microphone and the screen stay on while paused; what they record then is removed when the recording finishes.",
       "shortcuts": [{ "keys": "Esc", "does": "Pause or resume the recording from any app (or F1 to F12, set in Settings)" }],
       "docs": ["docs/10-system-design/10-capture", "README.md#capture-controls"]
     },
@@ -182,7 +181,7 @@
       "name": "Clicks pass through",
       "says": "Clicks, drags and scrolls reach the app underneath and are recorded; keyframes show a ripple.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "note": "Over Wayland apps the Linux preview's click positions can be stale.",
       "docs": ["README.md#capture-controls"]
     },
@@ -192,8 +191,8 @@
       "name": "Capsule",
       "says": "The capsule shows the time with Finish and Cancel on the display in use; on a Mac it's a native Metal panel, black or glass.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
-      "note": "Windows and Linux draw the GPUI capsule; glass needs macOS 26.",
+      "platforms": ["mac", "linux"],
+      "note": "Linux draws the GPUI capsule; glass needs macOS 26.",
       "config": [
         { "key": "nativePill", "value": "false", "does": "Draw the GPUI capsule instead of the Metal one (Mac)" },
         { "key": "pillStyle", "value": "\"black\" | \"glass\"", "does": "The Metal capsule's look" }
@@ -206,7 +205,7 @@
       "name": "Own windows left out",
       "says": "Scrawl's capsule, picker and overlay, and macOS prompts over a Screen or Area capture, stay out of the recording.",
       "status": "stable@0.3.6",
-      "platforms": ["mac", "windows"],
+      "platforms": ["mac"],
       "note": "Prompts are a macOS case. The Linux preview records its own windows and masks the capsule from keyframe picking.",
       "docs": ["docs/10-system-design/10-capture"]
     },
@@ -267,7 +266,7 @@
       "name": "Finish",
       "says": "Press the shortcut again or Finish; a press within 0.4 s of the start is ignored.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#capture-controls"]
     },
     {
@@ -276,7 +275,7 @@
       "name": "Copied, with a Copy image chip",
       "says": "The paste text goes to the clipboard at finish; press ⌘V in your agent. Its first line names contact-sheet.png by absolute path. The capsule shows Copied with a Copy image chip, and the Review window a Copy image button, that put the contact sheet on the clipboard as a PNG.",
       "status": "main",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#capture-controls"]
     },
     {
@@ -285,7 +284,7 @@
       "name": "Review window",
       "says": "Open Latest Capture shows the bundle's keyframes and timeline in a window.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#usage"]
     },
     {
@@ -328,7 +327,7 @@
       "name": "Recover unbuilt captures",
       "says": "A capture whose bundle never got built (the app died first) is built at the next launch.",
       "status": "stable@0.3.12",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["docs/10-system-design/90-windows"]
     },
     {
@@ -347,7 +346,7 @@
       "name": "Run a command per capture",
       "says": "Runs your own command once each bundle is written, so any agent or script can receive captures.",
       "status": "review:#43",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "added": "2026-10-20",
       "pr": 43,
       "config": [
@@ -362,7 +361,7 @@
       "name": "The bundle",
       "says": "A .scrawl folder with contact-sheet.png, frames/, summary.md, scrawl.json, the recording and audio.wav.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["skills/scrawl/SKILL.md"]
     },
     {
@@ -371,7 +370,7 @@
       "name": "Contact sheet and frames",
       "says": "Keyframes in time order, each with a number chip, the ink and click ripples drawn on, and no captions.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["docs/10-system-design/30-keyframes-and-images"]
     },
     {
@@ -380,7 +379,7 @@
       "name": "Keyframe selection",
       "says": "Keyframes are cut on marks, clicks, flags and settled screen changes, never on speech pauses: 6 up to 40 s, at most 12.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["docs/10-system-design/30-keyframes-and-images"]
     },
     {
@@ -389,7 +388,7 @@
       "name": "summary.md",
       "says": "Each keyframe line gives what was done and the words said while it was on screen, split at clause boundaries.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["skills/scrawl/SKILL.md", "docs/10-system-design/20-capture-bundle"]
     },
     {
@@ -398,7 +397,7 @@
       "name": "XML paste",
       "says": "The paste and summary.md are nested XML sections: instructions that open with the contact sheet's absolute path, then one <moment> per keyframe with its image (an absolute path), action, marks, events and words.",
       "status": "main",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "added": "2026-11-19",
       "docs": ["docs/10-system-design/20-capture-bundle"]
     },
@@ -408,7 +407,7 @@
       "name": "Spoken cues",
       "says": "Saying “now”, “here”, “look” or “watch” cuts a keyframe when that screen differs from the ones already chosen.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "note": "Needs measured word times, so not from a Hex transcript.",
       "docs": ["README.md#transcription"]
     },
@@ -418,18 +417,18 @@
       "name": "Numbered marks",
       "says": "Several marks on one keyframe are numbered ①② in the text, never on the image; scrawl zoom --mark finds one.",
       "status": "stable@0.3.7",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["docs/10-system-design/40-app-state-and-privacy"]
     },
     {
       "id": "agent-context",
       "group": "agent",
       "name": "App state",
-      "says": "The summary names what clicks and marks land on, from Accessibility (UI Automation on Windows) and dev-page events. On macOS each keyframe also gets an app shot: the app, window title, URL and text tree of the window it shows, which an agent reads with scrawl appshot.",
+      "says": "The summary names what clicks and marks land on, from Accessibility and dev-page events. On macOS each keyframe also gets an app shot: the app, window title, URL and text tree of the window it shows, which an agent reads with scrawl appshot.",
       "status": "main",
-      "platforms": ["mac", "windows"],
+      "platforms": ["mac"],
       "added": "2026-10-19",
-      "note": "Off by default (Settings › Recording › Save app state), because an app shot can store the text of a Safari AutoFill popup. Windows has no app shots. No typed value, password or URL query is stored. An older experiments.agentContext value no longer turns it on: turn on Save app state instead.",
+      "note": "Off by default (Settings › Recording › Save app state), because an app shot can store the text of a Safari AutoFill popup. No typed value, password or URL query is stored. An older experiments.agentContext value no longer turns it on: turn on Save app state instead.",
       "config": [
         { "key": "appState", "value": "true | false", "does": "Save app state with captures (off by default)" }
       ],
@@ -463,7 +462,7 @@
       "says": "On-device transcription with word times: SpeechAnalyzer on macOS 26, SFSpeechRecognizer on macOS 15.",
       "status": "stable@0.3.4",
       "platforms": ["mac"],
-      "note": "Windows and Linux use Parakeet on device.",
+      "note": "Linux uses Parakeet on device.",
       "config": [
         { "key": "transcriber", "value": "\"deepgram\" | \"apple\" | \"hex\" | \"command\"", "does": "Which engine transcribes (Deepgram by default on macOS)" },
         { "key": "appleLocale", "value": "\"zh-TW\"", "does": "Apple Speech language; absent follows the Mac" }
@@ -476,7 +475,7 @@
       "name": "Parakeet on device",
       "says": "Transcribes with Hex's Parakeet model, or downloads Scrawl's own copy (730 MB) at first launch.",
       "status": "stable@0.3.6",
-      "platforms": ["windows", "linux"],
+      "platforms": ["linux"],
       "docs": ["docs/10-system-design/90-windows"]
     },
     {
@@ -511,7 +510,6 @@
       "says": "Runs your own program on the audio and reads a JSON transcript from it.",
       "status": "stable@0.3.13",
       "platforms": ["mac"],
-      "note": "Windows keeps the local engine for now.",
       "config": [
         { "key": "transcribeCommand", "value": "[\"/abs/cmd\", \"{audio}\"]", "does": "Program to run" },
         { "key": "transcribeTimeoutSeconds", "value": "600", "does": "Its time limit" }
@@ -536,7 +534,7 @@
       "name": "/sdk.js page registration",
       "says": "A dev page that loads Scrawl's /sdk.js names its session or project folder.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#sending-captures-of-a-dev-site-to-its-session"]
     },
     {
@@ -545,7 +543,7 @@
       "name": "Retries",
       "says": "A send OpenCode didn't take is retried every 15 s, backing off to 30 min, for a day.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["docs/10-system-design/60-iphone-and-scrawlkit"]
     },
     {
@@ -554,7 +552,7 @@
       "name": "Agent on another Mac",
       "says": "Sends captures to the OpenCode server on another Mac over SSH, copying the bundle there first.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows"],
+      "platforms": ["mac"],
       "config": [
         { "key": "agentHost", "value": "\"studio\"", "does": "SSH host whose OpenCode holds the sessions" },
         { "key": "agentOpencode", "value": "\"opencode2\"", "does": "The opencode command on that host" }
@@ -577,7 +575,7 @@
       "name": "Safer delivery defaults",
       "says": "Ingest listens on loopback only, automatic delivery becomes opt-in, and pairing changes ask first.",
       "status": "review:#27",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "added": "2026-10-20",
       "pr": 27
     },
@@ -675,7 +673,7 @@
       "name": "Settings window",
       "says": "General, Recording, Storage, Permissions, Agents and About, from the menu's Settings….",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#settings", "docs/10-system-design/70-onboarding-and-settings"]
     },
     {
@@ -684,7 +682,7 @@
       "name": "Custom shortcuts",
       "says": "Record new keys for Record and Undo stroke; Scrawl turns down combinations the system or another app uses.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "config": [{ "key": "shortcuts", "value": "{\"record\": …}", "does": "The record shortcut. A paste key left by an older version is ignored" }],
       "docs": ["README.md#settings"]
     },
@@ -696,7 +694,6 @@
       "status": "branch:cp4-shortcuts",
       "platforms": ["mac"],
       "added": "2026-11-13",
-      "note": "Windows keeps Record and Undo in General. Its draw modifier and cancel key follow the config but have no menu yet.",
       "shortcuts": [{ "keys": "Esc", "does": "Pause or resume the recording from any app, or cancel it with two presses (or F1 to F12, set in Settings)" }],
       "config": [{ "key": "shortcuts", "value": "{\"undo\": …, \"draw\": \"shift\" | \"option\" | \"control\" | \"command\", \"cancel\": \"escape\" | \"f1\" … \"f12\"}", "does": "Undo stroke, the draw modifier and the cancel key" }],
       "docs": ["docs/10-system-design/70-onboarding-and-settings", "docs/10-system-design/10-capture"]
@@ -707,7 +704,7 @@
       "name": "Launch at login",
       "says": "A switch in General.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#settings"]
     },
     {
@@ -717,7 +714,7 @@
       "says": "Pick an input with a live level meter; a missing device falls back to the default and says so.",
       "status": "stable@0.3.4",
       "platforms": ["mac"],
-      "note": "Windows and Linux record from the default input.",
+      "note": "Linux records from the default input.",
       "config": [{ "key": "microphone", "value": "{\"id\", \"name\"}", "does": "Chosen input; absent follows the system" }],
       "docs": ["README.md#settings"]
     },
@@ -728,7 +725,7 @@
       "name": "Keep recordings",
       "says": "Recordings are kept forever by default; Settings › Storage can send video and audio to the Trash after 7 or 30 days and whole bundles after 30 or 90.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "config": [{ "key": "retention", "value": "{\"mediaDays\": null, \"bundleDays\": null}", "does": "How long to keep media and bundles; null or a missing field keeps forever (the default)" }],
       "docs": ["README.md#keeping-captures-small", "docs/10-system-design/80-export-and-retention"]
     },
@@ -738,7 +735,7 @@
       "name": "Hourly cleanup",
       "says": "Cleanup passes run hourly instead of daily and take zoom/ sheets with the media.",
       "status": "stable@0.3.14",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "added": "2026-10-21",
       "pr": 79,
       "docs": ["docs/10-system-design/80-export-and-retention"]
@@ -749,7 +746,7 @@
       "name": "Pin a capture",
       "says": "scrawl pin keeps a capture out of cleanup; scrawl clean --dry-run shows what a pass would do.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#keeping-captures-small"]
     },
     {
@@ -768,7 +765,7 @@
       "name": "Choose the captures folder",
       "says": "Settings › Storage picks where new captures go instead of Application Support; an unusable folder falls back to the built-in one.",
       "status": "stable@0.3.14",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "added": "2026-10-22",
       "note": "The Change… button is Mac only; elsewhere set capturesDir.",
       "pr": 86,
@@ -782,8 +779,7 @@
       "name": "Command-line tool",
       "says": "Settings › Agents links scrawl onto PATH and it always runs the app's current copy; Homebrew links it too.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
-      "note": "Windows gets a scrawl.cmd shim.",
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#agents"]
     },
     {
@@ -792,7 +788,7 @@
       "name": "Agent skill",
       "says": "bunx skills add kitlangton/scrawl teaches an agent to read a paste and use the CLI; scrawl skill prints it.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["skills/scrawl/SKILL.md"]
     },
     {
@@ -801,7 +797,7 @@
       "name": "scrawl zoom",
       "says": "A dense sheet of frames around a time, a phrase that was said, or a numbered mark.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["skills/scrawl/SKILL.md"]
     },
     {
@@ -810,7 +806,7 @@
       "name": "scrawl measure",
       "says": "Exact sizes and gaps from a keyframe: the box under a point, or every box in a region and the gaps between them, in pt and px.",
       "status": "main",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "added": "2026-11-17",
       "docs": ["docs/10-system-design/30-keyframes-and-images"]
     },
@@ -820,7 +816,7 @@
       "name": "inspect and frames",
       "says": "Print summary.md, scrawl.json or the marks; pull plain PNGs of a time range.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["skills/scrawl/SKILL.md"]
     },
     {
@@ -829,7 +825,7 @@
       "name": "send and route",
       "says": "Queue a capture into a session (refusing a different one than recorded without --reroute); see where a URL would route.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["skills/scrawl/SKILL.md", "README.md#sending-captures-of-a-dev-site-to-its-session"]
     },
     {
@@ -838,7 +834,7 @@
       "name": "reprocess",
       "says": "Rebuild a bundle with the current rules, another transcriber, or app state turned on.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#usage"]
     },
     {
@@ -847,7 +843,7 @@
       "name": "Auto-crop playground",
       "says": "scrawl autocrop --serve opens sliders that run the real crop on a capture and copy the settings as JSON.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "docs": ["README.md#auto-crop-screen-captures"]
     },
 
@@ -880,7 +876,6 @@
       "says": "A notarized DMG for Apple silicon, or brew install --cask kitlangton/tap/scrawl.",
       "status": "stable@0.3.4",
       "platforms": ["mac"],
-      "note": "Windows has its own zip.",
       "docs": ["README.md#install", "docs/40-guides/40-release"]
     },
     {
@@ -890,17 +885,8 @@
       "says": "The Mac app updates itself with Sparkle; Check for Updates… is in the menu and Settings › About.",
       "status": "stable@0.3.4",
       "platforms": ["mac"],
-      "note": "On Windows and Linux, Check for Updates… opens the releases page.",
+      "note": "On Linux, Check for Updates… opens the releases page.",
       "docs": ["docs/40-guides/40-release"]
-    },
-    {
-      "id": "windows-zip",
-      "group": "install",
-      "name": "Windows zip",
-      "says": "scrawl.exe for Windows 10 (2004) and later on x64, unsigned, without automatic updates.",
-      "status": "stable@0.3.6",
-      "platforms": ["windows"],
-      "docs": ["README.md#windows", "docs/10-system-design/90-windows"]
     },
     {
       "id": "linux-appimage",
@@ -928,7 +914,7 @@
       "name": "Welcome tour",
       "says": "A welcome, an 11 s demo of ⌥⇧S, one permissions checklist and a first capture; it resumes where any quit left it.",
       "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
+      "platforms": ["mac", "linux"],
       "config": [{ "key": "onboarding", "value": "{…}", "does": "Tour progress; delete it to replay the tour" }],
       "docs": ["README.md#welcome-and-permissions", "docs/10-system-design/70-onboarding-and-settings"]
     },
@@ -939,7 +925,7 @@
       "says": "For Screen Recording and Accessibility, a card flies to System Settings so you drag Scrawl into the list.",
       "status": "stable@0.3.4",
       "platforms": ["mac"],
-      "note": "Windows only asks for the microphone switch; Linux Wayland asks for the input group.",
+      "note": "Linux Wayland asks for the input group.",
       "docs": ["README.md#welcome-and-permissions"]
     },
     {
@@ -961,15 +947,6 @@
       "status": "stable@0.3.4",
       "platforms": ["mac"],
       "docs": ["README.md#install"]
-    },
-    {
-      "id": "windows",
-      "group": "platforms",
-      "name": "Windows",
-      "says": "Windows 10 (2004) and later on x64: the same app, without the iPhone, export, Sparkle or the tab URL.",
-      "status": "stable@0.3.6",
-      "platforms": ["windows"],
-      "docs": ["README.md#windows", "docs/10-system-design/90-windows"]
     },
     {
       "id": "linux",

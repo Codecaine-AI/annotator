@@ -10,16 +10,10 @@
 //! Anything the program says or is given (stdout, stderr, argv, environment, transcript text)
 //! can hold what the user said, so none of it is logged or put in an error: every failure is a
 //! fixed reason, plus an exit status, a signal or a field location such as `words[12].t1`.
-//!
-//! Only Unix runs the program for now. Elsewhere there's no `Program` (`Unusable::Unsupported`),
-//! so recordings use the local engine.
-#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 use std::ffi::OsString;
 use std::io::{ErrorKind, Read};
-#[cfg(unix)]
 use std::os::fd::AsRawFd;
-#[cfg(unix)]
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{ChildStdout, ExitStatus, Stdio};
@@ -68,7 +62,6 @@ pub enum Unusable {
     NotAList,
     NotAbsolute,
     BadTimeout,
-    Unsupported,
 }
 
 impl std::fmt::Display for Unusable {
@@ -78,7 +71,6 @@ impl std::fmt::Display for Unusable {
             Self::NotAList => "transcribeCommand is not a list of strings",
             Self::NotAbsolute => "transcribeCommand[0] is not an absolute path",
             Self::BadTimeout => "transcribeTimeoutSeconds is not a positive number",
-            Self::Unsupported => "the command transcriber only runs on macOS for now",
         })
     }
 }
@@ -127,9 +119,6 @@ impl std::error::Error for Failure {}
 impl Program {
     /// `argv[0]` must be an absolute path; `timeout` replaces the default limit.
     fn new(argv: Vec<String>, timeout: Option<Duration>) -> Result<Self, Unusable> {
-        if cfg!(not(unix)) {
-            return Err(Unusable::Unsupported);
-        }
         let program = argv.first().ok_or(Unusable::NotAList)?;
         if !Path::new(program).is_absolute() {
             return Err(Unusable::NotAbsolute);
@@ -213,7 +202,6 @@ impl Program {
     /// The program is reaped only after any signal to its group: until then its pid (a zombie
     /// once it exits) keeps the group id from being reused, so the kill can't reach another
     /// process. Its exit is watched with `waitid(WNOWAIT)`, which doesn't reap.
-    #[cfg(unix)]
     fn run(&self, wav: &Path, limit: Duration) -> Result<Vec<u8>, Failure> {
         let deadline = Instant::now() + limit;
         let mut child = std::process::Command::new(&self.argv[0])
@@ -293,15 +281,9 @@ impl Program {
             stop => stop,
         })
     }
-
-    #[cfg(not(unix))]
-    fn run(&self, _wav: &Path, _limit: Duration) -> Result<Vec<u8>, Failure> {
-        unreachable!("there's no Program off Unix (Program::new)")
-    }
 }
 
 /// Makes our end of the program's stdout nonblocking.
-#[cfg(unix)]
 fn nonblocking(pipe: &ChildStdout) -> bool {
     let fd = pipe.as_raw_fd();
     // SAFETY: `fd` is open for as long as `pipe` is borrowed.
@@ -328,7 +310,6 @@ fn drain(pipe: &mut ChildStdout, output: &mut Vec<u8>) -> std::io::Result<bool> 
 }
 
 /// Waits up to `timeout` for the pipe to have data or close.
-#[cfg(unix)]
 fn readable(pipe: &ChildStdout, timeout: Duration) {
     let mut poll = libc::pollfd {
         fd: pipe.as_raw_fd(),
@@ -343,7 +324,6 @@ fn readable(pipe: &ChildStdout, timeout: Duration) {
 }
 
 /// Whether the program has exited, leaving it unreaped.
-#[cfg(unix)]
 fn has_exited(pid: libc::pid_t) -> std::io::Result<bool> {
     loop {
         // SAFETY: `info` is a zeroed `siginfo_t` that `waitid` fills in.
@@ -369,7 +349,6 @@ fn has_exited(pid: libc::pid_t) -> std::io::Result<bool> {
 }
 
 /// Kills the program's process group. Only call it before the program is reaped (`run`).
-#[cfg(unix)]
 fn kill_group(pid: libc::pid_t) {
     // SAFETY: plain syscall; the group id is the program's pid (`process_group(0)`).
     unsafe {
@@ -377,7 +356,6 @@ fn kill_group(pid: libc::pid_t) {
     }
 }
 
-#[cfg(unix)]
 fn ended(status: ExitStatus) -> Failure {
     match (status.code(), status.signal()) {
         (Some(code), _) => Failure::Exit(code),
@@ -537,7 +515,7 @@ fn milliseconds(value: &Value) -> Option<u64> {
     })
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::{TranscriptSegment, WordTiming};
@@ -1311,19 +1289,5 @@ exit 0"#,
         for line in &said {
             assert!(!line.contains("SECRET"), "{line}");
         }
-    }
-}
-
-#[cfg(all(test, not(unix)))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn there_is_no_program_off_unix() {
-        let program = std::env::temp_dir().join("whisper-scrawl");
-        assert_eq!(
-            Program::new(vec![program.to_string_lossy().into_owned()], None),
-            Err(Unusable::Unsupported)
-        );
     }
 }

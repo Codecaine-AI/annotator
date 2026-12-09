@@ -172,7 +172,6 @@ fn format_menu_moment(at: Moment, now: Moment) -> String {
     }
 }
 
-#[cfg(unix)]
 fn moment(epoch_ms: u64) -> Option<Moment> {
     let secs = libc::time_t::try_from(epoch_ms / 1_000).ok()?;
     // SAFETY: `localtime_r` writes only into `tm`, which outlives the call.
@@ -184,31 +183,6 @@ fn moment(epoch_ms: u64) -> Option<Moment> {
         day: tm.tm_mday as u32,
         hour: tm.tm_hour as u32,
         minute: tm.tm_min as u32,
-    })
-}
-
-/// UTC on platforms without `localtime_r`.
-#[cfg(not(unix))]
-fn moment(epoch_ms: u64) -> Option<Moment> {
-    let secs = epoch_ms / 1_000;
-    let days = (secs / 86_400) as i64;
-    let rem = secs % 86_400;
-    // Howard Hinnant's civil_from_days.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let year = (yoe + era * 400 + i64::from(month <= 2)) as i32;
-    Some(Moment {
-        year,
-        month: month - 1,
-        day,
-        hour: (rem / 3_600) as u32,
-        minute: (rem % 3_600 / 60) as u32,
     })
 }
 

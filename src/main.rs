@@ -3,15 +3,9 @@ mod app_identity;
 mod appshot;
 mod audio;
 mod autocrop;
-// Windows looks elements up through UI Automation (`win/uia.rs`); other systems have no lookup.
 mod autocrop_lab;
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows")),
-    path = "ax_other.rs"
-)]
 mod ax;
 mod capture;
-#[cfg_attr(target_os = "windows", path = "win/command_line.rs")]
 mod command_line;
 mod command_transcriber;
 mod deepgram;
@@ -20,7 +14,6 @@ mod export;
 #[cfg(test)]
 mod feature_map;
 mod handoff;
-#[cfg_attr(target_os = "windows", path = "win/helper.rs")]
 mod helper;
 mod hex;
 mod history;
@@ -28,7 +21,6 @@ mod icons;
 mod inbox;
 mod ingest_http;
 mod keyframes;
-#[cfg(target_os = "macos")]
 mod laser_overlay;
 mod live_audio;
 mod live_transcribe;
@@ -37,13 +29,11 @@ mod mic;
 mod model;
 mod native;
 mod onboarding;
-mod onboarding_window;
 mod page;
 mod paste_xml;
 mod pause;
 mod phone;
-// Lowers the output volume while recording on macOS; elsewhere a no-op.
-#[cfg_attr(not(target_os = "macos"), path = "win/playback.rs")]
+// Lowers the output volume while recording.
 mod playback;
 mod privacy;
 mod recover;
@@ -52,17 +42,13 @@ mod retention;
 mod routing;
 mod screens;
 mod settings;
-mod settings_window;
 mod shortcut;
 mod sketch;
-#[cfg(target_os = "macos")]
 mod sparkle;
 mod speech_model;
 mod transcribe;
 mod ui;
 mod web;
-#[cfg(target_os = "windows")]
-mod win;
 mod windows;
 mod zoom;
 
@@ -1367,7 +1353,6 @@ pub fn build_bundle_from_parts(
         BundleOutput::Prepared(prep) => {
             std::fs::create_dir_all(bundle_dir.join("frames"))
                 .with_context(|| format!("could not create {}", bundle_dir.display()))?;
-            #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 let _ =
@@ -1656,11 +1641,7 @@ fn main() -> Result<()> {
         Some(command) => command,
         // `scrawl` typed in a terminal (on PATH through Settings › Agents or Homebrew) would
         // start a second menu-bar app. macOS opens the app with stdin on /dev/null.
-        // On Windows `scrawl.exe` is a console program and Explorer gives it a console too, so a
-        // bare launch always starts the app.
-        None if cfg!(target_os = "macos")
-            && std::io::IsTerminal::is_terminal(&std::io::stdin()) =>
-        {
+        None if std::io::IsTerminal::is_terminal(&std::io::stdin()) => {
             <Cli as clap::CommandFactory>::command().print_help()?;
             return Ok(());
         }
@@ -1671,11 +1652,6 @@ fn main() -> Result<()> {
     };
     match command {
         Command::App { record, iphone } => {
-            #[cfg(target_os = "windows")]
-            {
-                win::shell::release_own_console();
-                win::shell::wait_for_relauncher();
-            }
             ui::run_app(None, record, iphone, None);
             Ok(())
         }

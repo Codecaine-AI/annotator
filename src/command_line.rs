@@ -66,12 +66,6 @@ pub enum State {
     Nowhere,
 }
 
-#[cfg(not(unix))]
-fn writable(_dir: &Path) -> bool {
-    false
-}
-
-#[cfg(unix)]
 fn writable(dir: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let Ok(path) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else {
@@ -155,14 +149,8 @@ pub fn install(places: &Places) -> Result<PathBuf> {
     Ok(link)
 }
 
-#[cfg(unix)]
 fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)
-}
-
-#[cfg(not(unix))]
-fn symlink(_target: &Path, _link: &Path) -> std::io::Result<()> {
-    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 /// Removes the link Install made (or a stale one). Anything that isn't a link to Scrawl stays.
@@ -195,7 +183,7 @@ pub fn usually_on_path(link: &Path) -> bool {
     })
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -275,7 +263,6 @@ mod tests {
         assert!(usually_on_path(Path::new("/opt/homebrew/bin/scrawl")));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_read_only_folder_is_skipped() {
         use std::os::unix::fs::PermissionsExt;

@@ -9,7 +9,6 @@
 //! from a `transcribe-stream` that's thrown away when the recording stops (`live_transcribe`).
 
 // Only the native (macOS) capsule draws the waveform and the words.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -29,7 +28,7 @@ const LOUD_DB: f32 = -12.0;
 /// Whether recordings should show what the microphone hears. Reads the config, so once per
 /// recording, never per frame.
 pub fn wanted() -> bool {
-    cfg!(target_os = "macos") && crate::handoff::live_audio()
+    crate::handoff::live_audio()
 }
 
 /// Whether the words show too, under the waveform. Reads the config, so once per recording.
@@ -42,7 +41,7 @@ pub fn captions_possible() -> bool {
 /// The words come from an Apple Speech stream of their own (`transcribe-stream`), so they show
 /// with any transcriber; they sit under the waveform, so they need it on.
 fn captions_possible_in(config: &crate::handoff::Config) -> bool {
-    cfg!(target_os = "macos") && config.shows_live_audio() && config.shows_live_words()
+    config.shows_live_audio() && config.shows_live_words()
 }
 
 /// What a recording shares with the capsule.
@@ -470,11 +469,7 @@ mod tests {
             let on = config(&format!(
                 r#"{{"transcriber": "{engine}", "liveWords": true}}"#
             ));
-            assert_eq!(
-                captions_possible_in(&on),
-                cfg!(target_os = "macos"),
-                "{engine}"
-            );
+            assert!(captions_possible_in(&on), "{engine}");
             let off = config(&format!(
                 r#"{{"transcriber": "{engine}", "liveWords": false}}"#
             ));
