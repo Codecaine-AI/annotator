@@ -31,6 +31,10 @@
         "l-k-cancel",
         "l-k-change",
         "p-keys-more",
+        "h-trigger",
+        "p-trigger",
+        "l-trig-where",
+        "l-trig-rules",
         "h-what",
         "p-what",
         "t-what",
@@ -1180,6 +1184,262 @@
         },
         {
           "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "h-trigger": {
+      "id": "h-trigger",
+      "type": "heading",
+      "props": {
+        "level": 3
+      },
+      "text": [
+        {
+          "insert": "Adding a Start Trigger"
+        }
+      ],
+      "children": []
+    },
+    "p-trigger": {
+      "id": "p-trigger",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "capture::Trigger",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " is what starts a Record. Today it has one variant, "
+        },
+        {
+          "insert": "Trigger::Chord",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", which holds the Record "
+        },
+        {
+          "insert": "ShortcutConfig",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". The config still stores it as "
+        },
+        {
+          "insert": "shortcuts.record",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", and "
+        },
+        {
+          "insert": "settings::Shortcuts::trigger",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " reads it."
+        }
+      ],
+      "children": []
+    },
+    "l-trig-where": {
+      "id": "l-trig-where",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Where a new variant goes",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "l-trig-where-1",
+        "l-trig-where-2",
+        "l-trig-where-3"
+      ]
+    },
+    "l-trig-where-1": {
+      "id": "l-trig-where-1",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Add the variant to "
+        },
+        {
+          "insert": "Trigger",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/capture.rs",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". The compiler then names each match that must handle it, such as "
+        },
+        {
+          "insert": "label",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "chord",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and "
+        },
+        {
+          "insert": "matches_key",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "l-trig-where-2": {
+      "id": "l-trig-where-2",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Add its listener to the key tap in "
+        },
+        {
+          "insert": "src/capture/macos.rs",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", which calls "
+        },
+        {
+          "insert": "emit_capture_shortcut",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". A variant with no chord registers no Carbon hotkey."
+        }
+      ],
+      "children": []
+    },
+    "l-trig-where-3": {
+      "id": "l-trig-where-3",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Give it a config key in "
+        },
+        {
+          "insert": "settings::Shortcuts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and its own Settings editor. The Record row edits a chord only."
+        }
+      ],
+      "children": []
+    },
+    "l-trig-rules": {
+      "id": "l-trig-rules",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Rules for a new trigger",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "l-trig-rules-1",
+        "l-trig-rules-2",
+        "l-trig-rules-3"
+      ]
+    },
+    "l-trig-rules-1": {
+      "id": "l-trig-rules-1",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "A modifier-only or double-tap trigger must use the key tap. It works only with the Accessibility grant."
+        }
+      ],
+      "children": []
+    },
+    "l-trig-rules-2": {
+      "id": "l-trig-rules-2",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "It must not clash with the draw modifier ⇧, which inks, or with Transcriber's Right Option."
+        }
+      ],
+      "children": []
+    },
+    "l-trig-rules-3": {
+      "id": "l-trig-rules-3",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Hold-to-record was rejected. A held key fights ⇧ ink and keeps one hand busy for the whole recording."
         }
       ],
       "children": []

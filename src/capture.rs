@@ -258,6 +258,41 @@ impl ShortcutKind {
     }
 }
 
+/// What starts a Record. Today only a key chord (⌥⇧S): a global hotkey (Carbon
+/// `RegisterEventHotKey`, Windows `RegisterHotKey`) that the key tap or hook also matches.
+/// A new kind, such as a double-tapped modifier or a lone F13, is a new variant here plus its
+/// listener on the platform's key tap (docs `10-capture`, "Adding a start trigger").
+/// The config stores it as `shortcuts.record` (`settings::Shortcuts::trigger`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Trigger {
+    Chord(ShortcutConfig),
+}
+
+impl Trigger {
+    /// As the menu, Settings and the capsule show it: `⌥⇧S`.
+    pub fn label(&self) -> &str {
+        match self {
+            Self::Chord(cfg) => &cfg.label,
+        }
+    }
+
+    /// The chord to register as a global hotkey, when the trigger is one.
+    pub fn chord(&self) -> Option<&ShortcutConfig> {
+        match self {
+            Self::Chord(cfg) => Some(cfg),
+        }
+    }
+
+    /// Whether a key press that the key tap, hook or an Annotator window saw starts a Record.
+    pub fn matches_key(&self, keycode: u16, cmd: bool, ctrl: bool, alt: bool, shift: bool) -> bool {
+        match self {
+            Self::Chord(cfg) => {
+                is_capture_shortcut(cfg, layout_s_keycode(), keycode, cmd, ctrl, alt, shift)
+            }
+        }
+    }
+}
+
 impl ShortcutConfig {
     /// ⌥⇧S, or ⌃⌥S in Annotator Dev (`app_identity`).
     pub fn default_record() -> Self {
@@ -906,8 +941,8 @@ pub struct SharedCaptureTelemetry {
     pub selecting: AtomicBool,
     pub shift_held: AtomicBool,
     pub capture_mode: AtomicU64,
-    /// The record shortcut (`crate::settings` loads and saves it).
-    pub shortcut: Mutex<ShortcutConfig>,
+    /// What starts a Record (`crate::settings` loads and saves it).
+    pub trigger: Mutex<Trigger>,
 
     /// Undo, the draw modifier and the cancel key, as Settings shows them.
     controls: Mutex<crate::settings::Shortcuts>,
@@ -1055,7 +1090,7 @@ impl SharedCaptureTelemetry {
             undo_combo: AtomicU64::new(pack_undo(&shortcuts.undo)),
             draw_mask: AtomicU32::new(shortcuts.draw.carbon()),
             cancel_key: AtomicU32::new(shortcuts.cancel.key_code()),
-            shortcut: Mutex::new(shortcuts.record.clone()),
+            trigger: Mutex::new(shortcuts.trigger()),
 
             controls: Mutex::new(shortcuts),
             shortcuts_paused: AtomicBool::new(false),
@@ -1133,6 +1168,7 @@ impl SharedCaptureTelemetry {
     }
 
 
+    /// Whether a key press starts a Record (`Trigger::matches_key`).
     pub fn matches_shortcut(
         &self,
         keycode: u16,
@@ -1141,17 +1177,12 @@ impl SharedCaptureTelemetry {
         alt: bool,
         shift: bool,
     ) -> bool {
-        let cfg = self
-            .shortcut
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        is_capture_shortcut(&cfg, layout_s_keycode(), keycode, cmd, ctrl, alt, shift)
+        self.trigger().matches_key(keycode, cmd, ctrl, alt, shift)
     }
 
-    /// The record shortcut as registered.
-    pub fn shortcut(&self) -> ShortcutConfig {
-        self.shortcut
+    /// What starts a Record, as registered.
+    pub fn trigger(&self) -> Trigger {
+        self.trigger
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
@@ -1159,8 +1190,9 @@ impl SharedCaptureTelemetry {
 
     /// All four controls: Record as registered, the other three as last set.
     pub fn controls(&self) -> crate::settings::Shortcuts {
+        let Trigger::Chord(record) = self.trigger();
         crate::settings::Shortcuts {
-            record: self.shortcut(),
+            record,
             ..self
                 .controls
                 .lock()

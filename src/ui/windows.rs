@@ -621,7 +621,7 @@ fn tray_icon_image() -> Option<tray_icon::Icon> {
 fn record_title() -> String {
     format!(
         "Record Screen\t{}",
-        crate::settings::Shortcuts::load().record.label
+        crate::settings::Shortcuts::load().trigger().label()
     )
 }
 

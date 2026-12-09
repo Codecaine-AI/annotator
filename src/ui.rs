@@ -1427,12 +1427,7 @@ impl ScrawlCoordinator {
     }
 
     pub fn shortcut_label(&self) -> String {
-        self.telemetry
-            .shortcut
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .label
-            .clone()
+        self.telemetry.trigger().label().to_owned()
     }
 
     pub fn set_review_bundle(&mut self, bundle: (PathBuf, ScrawlBundle), status: Option<String>) {
@@ -1941,7 +1936,7 @@ impl ScrawlCoordinator {
                 keys: Keys {
                     cancel: format!("{cancel_key} {cancel_key}"),
                     pause: cancel_key,
-                    finish: controls.record.label.clone(),
+                    finish: controls.trigger().label().to_owned(),
                 },
                 paused,
             },
