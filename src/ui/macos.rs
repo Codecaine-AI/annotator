@@ -481,12 +481,24 @@ objc2::define_class!(
                 let _ = self.ivars().sender.try_send(MenuAction::OpenInbox(path));
             }
         }
+
+        #[unsafe(method(copyRecentCapture:))]
+        fn copy_recent_capture(&self, sender: &NSMenuItem) {
+            let path = sender
+                .representedObject()
+                .and_then(|object| object.downcast::<NSString>().ok())
+                .map(|path| PathBuf::from(path.to_string()));
+            if let Some(path) = path {
+                let _ = self.ivars().sender.try_send(MenuAction::CopyRecent(path));
+            }
+        }
     }
 
     unsafe impl NSMenuDelegate for ScrawlMenuTarget {
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, menu: &NSMenu) {
             rebuild_inbox_menu_items(menu, self);
+            rebuild_recent_captures(menu, self);
             if let Some(item) = menu.itemWithTag(RECORD_MENU_TAG) {
                 item.setTitle(&NSString::from_str(&record_menu_title()));
             }
@@ -501,6 +513,49 @@ objc2::define_class!(
 const INBOX_MENU_TAG: isize = 0x5c4a;
 /// Tag on **Export Last Capture as Video…**, shown only with `"videoExport": true`.
 const EXPORT_VIDEO_MENU_TAG: isize = 0x5c4e;
+/// Tag on **Recent Captures**, whose submenu is rebuilt on each open.
+const RECENT_MENU_TAG: isize = 0x5c4f;
+/// Rows in the Recent Captures submenu.
+const RECENT_CAPTURES: usize = 5;
+
+/// Fills **Recent Captures** with the newest captures, read fresh from disk. A click copies that
+/// capture to the clipboard. The item hides when there are no captures.
+fn rebuild_recent_captures(menu: &NSMenu, target: &ScrawlMenuTarget) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let Some(item) = menu.itemWithTag(RECENT_MENU_TAG) else {
+        return;
+    };
+    let now = crate::now_epoch_ms();
+    let rows = crate::history::recent(
+        &crate::handoff::default_captures_dir(),
+        now,
+        RECENT_CAPTURES,
+    );
+    item.setHidden(rows.is_empty());
+    let submenu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("Recent Captures"));
+    for row in &rows {
+        let entry = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                NSMenuItem::alloc(mtm),
+                &NSString::from_str(&row.menu_label(now)),
+                Some(sel!(copyRecentCapture:)),
+                &NSString::new(),
+            )
+        };
+        unsafe {
+            entry.setTarget(Some(target));
+            entry.setRepresentedObject(Some(&NSString::from_str(&row.dir.display().to_string())));
+        }
+        entry.setToolTip(Some(&NSString::from_str(
+            "Copy to the clipboard, then paste with ⌘V",
+        )));
+        submenu.addItem(&entry);
+    }
+    item.setSubmenu(Some(&submenu));
+}
+
 /// Tag on **Record Screen**, whose title carries the record shortcut.
 const RECORD_MENU_TAG: isize = 0x5c4d;
 
@@ -658,6 +713,17 @@ pub(super) fn install_status_bar() -> Option<flume::Receiver<MenuAction>> {
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     add("Open Latest Capture", sel!(openLatest:));
     add("History…", sel!(openHistory:));
+    let recent = unsafe {
+        NSMenuItem::initWithTitle_action_keyEquivalent(
+            NSMenuItem::alloc(mtm),
+            &NSString::from_str("Recent Captures"),
+            None,
+            &NSString::new(),
+        )
+    };
+    recent.setTag(RECENT_MENU_TAG);
+    recent.setHidden(true);
+    menu.addItem(&recent);
     add("Export Last Capture as Video…", sel!(exportVideo:));
     if let Some(item) = menu.itemAtIndex(menu.numberOfItems() - 1) {
         item.setTag(EXPORT_VIDEO_MENU_TAG);

@@ -431,6 +431,8 @@ enum MenuAction {
     OpenLatest,
     History,
     OpenInbox(PathBuf),
+    /// Puts a past capture on the clipboard (status menu, Recent Captures).
+    CopyRecent(PathBuf),
     ExportVideo,
     Settings,
     CheckForUpdates,
@@ -440,6 +442,28 @@ enum MenuAction {
 /// Text beside the menu bar icon while a video export runs (`None` goes back to the inbox count).
 static EXPORT_STATUS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static EXPORTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Shows `text` beside the menu bar icon for two seconds, unless a video export owns it.
+fn flash_status(text: &'static str) {
+    use std::sync::atomic::Ordering;
+    if EXPORTING.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Ok(mut status) = EXPORT_STATUS.lock() {
+        *status = Some(text.to_owned());
+    }
+    let _ = std::thread::Builder::new()
+        .name("scrawl-status".into())
+        .spawn(move || {
+            std::thread::sleep(Duration::from_secs(2));
+            if let Ok(mut status) = EXPORT_STATUS.lock()
+                && status.as_deref() == Some(text)
+                && !EXPORTING.load(Ordering::SeqCst)
+            {
+                *status = None;
+            }
+        });
+}
 
 /// Exports the newest bundle to `~/Movies/Scrawl/<name>.mp4` off the main thread, reporting
 /// through `EXPORT_STATUS`, then reveals the file in Finder.
@@ -5314,12 +5338,15 @@ impl Render for TooltipText {
 }
 
 /// Every capture in the captures folder, newest first (`crate::history`). Double-click or Return
-/// opens one in the Review window, playing its video when it still has one.
+/// opens one in the Review window, playing its video when it still has one. Copy or ⌘C puts the
+/// selected one on the clipboard.
 pub struct HistoryWindow {
     coordinator: Entity<ScrawlCoordinator>,
     focus: FocusHandle,
     rows: Vec<crate::history::HistoryEntry>,
     selected: usize,
+    /// The last Copy's result, such as "Copied ✓" or "Copy failed: …".
+    status: Option<String>,
 }
 
 const HISTORY_DATE_W: f32 = 150.0;
@@ -5333,6 +5360,7 @@ impl HistoryWindow {
             focus,
             rows: Vec::new(),
             selected: 0,
+            status: None,
         };
         window.refresh();
         window
@@ -5365,6 +5393,22 @@ impl HistoryWindow {
             cx.notify();
         });
         cx.defer(move |cx| open_review_window(&coordinator, cx));
+    }
+
+    /// Puts the selected capture on the clipboard, like the Review window's Copy.
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        let Some(dir) = self.rows.get(self.selected).map(|row| row.dir.clone()) else {
+            return;
+        };
+        let res = crate::handoff::copy_bundle_to_clipboard(&dir);
+        self.status = Some(match &res {
+            Ok(()) => "Copied ✓".into(),
+            Err(e) => format!("Copy failed: {e}"),
+        });
+        if res.is_ok() {
+            self.coordinator
+                .update(cx, |coord, _| coord.mark_handled(&dir));
+        }
     }
 }
 
@@ -5408,8 +5452,9 @@ impl Render for HistoryWindow {
                 .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
                     if event.click_count() >= 2 {
                         this.open(i, cx);
-                    } else {
+                    } else if this.selected != i {
                         this.selected = i;
+                        this.status = None;
                     }
                     cx.notify();
                 }))
@@ -5468,11 +5513,16 @@ impl Render for HistoryWindow {
                 match key {
                     "escape" => window.remove_window(),
                     "w" if mods.secondary() => window.remove_window(),
-                    "up" => this.selected = this.selected.saturating_sub(1),
+                    "up" => {
+                        this.selected = this.selected.saturating_sub(1);
+                        this.status = None;
+                    }
                     "down" => {
-                        this.selected = (this.selected + 1).min(this.rows.len().saturating_sub(1))
+                        this.selected = (this.selected + 1).min(this.rows.len().saturating_sub(1));
+                        this.status = None;
                     }
                     "enter" => this.open(this.selected, cx),
+                    "c" if mods.secondary() => this.copy(cx),
                     _ => return,
                 }
                 cx.stop_propagation();
@@ -5509,6 +5559,41 @@ impl Render for HistoryWindow {
                             .text_color(rgb(MUTED_COLOR))
                             .child("Newest first"),
                     )
+                    .when_some(
+                        self.status.clone().filter(|s| s != "Copied ✓"),
+                        |d, status| {
+                            d.child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(12.0))
+                                    .text_color(rgb(MUTED_COLOR))
+                                    .child(status),
+                            )
+                        },
+                    )
+                    .when(!empty, |d| {
+                        let copied = self.status.as_deref() == Some("Copied ✓");
+                        d.child(
+                            hint_button(
+                                "history-copy",
+                                if copied { "Copied" } else { "Copy" },
+                                Some(
+                                    if cfg!(target_os = "macos") {
+                                        "⌘C"
+                                    } else {
+                                        "Ctrl+C"
+                                    }
+                                    .to_owned(),
+                                ),
+                                true,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.copy(cx);
+                                cx.notify();
+                            })),
+                        )
+                    })
                     .children(platform::caption_buttons()),
             )
             .child(
@@ -5789,6 +5874,19 @@ pub fn run_app(
                                     if opened {
                                         open_review_window(&loop_coord, cx);
                                     }
+                                }
+                                MenuAction::CopyRecent(path) => {
+                                    let res = crate::handoff::copy_bundle_to_clipboard(&path);
+                                    if let Err(error) = &res {
+                                        scrawl_log(format!("Copy capture failed: {error:#}"));
+                                    } else {
+                                        loop_coord.update(cx, |coord, _| coord.mark_handled(&path));
+                                    }
+                                    flash_status(if res.is_ok() {
+                                        "Copied"
+                                    } else {
+                                        "Copy failed"
+                                    });
                                 }
                                 MenuAction::ExportVideo => start_video_export(),
                                 MenuAction::Settings => {

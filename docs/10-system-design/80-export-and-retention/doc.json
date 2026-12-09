@@ -51,6 +51,10 @@
         "h-review",
         "img-review",
         "review-lead",
+        "h-copy",
+        "copy-lead",
+        "copy-1",
+        "copy-2",
         "review-1",
         "review-2",
         "review-3",
@@ -1487,6 +1491,129 @@
       ],
       "children": []
     },
+    "h-copy": {
+      "id": "h-copy",
+      "type": "heading",
+      "props": {
+        "level": 3
+      },
+      "text": [
+        {
+          "insert": "Copy a Past Capture"
+        }
+      ],
+      "children": []
+    },
+    "copy-lead": {
+      "id": "copy-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Two places put an older capture on the clipboard through "
+        },
+        {
+          "insert": "handoff::copy_bundle_to_clipboard",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". The user then pastes it with a normal ⌘V. Each copy also marks an iPhone capture as handled."
+        }
+      ],
+      "children": []
+    },
+    "copy-1": {
+      "id": "copy-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Recent Captures",
+          "attributes": {
+            "bold": true
+          }
+        },
+        {
+          "insert": " in the menu lists the 5 newest captures, such as "
+        },
+        {
+          "insert": "2:41 PM · Chrome → Ghostty",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". A click copies that capture."
+        }
+      ],
+      "children": [
+        "copy-1a",
+        "copy-1b"
+      ]
+    },
+    "copy-1a": {
+      "id": "copy-1a",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "history::recent",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " builds the list on each menu open. It reads the manifests of the newest folders only, so the menu stays fast."
+        }
+      ],
+      "children": []
+    },
+    "copy-1b": {
+      "id": "copy-1b",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The item hides when the captures folder holds no readable capture. Copied or Copy failed shows beside the menu bar icon for 2 s."
+        }
+      ],
+      "children": []
+    },
+    "copy-2": {
+      "id": "copy-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The History window's "
+        },
+        {
+          "insert": "Copy",
+          "attributes": {
+            "bold": true
+          }
+        },
+        {
+          "insert": " button and ⌘C copy the selected row. Return and double-click still open Review."
+        }
+      ],
+      "children": [
+        "copy-2a"
+      ]
+    },
+    "copy-2a": {
+      "id": "copy-2a",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The button reads Copied after a copy. A failed copy shows its error in the header."
+        }
+      ],
+      "children": []
+    },
     "review-1": {
       "id": "review-1",
       "type": "list-item",
@@ -2498,7 +2625,16 @@
           }
         },
         {
-          "insert": " flags above try a pass on a real folder."
+          "insert": " flags above try a pass on a real folder. "
+        },
+        {
+          "insert": "cargo test history::",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " covers the History rows and the Recent Captures list."
         }
       ],
       "children": []
