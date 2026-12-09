@@ -386,29 +386,11 @@
                 "attributes": {
                   "code": true
                 }
-              },
-              {
-                "insert": ", "
-              },
-              {
-                "insert": "⌥⇧V",
-                "attributes": {
-                  "code": true
-                }
               }
             ],
             [
               {
                 "insert": "Alt+Shift+S",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
-                "insert": ", "
-              },
-              {
-                "insert": "Alt+Shift+V",
                 "attributes": {
                   "code": true
                 }
@@ -568,7 +550,7 @@
           }
         },
         {
-          "insert": " registers Record and Paste with "
+          "insert": " registers Record with "
         },
         {
           "insert": "RegisterHotKey",
@@ -798,7 +780,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Settings › General on Windows records Record, Paste and Undo as combinations of Ctrl, Alt, Win and Shift. It has no Draw or Cancel rows, so those keep their defaults or the config file's values. "
+          "insert": "Settings › General on Windows records Record and Undo as combinations of Ctrl, Alt, Win and Shift. It has no Draw or Cancel rows, so those keep their defaults or the config file's values. "
         },
         {
           "insert": "settings::validate",
@@ -820,7 +802,7 @@
       },
       "text": [
         {
-          "insert": "Ctrl with one key, because apps use those, for Record and Paste."
+          "insert": "Ctrl with one key, because apps use those, for Record."
         }
       ],
       "children": []
@@ -2440,7 +2422,7 @@
           }
         },
         {
-          "insert": "'s text on Windows. So a Ctrl+V you press yourself drops the contact sheet, and only the Paste chip and the paste shortcut paste the image first. The paste itself is on "
+          "insert": "'s text. Press Ctrl+V in the agent. The text names the contact sheet by its absolute path, and Copy image puts the PNG on the clipboard. The paste itself is on "
         },
         {
           "insert": "Capture Bundle and Paste",

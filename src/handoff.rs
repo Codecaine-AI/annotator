@@ -261,46 +261,15 @@ pub fn copy_bundle_to_clipboard(bundle_dir: &Path) -> Result<()> {
     copy_string_to_clipboard(&crate::sketch::summary_markdown(&bundle, &directory))
 }
 
-/// Pastes both the contact-sheet image and the transcript/keyframe text into the active app
-/// as a two-step sequence (`⌘V` image, then `⌘V` text; Ctrl+V on Windows). If `click_target` is
-/// provided (from dragging the Paste chip onto a window/input), clicks at that screen coordinate
-/// first to focus it.
+/// Puts the bundle's contact sheet on the clipboard as a PNG (Copy image). The text paste
+/// already names the sheet by path; this is for an app that takes an image but not a path.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-pub fn paste_bundle_at_target(bundle_dir: &Path, click_target: Option<[f32; 2]>) -> Result<()> {
-    if let Some([x, y]) = click_target {
-        crate::capture::post_synthetic_click(f64::from(x), f64::from(y));
-        std::thread::sleep(std::time::Duration::from_millis(65));
-    } else {
-        crate::capture::ensure_external_app_active();
-    }
-    paste_bundle_image_and_text(bundle_dir)
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub fn paste_bundle_image_and_text(bundle_dir: &Path) -> Result<()> {
+pub fn copy_contact_sheet_to_clipboard(bundle_dir: &Path) -> Result<()> {
     let (directory, bundle) = load_bundle(bundle_dir)?;
     let sheet_path = directory.join(&bundle.contact_sheet);
-    let image = fs::read(&sheet_path).context("Could not read contact sheet")?;
-    let summary = crate::sketch::summary_markdown(&bundle, &directory);
-
-    crate::capture::wait_for_modifiers_released(350);
-
-    if crate::capture::is_frontmost_terminal() {
-        // In terminals (Ghostty / OpenCode TUI / Claude Code), pasting the image path first
-        // resolves and attaches `[Image 1]`, and the second paste inserts the text summary.
-        copy_string_to_clipboard(&sheet_path.display().to_string())?;
-    } else {
-        // In GUI apps (OpenCode Desktop, Slack, Linear, browsers), PNG-only attaches the image.
-        copy_png_to_clipboard(&image)?;
-    }
-    std::thread::sleep(std::time::Duration::from_millis(20));
-    crate::capture::post_synthetic_cmd_v();
-
-    std::thread::sleep(std::time::Duration::from_millis(160));
-    copy_string_to_clipboard(&summary)?;
-    std::thread::sleep(std::time::Duration::from_millis(20));
-    crate::capture::post_synthetic_cmd_v();
-    Ok(())
+    let image = fs::read(&sheet_path)
+        .with_context(|| format!("Could not read {}", sheet_path.display()))?;
+    copy_png_to_clipboard(&image)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -309,13 +278,8 @@ pub fn copy_bundle_to_clipboard(_bundle_dir: &Path) -> Result<()> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn paste_bundle_image_and_text(_bundle_dir: &Path) -> Result<()> {
-    bail!("Image and text paste handoff requires macOS or Windows")
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn paste_bundle_at_target(_bundle_dir: &Path, _click_target: Option<[f32; 2]>) -> Result<()> {
-    bail!("Image and text paste handoff requires macOS or Windows")
+pub fn copy_contact_sheet_to_clipboard(_bundle_dir: &Path) -> Result<()> {
+    bail!("Copying an image requires macOS or Windows")
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1458,7 +1422,7 @@ pub fn send_bundle_to_session(bundle_dir: &Path, session: &str) -> Result<()> {
     let quoted_directory = shell_quote(&directory.to_string_lossy());
     let contact_sheet = directory.join(&bundle.contact_sheet);
     let text = format!(
-        "{}\n\nThe contact sheet is attached ({}); read {} for timestamped transcript, marks, and interactions.\nTo look closely at a moment (an animation, a glitch, what the narration points at), run:\nscrawl zoom {} --at <M:SS or \"a phrase that was said\"> [--span 2] [--frames 12]\nIt saves a dense contact sheet of that moment with each frame's time and prints what was said; open the PNG before acting on the feedback. This capture is {} ms long.",
+        "{}\n\nThe contact sheet named above is also attached here ({}). Read {} for timestamped transcript, marks, and interactions.\nTo look closely at a moment (an animation, a glitch, what the narration points at), run:\nscrawl zoom {} --at <M:SS or \"a phrase that was said\"> [--span 2] [--frames 12]\nIt saves a dense contact sheet of that moment with each frame's time and prints what was said; open the PNG before acting on the feedback. This capture is {} ms long.",
         summary.trim_end(),
         contact_sheet.display(),
         directory.join("scrawl.json").display(),

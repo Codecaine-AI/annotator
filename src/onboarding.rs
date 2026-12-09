@@ -40,7 +40,7 @@ pub enum Permission {
 impl Permission {
     /// What a capture needs, in the order the checklist shows them. Screen Recording comes first
     /// because it's the one that may relaunch Scrawl. Accessibility drives the key event tap
-    /// (⌘Z, Esc) and ⌥⇧V's paste. Camera is asked for when first used.
+    /// (⌘Z, Esc, ⇧-draw click blocking). Camera is asked for when first used.
     pub const REQUIRED: [Permission; 3] = [
         Permission::ScreenRecording,
         Permission::Microphone,
@@ -890,7 +890,7 @@ impl Session {
         let mut command = Command::new(crate::helper::path()?);
         command
             .args(["onboarding", "--shortcut", shortcut, "--paste"])
-            .arg(crate::settings::paste_label())
+            .arg(crate::capture::system_paste_label())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -1669,7 +1669,7 @@ mod tests {
             tick(&mut flow, &camera, 100 + AUTO_ADVANCE_MS),
             Effect::Close
         );
-        // ⌥⇧V after Accessibility was turned off asks for just that row.
+        // ⌥⇧S after Accessibility was turned off asks for just that row.
         let mut flow = Flow::fix(vec![Accessibility], Some(grants(&[])));
         assert_eq!(flow.on(Input::Later), Effect::Close);
         // A fix never steps back into the tour.

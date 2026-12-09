@@ -82,7 +82,7 @@ impl Variant {
         }
     }
 
-    /// The Carbon modifiers of the default Record (S) and Paste (V) shortcuts. The live default
+    /// The Carbon modifiers of the default Record (S) shortcut. The live default
     /// ⌥⇧ also registers ⌃⌥⇧, ⌘⌥⇧ and ⌃⌥⌘, so Dev uses ⌃⌥, which none of those hold.
     pub fn shortcut_modifiers(self) -> u32 {
         match self {

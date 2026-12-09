@@ -131,10 +131,10 @@
                 "text": "Agent Acts",
                 "steps": [
                   {
-                    "text": "Deliver the bundle by auto-routing or `⌥⇧V`"
+                    "text": "Deliver the bundle by auto-routing, or press `⌘V` to paste the clipboard into the agent"
                   },
                   {
-                    "text": "The agent reads `contact-sheet.png` and `summary.md`"
+                    "text": "The agent opens `contact-sheet.png` first, at the absolute path the paste names"
                   },
                   {
                     "text": "The agent looks closer with `scrawl zoom`"
@@ -416,13 +416,13 @@
           "insert": "), and delivering (auto-routing or "
         },
         {
-          "insert": "⌥⇧V",
+          "insert": "⌘V",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ") must feel instant."
+          "insert": " of the clipboard) must feel instant."
         }
       ],
       "children": []

@@ -12,7 +12,7 @@ import SwiftUI
 //   Accepted     The new keys bob once, left to right.
 //   Refused      The pressed keys stay a moment in red and shake, then the old ones come back
 //                and the caption says why.
-//   Off          No keys: "Set shortcut" sits in the field (paste only).
+//   Off          No keys: "Set shortcut" sits in the field.
 //
 // Every value is a spring evaluated in closed form at a time, so a moment draws the same live
 // from a TimelineView or frame by frame for `scrawl-helper settings --render`. Retargeting

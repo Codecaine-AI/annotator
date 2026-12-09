@@ -692,11 +692,7 @@ impl OnboardingWindow {
             Permission::Accessibility => (
                 crate::icons::PERSON,
                 "Accessibility",
-                format!(
-                    "Press {} for you when you use {}",
-                    crate::capture::system_paste_label(),
-                    crate::settings::paste_label()
-                ),
+                "Undo with ⌘Z, cancel with Esc and draw while you record".to_owned(),
             ),
             Permission::Camera => (
                 crate::icons::IPHONE,
@@ -837,16 +833,6 @@ impl OnboardingWindow {
             (
                 "Camera, for your iPhone".to_owned(),
                 "macOS treats a cabled iPhone's screen as a camera, so Annotator needs Camera access to show and record it. Pick iPhone again once it's on.".to_owned(),
-            )
-        } else if state.fix && only(Permission::Accessibility) {
-            (
-                format!("Accessibility, for {}", crate::settings::paste_label()),
-                format!(
-                    "{} pastes a capture into the app in front by pressing {} for you, and that needs Accessibility. Pressing {} yourself works without it.",
-                    crate::settings::paste_label(),
-                    crate::capture::system_paste_label(),
-                    crate::capture::system_paste_label()
-                ),
             )
         } else if state.fix {
             (

@@ -554,25 +554,7 @@
       },
       "text": [
         {
-          "insert": "Annotator Dev.app defaults to "
-        },
-        {
-          "insert": "⌃⌥S",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and "
-        },
-        {
-          "insert": "⌃⌥V",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " with no aliases, because its aliases would be the live app's keys."
+          "insert": "Annotator Dev.app defaults to ⌃⌥S with no aliases, because its aliases would be the live app's keys."
         }
       ],
       "children": []
@@ -830,19 +812,6 @@
               }
             ],
             "Any combination",
-            "Carbon hotkey"
-          ],
-          [
-            "Paste last capture",
-            [
-              {
-                "insert": "⌥⇧V",
-                "attributes": {
-                  "code": true
-                }
-              }
-            ],
-            "Any combination, or off",
             "Carbon hotkey"
           ],
           [
@@ -1133,7 +1102,7 @@
       },
       "text": [
         {
-          "insert": "Click a row's keys and press the new combination, or press Esc to cancel. The ↺ button puts the default back, and × or Delete turns Paste off."
+          "insert": "Click a row's keys and press the new combination, or press Esc to cancel. The ↺ button puts the default back."
         }
       ],
       "children": []
@@ -1146,7 +1115,7 @@
       },
       "text": [
         {
-          "insert": "Record and Paste need ⌘, ⌥ or ⌃, though a function key can stand alone. "
+          "insert": "Record needs ⌘, ⌥ or ⌃, though a function key can stand alone. "
         },
         {
           "insert": "settings::validate",

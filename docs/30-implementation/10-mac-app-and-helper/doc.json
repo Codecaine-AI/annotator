@@ -1657,30 +1657,12 @@
                 }
               },
               {
-                "insert": " and "
-              },
-              {
-                "insert": "⌥⇧V",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
                 "insert": ", with aliases"
               }
             ],
             [
               {
                 "insert": "⌃⌥S",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
-                "insert": " and "
-              },
-              {
-                "insert": "⌃⌥V",
                 "attributes": {
                   "code": true
                 }

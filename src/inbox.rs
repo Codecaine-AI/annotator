@@ -109,6 +109,7 @@ impl Inbox {
         self.entries.len()
     }
 
+    #[cfg(test)]
     pub fn newest(&self) -> Option<&InboxEntry> {
         self.entries.first()
     }

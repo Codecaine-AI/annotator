@@ -17,7 +17,7 @@
     { "title": "Capture", "detail": "⌥⇧S, the picker, a cabled iPhone or ScrawlKit", "group": "start" },
     { "title": "Record", "detail": "Screen, voice, clicks and ⇧ ink on one clock", "group": "record" },
     { "title": "Bundle", "detail": "Keyframes, contact sheet, summary.md, scrawl.json", "group": "agent" },
-    { "title": "Deliver", "detail": "Clipboard and ⌥⇧V, or straight to a session", "group": "delivery" },
+    { "title": "Deliver", "detail": "Clipboard and ⌘V, or straight to a session", "group": "delivery" },
     { "title": "Agent", "detail": "The skill, then scrawl zoom for a closer look", "group": "cli" }
   ],
   "features": [
@@ -273,20 +273,10 @@
     {
       "id": "copied",
       "group": "finish",
-      "name": "Copied, with a Paste chip",
-      "says": "The summary text goes to the clipboard and the capsule shows Copied with a Paste chip; drag the chip onto a window to paste there.",
-      "status": "stable@0.3.4",
+      "name": "Copied, with a Copy image chip",
+      "says": "The paste text goes to the clipboard at finish; press ⌘V in your agent. Its first line names contact-sheet.png by absolute path. The capsule shows Copied with a Copy image chip, and the Review window a Copy image button, that put the contact sheet on the clipboard as a PNG.",
+      "status": "review:#19",
       "platforms": ["mac", "windows", "linux"],
-      "docs": ["README.md#capture-controls"]
-    },
-    {
-      "id": "paste-shortcut",
-      "group": "finish",
-      "name": "Paste the latest capture",
-      "says": "⌥⇧V pastes the contact sheet and then the summary into the app in front.",
-      "status": "stable@0.3.4",
-      "platforms": ["mac", "windows", "linux"],
-      "shortcuts": [{ "keys": "⌥⇧V", "does": "Paste the latest capture (Alt+Shift+V on Windows and Linux)" }],
       "docs": ["README.md#capture-controls"]
     },
     {
@@ -394,7 +384,7 @@
       "id": "xml-paste",
       "group": "agent",
       "name": "XML paste",
-      "says": "The paste and summary.md are nested XML sections: one <moment> per keyframe with its image, action, marks, events and words.",
+      "says": "The paste and summary.md are nested XML sections: instructions that open with the contact sheet's absolute path, then one <moment> per keyframe with its image (an absolute path), action, marks, events and words.",
       "status": "main",
       "platforms": ["mac", "windows", "linux"],
       "added": "2026-11-19",
@@ -680,21 +670,21 @@
       "id": "custom-shortcuts",
       "group": "settings",
       "name": "Custom shortcuts",
-      "says": "Record new keys for Record and Paste; Scrawl turns down combinations the system or another app uses, and Paste can be turned off.",
+      "says": "Record new keys for Record and Undo stroke; Scrawl turns down combinations the system or another app uses.",
       "status": "stable@0.3.4",
       "platforms": ["mac", "windows", "linux"],
-      "config": [{ "key": "shortcuts", "value": "{\"record\": …, \"paste\": null}", "does": "Both shortcuts; paste null turns it off" }],
+      "config": [{ "key": "shortcuts", "value": "{\"record\": …}", "does": "The record shortcut. A paste key left by an older version is ignored" }],
       "docs": ["README.md#settings"]
     },
     {
       "id": "shortcuts-pane",
       "group": "settings",
       "name": "Shortcuts pane",
-      "says": "Settings › Shortcuts sets Record, Paste, Undo stroke, the draw modifier and the cancel key. Each works on the next recording, a key another row uses is refused with that row named, and the capsule shows the current keys.",
+      "says": "Settings › Shortcuts sets Record, Undo stroke, the draw modifier and the cancel key. Each works on the next recording, a key another row uses is refused with that row named, and the capsule shows the current keys.",
       "status": "branch:cp4-shortcuts",
       "platforms": ["mac"],
       "added": "2026-11-13",
-      "note": "Windows keeps Record, Paste and Undo in General. Its draw modifier and cancel key follow the config but have no menu yet.",
+      "note": "Windows keeps Record and Undo in General. Its draw modifier and cancel key follow the config but have no menu yet.",
       "shortcuts": [{ "keys": "Esc", "does": "Pause or resume the recording from any app, or cancel it with two presses (or F1 to F12, set in Settings)" }],
       "config": [{ "key": "shortcuts", "value": "{\"undo\": …, \"draw\": \"shift\" | \"option\" | \"control\" | \"command\", \"cancel\": \"escape\" | \"f1\" … \"f12\"}", "does": "Undo stroke, the draw modifier and the cancel key" }],
       "docs": ["docs/10-system-design/70-onboarding-and-settings", "docs/10-system-design/10-capture"]

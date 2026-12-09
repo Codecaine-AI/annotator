@@ -22,7 +22,7 @@ import SwiftUI
 // Clicks and key presses go back on stdout, e.g. {"action":"set","key":"autoSend","value":false},
 // {"action":"record-shortcut","kind":"record"}, {"action":"shortcut","kind":"record",
 // "keyCode":15,"modifiers":6144,"key":"r","reserved":false}, {"action":"cancel-shortcut"},
-// {"action":"reset-shortcut","kind":"paste"}, {"action":"clear-shortcut","kind":"paste"},
+// {"action":"reset-shortcut","kind":"undo"},
 // {"action":"set-draw","modifier":"option"}, {"action":"set-cancel","key":"f5"},
 // {"action":"grant","permission":"camera"},
 // {"action":"reopen"}, {"action":"show-captures"}, {"action":"check-for-updates"},
@@ -49,13 +49,10 @@ struct SettingsShortcut: Decodable, Equatable, Identifiable {
   var isDefault = true
   /// The running variant's default, for Reset (`⌃⌥S` in Annotator Dev).
   var defaultLabel = "⌥⇧S"
-  /// It can be turned off (paste); `label` is empty while it is.
-  var clearable = false
   var recording = false
   var error: String?
 
   var id: String { kind }
-  var off: Bool { label.isEmpty }
 }
 
 /// A shortcut row chosen from a menu: Draw (a modifier) and Cancel recording (Esc, F1 to F12).
@@ -181,7 +178,7 @@ struct SettingsState: Decodable, Equatable {
   var autoSend = true
   var shortcuts: [SettingsShortcut] = [
     SettingsShortcut(),
-    SettingsShortcut(kind: "paste", title: "Paste last capture", label: "⌥⇧V", key: "V", defaultLabel: "⌥⇧V", clearable: true),
+
     SettingsShortcut(kind: "undo", title: "Undo stroke", label: "⌘Z", key: "Z", shift: false, option: false, command: true, defaultLabel: "⌘Z"),
   ]
   var draw = SettingsChoice.draw
@@ -203,7 +200,7 @@ struct SettingsState: Decodable, Equatable {
   var commandLine = SettingsCommandLine()
   var skillCommand = "bunx skills add kitlangton/scrawl"
 
-  var pasteLabel: String { shortcuts.first { $0.kind == "paste" }?.label ?? "⌥⇧V" }
+
   var recording: String? { shortcuts.first(where: \.recording)?.kind }
 }
 
@@ -741,20 +738,7 @@ struct ShortcutRecorder: View {
           model.act("reset-shortcut", ["kind": shortcut.kind])
         }
       }
-      if shortcut.clearable && !shortcut.off && !shortcut.recording {
-        Button { model.act("clear-shortcut", ["kind": shortcut.kind]) } label: {
-          Image(systemName: "xmark")
-            .font(.system(size: 8, weight: .bold))
-            .foregroundStyle(theme.secondary)
-            .frame(width: 20, height: 20)
-            .background(Circle().fill(theme.control))
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help("Turn off")
-        .accessibilityLabel("Turn off \(shortcut.title) shortcut")
-        .transition(SettingsMotion.replace)
-      }
+
       field
     }
     .padding(.leading, 12)
@@ -767,7 +751,7 @@ struct ShortcutRecorder: View {
     .onHover { hovering = $0 }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("\(shortcut.title) shortcut")
-    .accessibilityValue(shortcut.recording ? "Listening" : shortcut.off ? "Off" : shortcut.label)
+    .accessibilityValue(shortcut.recording ? "Listening" : shortcut.label)
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { model.act(shortcut.recording ? "cancel-shortcut" : "record-shortcut", ["kind": shortcut.kind]) }
     .animation(SettingsMotion.state, value: shortcut)
@@ -799,7 +783,7 @@ struct ShortcutRecorder: View {
   }
 
   private var caption: String? {
-    if shortcut.recording { return shortcut.clearable ? "Esc cancels. Delete turns it off." : "Esc cancels." }
+    if shortcut.recording { return "Esc cancels." }
     if let error = shortcut.error { return error }
     switch shortcut.kind {
     case "record": return "Press again to finish."
@@ -1031,7 +1015,7 @@ struct SettingsView: View {
     }
   }
 
-  /// Record and Paste, then what works while recording: Draw, Undo stroke, Cancel recording.
+  /// Record, then what works while recording: Draw, Undo stroke, Cancel recording.
   private var shortcuts: some View {
     let recorder = { (kind: String) -> AnyView in
       guard let shortcut = state.shortcuts.first(where: { $0.kind == kind }) else { return AnyView(EmptyView()) }
@@ -1041,8 +1025,6 @@ struct SettingsView: View {
       SettingsHeader("Start and finish")
       SettingsGroup {
         recorder("record")
-        SettingsSeparator()
-        recorder("paste")
       }
       SettingsHeader("While recording")
       SettingsGroup {
@@ -1215,7 +1197,7 @@ struct SettingsView: View {
   @ViewBuilder private func permissionRows(_ rows: [SettingsPermission]) -> some View {
     ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
       if i > 0 { SettingsSeparator() }
-      PermissionLine(row: row, paste: state.pasteLabel, model: model)
+      PermissionLine(row: row, model: model)
     }
   }
 
@@ -1334,11 +1316,10 @@ struct CopyLine: View {
 struct PermissionLine: View {
   @Environment(\.settingsTheme) private var theme
   let row: SettingsPermission
-  let paste: String
   @ObservedObject var model: SettingsModel
 
   var body: some View {
-    let info = permissionInfo(row.permission, paste: paste)
+    let info = permissionInfo(row.permission)
     HStack(spacing: 12) {
       IconTile(symbol: info.symbol, tint: tint, size: 26)
       VStack(alignment: .leading, spacing: 1) {
@@ -1373,7 +1354,7 @@ struct PermissionLine: View {
     switch row.permission {
     case "screen-recording": "Screen Recording"
     case "accessibility": "Accessibility"
-    default: permissionInfo(row.permission, paste: paste).name
+    default: permissionInfo(row.permission).name
     }
   }
 
@@ -1381,7 +1362,7 @@ struct PermissionLine: View {
     switch row.permission {
     case "screen-recording": "To see your screen"
     case "microphone": "To hear you"
-    case "accessibility": "For ⌘Z and \(paste)"
+    case "accessibility": "For ⌘Z, Esc and drawing"
     case "camera": "To show a cabled iPhone"
     case "speech-recognition": "To write down what you say"
     default: ""
@@ -1620,7 +1601,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
   /// The Shortcuts pane at 60 fps through one take on the shortcuts, as numbered PNGs for a video:
   /// hold ⌥⇧, listen, a refused ⌘V, listen again with ⌥ let go and pressed again, ⌃⌥⌘R accepted
-  /// and held, then Esc on Paste.
+  /// and held.
   @MainActor static func renderShortcutClip(model: SettingsModel, to dir: URL) {
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     model.rendering = true
@@ -1632,8 +1613,6 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     refused.shortcuts[0].error = "Apps use ⌘V. Add ⌥ or ⌃."
     var custom = base
     custom.shortcuts[0] = SettingsShortcut(kind: "record", title: "Record", label: "⌃⌥⌘R", key: "R", shift: false, control: true, option: true, command: true, isDefault: false)
-    var pasteListening = custom
-    pasteListening.shortcuts[1].recording = true
     let script: [(Double, (SettingsModel, Double) -> Void)] = [
       (0, { m, t in m.show(base, at: t) }),
       (0.6, { m, t in m.hold(.option, at: t) }),
@@ -1655,14 +1634,13 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       (6.35, { m, t in m.hold([], at: t) }),
       (7.1, { m, t in m.hold([.control, .option, .command], at: t) }),
       (7.7, { m, t in m.hold([], at: t) }),
-      (8.2, { m, t in m.show(pasteListening, at: t) }),
-      (9.0, { m, t in m.show(custom, at: t) }),
+
     ]
     model.resetKeys()
     model.pane = .shortcuts
     var next = 0
     let fps = 60.0
-    for frame in 0..<Int(9.6 * fps) {
+    for frame in 0..<Int(8.2 * fps) {
       let t = Double(frame) / fps
       while next < script.count, script[next].0 <= t {
         model.advanceKeys(to: script[next].0)
@@ -1707,15 +1685,12 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var custom = base
     custom.shortcuts[0] = SettingsShortcut(kind: "record", title: "Record", label: "⌃⌥⌘R", key: "R", shift: false, control: true, option: true, command: true, isDefault: false)
     custom.login.on = true
-    var pasteOff = base
-    pasteOff.shortcuts[1] = SettingsShortcut(kind: "paste", title: "Paste last capture", label: "", key: "", shift: false, option: false, isDefault: false, defaultLabel: "⌥⇧V", clearable: true)
-    var pasteListening = base
-    pasteListening.shortcuts[1].recording = true
+
     var lowered = base
     lowered.lowerPlayback = true
     var taken = base
     taken.shortcuts[1].error = "⌥⇧S is already Record. Pick another key."
-    taken.cancel.error = "F5 is already Paste last capture. Pick another key."
+    taken.cancel.error = "F5 is already Undo stroke. Pick another key."
     var changed = custom
     changed.draw.selected = "option"
     changed.draw.label = "⌥"
@@ -1742,9 +1717,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       "shortcuts-refused-reason": (refuse, 3.2),
       "shortcuts-accepted": (accept, 1.86),
       "shortcuts-custom": ([(0, { $0.show(custom, at: 0) })], 5),
-      "shortcuts-paste-listening": (rest + [(1, { $0.show(pasteListening, at: 1) })], 2.5),
-      "shortcuts-paste-cleared": (rest + [(1, { $0.show(pasteListening, at: 1) }), (1.5, { $0.type("paste", "⌫", at: 1.5) }), (1.52, { $0.show(pasteOff, at: 1.52) })], 1.7),
-      "shortcuts-paste-off": ([(0, { $0.show(pasteOff, at: 0) })], 5),
+
     ]
     var hex = base
     hex.transcriber = SettingsTranscriber(engine: "hex", hexTitle: "Hex", hexEnabled: true, language: "nl", models: [
@@ -1824,9 +1797,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       ("shortcuts-refused-reason", .shortcuts, refused),
       ("shortcuts-accepted", .shortcuts, custom),
       ("shortcuts-custom", .shortcuts, custom),
-      ("shortcuts-paste-listening", .shortcuts, pasteListening),
-      ("shortcuts-paste-cleared", .shortcuts, pasteOff),
-      ("shortcuts-paste-off", .shortcuts, pasteOff),
+
       ("shortcuts-taken", .shortcuts, taken),
       ("shortcuts-changed", .shortcuts, changed),
       ("recording", .recording, base),
