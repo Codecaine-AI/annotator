@@ -116,7 +116,8 @@ step in the NAS window, 10:57 to 12:00 UTC. Avoid 03:00 to 04:00 local time, whe
 
    The log must show the `"event":"migration"` line with `"result":"ok"` and the hub listening on
    each host. A listener that cannot start logs one `"route":"listen"` line with its `listener`,
-   `host`, `port` and the error, and the Hub exits 1: go back to step 6. The tables must include
+   `host`, `port` and the error. A failed `hub` listener makes the Hub exit 1. A failed `viewer`
+   listener leaves the Hub running with no viewer. In both cases go back to step 6. The tables must include
    `annotations`, `app_shots` and `files`. No Hub of the old app folder may still run (the new
    `hub-run` stops only Hubs of its own folder):
 
@@ -234,14 +235,23 @@ after the repo rename. Only `app=` in `hub-run` changes. The database
 (`~/.config/transcriber-hub/`), the share and the logs live outside the app folder and stay where
 they are.
 
-1. Put the code in the new folder (`mv` the old folder, or a fresh clone as in step 3), set its
-   remote to `https://github.com/Codecaine-AI/parley.git`, and run
-   `bun install --frozen-lockfile` in its `server/`.
-2. Stop the old Hub and free ports 8797 and 8798 as in step 6. This step is required:
-   `hub-run` stops only a Hub whose path matches its new `app=`, so a Hub of the old folder keeps
-   the ports and the new Hub exits at its start.
-3. Reinstall the daemon with the new `HUB_APP` and the same `HUB_HOSTS` and `HUB_PORT` (from the
-   MacBook):
+1. Read the settings to keep, and stop the old Hub before the folder moves. The daemon restarts a
+   Hub of the old folder for as long as it is loaded, so a moved folder leaves it in a restart
+   loop on a missing path.
+
+   ```sh
+   grep -E '^(app=|export HUB_)' /usr/local/libexec/transcriber-hub/hub-run
+   ```
+
+   Then stop the old Hub and free ports 8797 and 8798 as in step 6. This step is required for a
+   second reason: `hub-run` stops only a Hub whose path matches its new `app=`, so a Hub of the
+   old folder keeps the ports and the new Hub exits at its start.
+2. Put the code in the new folder: `mv` the old folder, or make a fresh clone as in step 3. Set
+   its remote to `https://github.com/Codecaine-AI/parley.git`, and run
+   `bun install --frozen-lockfile` in its `server/`. With a fresh clone you can do this step
+   before step 1, to keep the stop short.
+3. Reinstall the daemon with the new `HUB_APP` and the `HUB_HOSTS` and `HUB_PORT` that step 1
+   printed (from the MacBook):
 
    ```sh
    fleet-sudo services-01 /usr/bin/env HUB_APP=/Users/services-admin/apps/parley/server \
@@ -249,4 +259,5 @@ they are.
      /bin/bash /Users/services-admin/apps/parley/server/deploy/install-daemon.sh
    ```
 
-4. Check the start and run the live checks as in steps 8 and 9.
+4. Check the start and run the live checks as in steps 8 and 9. After a fresh clone, remove the
+   old folder when the checks pass.

@@ -100,7 +100,7 @@ describe("main.ts", () => {
       const line = err.split("\n").find((l) => l.includes('"route":"listen"'));
       expect(line).toBeDefined();
       const logged = JSON.parse(line!);
-      expect(logged).toMatchObject({ listener: "hub", host: "127.0.0.1", port: taken });
+      expect(logged).toMatchObject({ listener: "hub", host: "127.0.0.1", port: taken, code: "EADDRINUSE" });
       expect(logged.message).toMatch(/in use|EADDRINUSE/i);
     } finally {
       busy.close();
