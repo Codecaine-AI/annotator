@@ -646,6 +646,22 @@ enum Command {
 /// `skills/parley/SKILL.md`, the same text `bunx skills add Codecaine-AI/annotator` installs.
 const SKILL: &str = include_str!("../skills/parley/SKILL.md");
 
+/// One plain alert before the app's UI exists: `osascript`'s `display alert` needs no AppKit
+/// setup in this process and no Automation grant. The text goes in as an argument, unquoted.
+fn show_start_alert(message: &str) {
+    let _ = std::process::Command::new("/usr/bin/osascript")
+        .args([
+            "-e",
+            "on run argv",
+            "-e",
+            "display alert \"Parley could not start\" message (item 1 of argv) as critical",
+            "-e",
+            "end run",
+            message,
+        ])
+        .status();
+}
+
 pub fn now_epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1632,12 +1648,17 @@ pub fn generate_demo_bundle(out: Option<PathBuf>) -> Result<(PathBuf, ParleyBund
 }
 
 fn main() -> Result<()> {
+    // Before anything reads or makes a Parley folder: copy the Scrawl-named ones once.
+    let migration = migrate::run_at_start();
+    let stop = migration.iter().find(|failure| failure.fatal);
     if crate::app_identity::env_os("PARLEY_BENCH_START").is_some() {
+        if let Some(failure) = stop {
+            eprintln!("{}", failure.message());
+            std::process::exit(1);
+        }
         ui::run_start_benchmark();
         return Ok(());
     }
-    // Before anything reads or makes a Parley folder: copy the Scrawl-named ones once.
-    migrate::run_at_start();
     let cli = Cli::parse();
     let command = match cli.command {
         Some(command) => command,
@@ -1652,6 +1673,16 @@ fn main() -> Result<()> {
             iphone: false,
         },
     };
+    // A config or captures folder that failed to copy stops the start before anything makes its
+    // Parley folder, so the next start copies it again.
+    if let Some(failure) = stop {
+        let message = failure.message();
+        eprintln!("{message}");
+        if matches!(command, Command::App { .. }) {
+            show_start_alert(&message);
+        }
+        std::process::exit(1);
+    }
     match command {
         Command::App { record, iphone } => {
             ui::run_app(None, record, iphone, None);

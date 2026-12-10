@@ -6,7 +6,7 @@ Parley is the human-to-agent half of a feedback loop: the agent builds, the huma
 
 Parley was Scrawl upstream and Annotator in this fork. Old data must keep working:
 - Captures made before the rename are `.scrawl` folders with `scrawl.json`, and their paste starts `<scrawl_capture>` (older: `[scrawl 0:12 · …]`). Every reader accepts both names (`app_identity::is_bundle_path`, `app_identity::manifest_path`).
-- At each start `migrate::run_at_start` copies the old `scrawl` config, Application Support and `Scrawl` log folders to their Parley names once, and keeps the old ones.
+- At each start `migrate::run_at_start` copies the old `scrawl` config, Application Support and `Scrawl` log folders to their Parley names once, under a lock, and keeps the old ones. A failed config or Application Support copy stops the start (the app shows an alert and quits) so the next start can copy again.
 - `PARLEY_*` environment variables fall back to `SCRAWL_*` (`app_identity::env_os`).
 - The `scrawl` skill (`skills/scrawl`) is a thin alias of `skills/parley`.
 
@@ -58,7 +58,7 @@ Run every command from the repo root. The Rust suite and the Swift suite run on 
 
 | Area | Owns | Command | Size, wall time on the MacBook |
 |---|---|---|---|
-| Rust app (macOS only) | every subsystem of the map below | `cargo test --locked` | 645 tests in 59 files (636 run, 9 ignored), about 20 s warm |
+| Rust app (macOS only) | every subsystem of the map below | `cargo test --locked` | 651 tests in 59 files (642 run, 9 ignored), about 20 s warm |
 | CA roots (macOS only) | the trusted roots of the binary | `cargo build --locked && scripts/check-ca-roots.sh target/debug/parley` | under 1 s warm |
 | ParleyKit (macOS only) | `Sources/ParleyKit`, the iPhone capture kit | `swift test` | 6 files |
 
