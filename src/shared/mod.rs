@@ -6,6 +6,7 @@
 //! - `privacy`: what may be read and kept: sensitive apps, field rules, key masks, URLs.
 //! - `screen`: one PNG of one window, by ScreenCaptureKit.
 //! - `hotkeys`: the one registry of Parley's Carbon chords (Annotate's Record, Capture).
+//! - `settings`: the keys of all three modes in the one config file.
 //! - `log`: the log file.
 //! - `t3code`: T3 Code in front with the focus in a thread's composer, the seam where Capture
 //!   hands a new thread to a dictation.
@@ -15,5 +16,6 @@ pub mod hotkeys;
 pub mod log;
 pub mod privacy;
 pub mod screen;
+pub mod settings;
 pub mod speech;
 pub mod t3code;

@@ -458,6 +458,11 @@ objc2::define_class!(
             let _ = self.ivars().sender.try_send(MenuAction::Settings);
         }
 
+        #[unsafe(method(openShortcuts:))]
+        fn open_shortcuts(&self, _sender: &AnyObject) {
+            let _ = self.ivars().sender.try_send(MenuAction::Shortcuts);
+        }
+
         #[unsafe(method(quitApp:))]
         fn quit_app(&self, _sender: &AnyObject) {
             let _ = self.ivars().sender.try_send(MenuAction::Quit);
@@ -491,8 +496,14 @@ objc2::define_class!(
         fn menu_needs_update(&self, menu: &NSMenu) {
             rebuild_inbox_menu_items(menu, self);
             rebuild_recent_captures(menu, self);
-            if let Some(item) = menu.itemWithTag(RECORD_MENU_TAG) {
-                item.setTitle(&NSString::from_str(&record_menu_title()));
+            // Settings can change any mode's key, so each title is read again.
+            let shortcuts = crate::settings::Shortcuts::load();
+            for (tag, mode) in MODE_MENU_TAGS {
+                if let Some(item) = menu.itemWithTag(tag) {
+                    item.setTitle(&NSString::from_str(&crate::settings::menu_title(
+                        mode, &shortcuts,
+                    )));
+                }
             }
             if let Some(item) = menu.itemWithTag(EXPORT_VIDEO_MENU_TAG) {
                 item.setHidden(!crate::handoff::video_export());
@@ -548,24 +559,14 @@ fn rebuild_recent_captures(menu: &NSMenu, target: &ParleyMenuTarget) {
     item.setSubmenu(Some(&submenu));
 }
 
-/// Tag on **Record Screen**, whose title carries the record shortcut.
-const RECORD_MENU_TAG: isize = 0x5c4d;
-
-/// "Record Screen" with the record shortcut as it is now (Settings can change it).
-fn record_menu_title() -> String {
-    format!(
-        "Record Screen  {}",
-        crate::settings::Shortcuts::load().trigger().label()
-    )
-}
-
-/// The menu's Capture item, with its chord: it takes one app shot as the chord does.
-fn capture_menu_title() -> String {
-    format!(
-        "Capture App Shot  {}",
-        crate::settings::Shortcuts::load().capture.label
-    )
-}
+/// Tags on the items of the three modes, whose titles carry each mode's key: Annotate starts or
+/// finishes a recording, Capture takes one app shot as its chord does, and Dictate opens
+/// Settings › Shortcuts (a dictation goes into the focused field, which the menu would take).
+const MODE_MENU_TAGS: [(isize, crate::shared::settings::Mode); 3] = [
+    (0x5c4d, crate::shared::settings::Mode::Annotate),
+    (0x5c50, crate::shared::settings::Mode::Capture),
+    (0x5c51, crate::shared::settings::Mode::Dictate),
+];
 
 /// Lists unhandled iPhone captures at the top of the status menu, read fresh from disk so the
 /// ages are current.
@@ -770,12 +771,35 @@ pub(super) fn install_status_bar() -> Option<flume::Receiver<MenuAction>> {
         menu.addItem(&item);
     };
 
-    add(&record_menu_title(), sel!(toggleCapture:));
-    if let Some(item) = menu.itemAtIndex(menu.numberOfItems() - 1) {
-        item.setTag(RECORD_MENU_TAG);
-    }
+    let shortcuts = crate::settings::Shortcuts::load();
+    let add_mode = |mode: crate::shared::settings::Mode,
+                    action: objc2::runtime::Sel,
+                    tip: &str| {
+        add(&crate::settings::menu_title(mode, &shortcuts), action);
+        if let Some(item) = menu.itemAtIndex(menu.numberOfItems() - 1) {
+            if let Some((tag, _)) = MODE_MENU_TAGS.iter().find(|(_, m)| *m == mode) {
+                item.setTag(*tag);
+            }
+            item.setToolTip(Some(&NSString::from_str(tip)));
+        }
+    };
+    use crate::shared::settings::Mode;
+    add_mode(
+        Mode::Annotate,
+        sel!(toggleCapture:),
+        "Record the screen and your voice, and draw on what matters",
+    );
     add("Choose What to Record…", sel!(chooseTarget:));
-    add(&capture_menu_title(), sel!(captureAppShot:));
+    add_mode(
+        Mode::Capture,
+        sel!(captureAppShot:),
+        "Send an app shot of the front window to Intake",
+    );
+    add_mode(
+        Mode::Dictate,
+        sel!(openShortcuts:),
+        "Press the key in any text field and talk. Click to change the key.",
+    );
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     add("Open Latest Capture", sel!(openLatest:));
     add("History…", sel!(openHistory:));

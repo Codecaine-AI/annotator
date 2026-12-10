@@ -351,6 +351,19 @@ impl Drop for Press {
     }
 }
 
+/// Where a press posts its app shot now (`intake::server_address`), with `configured` as
+/// Parley's `captureServer`: else `KS_API_URL` from the environment or the machine env file.
+/// Tests read neither.
+pub fn server_in_use(configured: Option<&str>) -> String {
+    if cfg!(test) {
+        return intake::server_address(configured, None, None);
+    }
+    let env = std::env::var("KS_API_URL").ok();
+    let file = dirs::home_dir()
+        .and_then(|home| std::fs::read_to_string(home.join(intake::MACHINE_ENV_IN_HOME)).ok());
+    intake::server_address(configured, env.as_deref(), file.as_deref())
+}
+
 #[cfg(target_os = "macos")]
 pub use live::{cache_root, run_live};
 
@@ -383,10 +396,8 @@ mod live {
                 .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
                 .unwrap_or_default();
             let configured = config.get("captureServer").and_then(|v| v.as_str());
-            let env = std::env::var("KS_API_URL").ok();
-            let file = std::fs::read_to_string(home.join(intake::MACHINE_ENV_IN_HOME)).ok();
             Self {
-                server: intake::server_address(configured, env.as_deref(), file.as_deref()),
+                server: super::server_in_use(configured),
             }
         }
     }

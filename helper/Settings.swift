@@ -7,7 +7,10 @@ import SwiftUI
 // `parley-helper settings [--pane P] [--icon PNG] [--render DIR]`: the Settings window.
 // Parley decides everything (`src/settings.rs`) and sends what to show as JSON lines on stdin:
 //   {"type":"state","version":"0.3.2","login":{"on":false,"available":true,"needsApproval":false},
-//    "autoSend":true,"shortcuts":[{"kind":"record","title":"Record","label":"⌥⇧S","key":"S",
+//    "autoSend":true,"barPosition":"bottom","dictateKey":{"selected":"rightOption",…},
+//    "dictateMode":{"selected":"tap",…},"captureDictates":true,
+//    "captureServer":{"value":"","inUse":"http://127.0.0.1:4870","error":null},
+//    "shortcuts":[{"kind":"record","title":"Record","label":"⌥⇧S","key":"S",
 //    "shift":true,"control":false,"option":true,"command":false,"isDefault":true,
 //    "defaultLabel":"⌥⇧S","recording":false,"error":null},…],
 //    "draw":{"selected":"shift","label":"⇧","default":"shift","defaultLabel":"⇧","options":[…],"error":null},
@@ -23,6 +26,9 @@ import SwiftUI
 // "keyCode":15,"modifiers":6144,"key":"r","reserved":false}, {"action":"cancel-shortcut"},
 // {"action":"reset-shortcut","kind":"undo"},
 // {"action":"set-draw","modifier":"option"}, {"action":"set-cancel","key":"f5"},
+// {"action":"set-dictate-key","key":"rightControl"}, {"action":"set-dictate-mode","mode":"hold"},
+// {"action":"set","key":"barPosition","value":"top"}, {"action":"set","key":"captureDictates","value":false},
+// {"action":"set","key":"captureServer","value":"http://127.0.0.1:4870"} ("" resets),
 // {"action":"grant","permission":"camera"},
 // {"action":"reopen"}, {"action":"show-captures"},
 // {"action":"set","key":"capturesDir","value":"/Users/me/Captures"} ("" resets),
@@ -54,7 +60,8 @@ struct SettingsShortcut: Decodable, Equatable, Identifiable {
   var id: String { kind }
 }
 
-/// A shortcut row chosen from a menu: Draw (a modifier) and Cancel recording (Esc, F1 to F12).
+/// A shortcut row chosen from a menu: Draw (a modifier), Cancel recording (Esc, F1 to F12), the
+/// Dictate key (Right ⌥ or Right ⌃) and how it is pressed (tap or hold).
 struct SettingsChoice: Decodable, Equatable {
   var selected: String
   var label: String
@@ -73,6 +80,19 @@ struct SettingsChoice: Decodable, Equatable {
     selected: "escape", label: "Esc", default: "escape", defaultLabel: "Esc",
     options: [SettingsMenuOption(id: "escape", title: "Esc")]
       + (1...12).map { SettingsMenuOption(id: "f\($0)", title: "F\($0)") })
+  static let dictateKey = SettingsChoice(
+    selected: "rightOption", label: "Right ⌥", default: "rightOption", defaultLabel: "Right ⌥",
+    options: [SettingsMenuOption(id: "rightOption", title: "Right ⌥"), SettingsMenuOption(id: "rightControl", title: "Right ⌃")])
+  static let dictateMode = SettingsChoice(
+    selected: "tap", label: "Tap", default: "tap", defaultLabel: "Tap",
+    options: [SettingsMenuOption(id: "tap", title: "Tap"), SettingsMenuOption(id: "hold", title: "Hold")])
+}
+
+/// Where Capture posts app shots: `captureServer` as saved ("" for none), and the address in use.
+struct SettingsCaptureServer: Decodable, Equatable {
+  var value = ""
+  var inUse = "http://127.0.0.1:4870"
+  var error: String?
 }
 
 struct SettingsModelOption: Decodable, Equatable {
@@ -110,6 +130,8 @@ struct SettingsTranscriber: Decodable, Equatable {
   var inUse = "Apple Speech"
   /// Why that is Apple Speech although Deepgram was chosen, or why the last transcript fell back.
   var fallback: String?
+  /// Whether a Deepgram key is on this Mac. Parley never sends the key.
+  var deepgramKey = false
 
   static func languageMenu(saved: String, speech: SpeechStatus?) -> (value: String, selected: String, options: [(id: String, title: String, enabled: Bool)], note: String?) {
     func name(_ id: String) -> String { Locale.current.localizedString(forIdentifier: id) ?? id }
@@ -177,11 +199,16 @@ struct SettingsState: Decodable, Equatable {
   var version = "0.3.2"
   var login = SettingsLogin()
   var autoSend = true
+  var barPosition = "bottom"
   var shortcuts: [SettingsShortcut] = [
     SettingsShortcut(),
-
     SettingsShortcut(kind: "undo", title: "Undo stroke", label: "⌘Z", key: "Z", shift: false, option: false, command: true, defaultLabel: "⌘Z"),
+    SettingsShortcut(kind: "capture", title: "Capture", label: "⌥⇧C", key: "C", defaultLabel: "⌥⇧C"),
   ]
+  var dictateKey = SettingsChoice.dictateKey
+  var dictateMode = SettingsChoice.dictateMode
+  var captureDictates = true
+  var captureServer = SettingsCaptureServer()
   var draw = SettingsChoice.draw
   var cancel = SettingsChoice.cancel
   var microphone = SettingsMicrophone()
@@ -788,6 +815,7 @@ struct ShortcutRecorder: View {
     switch shortcut.kind {
     case "record": return "Press again to finish."
     case "undo": return "Works only while you record."
+    case "capture": return "Sends an app shot of the front window to Intake."
     default: return nil
     }
   }
@@ -999,6 +1027,14 @@ struct SettingsView: View {
           SettingsSwitch(on: state.autoSend) { model.set("autoSend", $0) }
         }
         SettingsSeparator()
+        SettingsRow(title: "Bar position") {
+          SettingsPopup(
+            value: state.barPosition == "top" ? "Top" : "Bottom",
+            options: [("bottom", "Bottom, above the Dock", true), ("top", "Top, below the menu bar", true)],
+            selected: state.barPosition
+          ) { model.set("barPosition", $0) }
+        }
+        SettingsSeparator()
         SettingsRow(title: "Lower other audio while recording") {
           SettingsSwitch(on: state.lowerPlayback) { model.set("lowerPlayback", $0) }
         }
@@ -1015,19 +1051,40 @@ struct SettingsView: View {
     }
   }
 
-  /// Record, then what works while recording: Draw, Undo stroke, Cancel recording.
-  private var shortcuts: some View {
+  /// The keys of the three modes. Dictate: its key and how it is pressed. Annotate: Record,
+  /// then what works while recording (Draw, Undo stroke, Cancel recording). Capture: its chord,
+  /// the dictation after it and where it posts. Scrolls, as it is taller than the window.
+  @ViewBuilder private var shortcuts: some View {
+    if model.rendering {
+      shortcutGroups
+    } else {
+      ScrollView(.vertical) { shortcutGroups.padding(.bottom, 16) }
+        .scrollIndicators(.automatic)
+    }
+  }
+
+  private var shortcutGroups: some View {
     let recorder = { (kind: String) -> AnyView in
       guard let shortcut = state.shortcuts.first(where: { $0.kind == kind }) else { return AnyView(EmptyView()) }
       return AnyView(ShortcutRecorder(model: model, clock: model.clock, shortcut: shortcut))
     }
+    let hold = state.dictateMode.selected == "hold"
     return VStack(spacing: 0) {
-      SettingsHeader("Start and finish")
+      SettingsHeader("Dictate")
+      SettingsGroup {
+        ShortcutChoiceRow(
+          title: "Dictate key",
+          note: hold ? "Hold it and talk. Let go to insert." : "Tap it and talk. Tap again to insert.",
+          choice: state.dictateKey) { model.act("set-dictate-key", ["key": $0]) }
+        SettingsSeparator()
+        ShortcutChoiceRow(title: "Press", note: "Tap to start and stop, or hold to talk.", choice: state.dictateMode) {
+          model.act("set-dictate-mode", ["mode": $0])
+        }
+      }
+      SettingsHeader("Annotate")
       SettingsGroup {
         recorder("record")
-      }
-      SettingsHeader("While recording")
-      SettingsGroup {
+        SettingsSeparator()
         ShortcutChoiceRow(
           title: "Draw", note: "Hold and move for the laser. Hold and drag for ink. Hold and click to drop a pin.",
           choice: state.draw) { model.act("set-draw", ["modifier": $0]) }
@@ -1038,6 +1095,19 @@ struct SettingsView: View {
           model.act("set-cancel", ["key": $0])
         }
       }
+      SettingsHeader("Capture")
+      SettingsGroup {
+        recorder("capture")
+        SettingsSeparator()
+        SettingsRow(title: "Dictate after Capture") {
+          SettingsSwitch(on: state.captureDictates) { model.set("captureDictates", $0) }
+        }
+        SettingsSeparator()
+        CaptureServerField(model: model, server: state.captureServer)
+      }
+      SettingsCaption(
+        text: state.captureServer.error ?? "App shots go to \(state.captureServer.inUse).",
+        error: state.captureServer.error != nil)
     }
   }
 
@@ -1115,6 +1185,9 @@ struct SettingsView: View {
       if t.engine != "apple" {
         let engine = t.inUse == "Apple Speech" ? "Apple Speech (\(t.fallback ?? "no Deepgram"))" : t.inUse
         SettingsCaption(text: t.engine == "deepgram" ? "In use: \(engine)." : "Dictate uses \(engine).")
+      }
+      if t.engine == "deepgram" {
+        SettingsCaption(text: t.deepgramKey ? "A Deepgram key is on this Mac." : "No Deepgram key is on this Mac.")
       }
       if t.inUse != "Apple Speech", let fallback = t.fallback {
         SettingsCaption(text: "The last transcript used Apple Speech: \(fallback).")
@@ -1687,14 +1760,14 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var lowered = base
     lowered.lowerPlayback = true
     var taken = base
-    taken.shortcuts[1].error = "⌥⇧S is already Record. Pick another key."
+    taken.shortcuts[1].error = "⌥⇧S is already Annotate › Record. Pick another key."
     taken.cancel.error = "F5 is already Undo stroke. Pick another key."
     var changed = custom
     changed.draw.selected = "option"
     changed.draw.label = "⌥"
     changed.cancel.selected = "f1"
     changed.cancel.label = "F1"
-    changed.shortcuts[2] = SettingsShortcut(kind: "undo", title: "Undo stroke", label: "⌃Z", key: "Z", shift: false, control: true, option: false, isDefault: false, defaultLabel: "⌘Z")
+    changed.shortcuts[1] = SettingsShortcut(kind: "undo", title: "Undo stroke", label: "⌃Z", key: "Z", shift: false, control: true, option: false, isDefault: false, defaultLabel: "⌘Z")
     // The shortcut keys are drawn at a moment after a few steps: (time, step).
     let rest: [(Double, (SettingsModel) -> Void)] = [(0, { $0.show(base, at: 0) })]
     let listen = rest + [(1, { $0.show(listening, at: 1) })]
@@ -1931,5 +2004,41 @@ private struct HexLanguageField: View {
     }
     .help("Language code, e.g. en, nl or auto. Support depends on the Hex model; some ignore it. This does not follow Hex’s dictation language.")
     .onChange(of: language) { _, value in draft = value }
+  }
+}
+
+/// Capture › Server: `captureServer`. Commit on Return or Apply; empty goes back to the address
+/// Parley finds itself (`KS_API_URL`, else the local server).
+private struct CaptureServerField: View {
+  @ObservedObject var model: SettingsModel
+  let server: SettingsCaptureServer
+  @State private var draft: String
+
+  init(model: SettingsModel, server: SettingsCaptureServer) {
+    self.model = model
+    self.server = server
+    _draft = State(initialValue: server.value)
+  }
+
+  private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private func apply() { model.set("captureServer", trimmed) }
+
+  var body: some View {
+    SettingsRow(title: "Server") {
+      // ImageRenderer cannot draw AppKit-backed text fields; keep previews readable.
+      if model.rendering {
+        Text(server.value.isEmpty ? server.inUse : server.value).frame(width: 220, alignment: .leading)
+      } else {
+        TextField(server.inUse, text: $draft)
+          .textFieldStyle(.roundedBorder)
+          .frame(width: 220)
+          .onSubmit { apply() }
+          .accessibilityLabel("Capture server address")
+      }
+      Button("Apply") { apply() }
+        .disabled(trimmed == server.value)
+    }
+    .help("The Knowledge server app shots go to. Leave it empty to use KS_API_URL, else the local server.")
+    .onChange(of: server.value) { _, value in draft = value }
   }
 }

@@ -181,13 +181,13 @@ granted and each on-demand sheet: `target/debug/parley-helper onboarding --rende
 
 ## Settings
 
-**Settings…** in the menu bar (⌘, while the menu is open) opens a small window with seven panes:
+**Settings…** in the menu bar (⌘, while the menu is open) opens one window for every mode, with seven panes:
 
-- **General**: Launch at login, Send dev-site captures to OpenCode, and Lower other audio while recording.
+- **General**: Launch at login, Send dev-site captures to OpenCode, Bar position (bottom or top, `"barPosition"`), and Lower other audio while recording.
 - **Recording**: the microphone and its input level, the transcriber (Deepgram nova-3, Apple Speech
   with its language, Hex while it runs, or Command when it's configured), Show live audio, Show live
   words, Save app state and, under Experimental, Video export.
-- **Shortcuts**: Record, Draw, Undo stroke and Cancel recording (see [Shortcuts](#shortcuts)).
+- **Shortcuts**: the keys of all three modes: Dictate, Annotate and Capture (see [Shortcuts](#shortcuts)).
 - **Storage**: how long recordings are kept, where new captures go (Change…/Reset on macOS, `"capturesDir"` in
   `~/.config/parley/config.json` everywhere; captures already made stay put, and an unusable folder falls back to the built-in one), how much space they take, and Show in Finder.
 - **Permissions**: the onboarding checklist, so a permission can be turned on later.
@@ -196,8 +196,9 @@ granted and each on-demand sheet: `target/debug/parley-helper onboarding --rende
 - **About**: the version, links, and the welcome tour. Parley has no auto-update, so About and the
   menu show no Check for Updates….
 
-The menu has Record Screen, Choose What to Record…, Open Latest Capture, History…, Export Last
-Capture as Video… (when on), Settings… and Quit Parley.
+The menu names the three modes with their keys: Annotate Screen, Choose What to Record…, Capture
+App Shot and Dictate (which opens Settings › Shortcuts). Then Open Latest Capture, History…, Export
+Last Capture as Video… (when on), Settings… and Quit Parley.
 
 ![Settings › Recording pane mockup](design/mockups/images/30-recording.png)
 
@@ -205,21 +206,28 @@ Capture as Video… (when on), Settings… and Quit Parley.
 
 ### Shortcuts
 
-Settings › Shortcuts has four rows:
+Settings › Shortcuts holds the keys of all three modes, in one section each:
 
-| Row | Default | What it takes |
-|---|---|---|
-| Record | `⌥⇧S` | Any combination. Press it again to finish. |
-| Draw | `⇧` | One modifier: ⇧, ⌥, ⌃ or ⌘. |
-| Undo stroke | `⌘Z` | Any combination. Works only while you record. |
-| Cancel recording | `Esc` | Esc or F1 to F12. The first press pauses, the next cancels. |
+| Mode | Row | Default | What it takes | Config |
+|---|---|---|---|---|
+| Dictate | Dictate key | `Right ⌥` (`Right ⌃` in Parley Dev) | Right ⌥ or Right ⌃ | `"dictateKey"` |
+| Dictate | Press | Tap | Tap (tap to start, tap to insert) or Hold (hold to talk) | `"dictateMode"` |
+| Annotate | Record | `⌥⇧S` (`⌃⌥S` in Parley Dev) | Any combination. Press it again to finish. | `"shortcuts".record` |
+| Annotate | Draw | `⇧` | One modifier: ⇧, ⌥, ⌃ or ⌘. | `"shortcuts".draw` |
+| Annotate | Undo stroke | `⌘Z` | Any combination. Works only while you record. | `"shortcuts".undo` |
+| Annotate | Cancel recording | `Esc` | Esc or F1 to F12. The first press pauses, the next cancels. | `"shortcuts".cancel` |
+| Capture | Capture | `⌥⇧C` (`⌃⌥C` in Parley Dev) | Any combination. | `"shortcuts".capture` |
+| Capture | Dictate after Capture | On | On or off | `"captureDictates"` |
+| Capture | Server | `KS_API_URL`, else `http://127.0.0.1:4870` | An http or https address | `"captureServer"` |
 
-To change Record or Undo, click its keys and press the new combination; `Esc` cancels. Record
-needs ⌘, ⌥ or ⌃ (a function key can stand alone). Parley turns down ⌘ with one key,
-combinations macOS uses, a key another row has, and anything another app has already taken. A
-refused key names the row that has it ("⌥⇧S is already Record. Pick another key."). The ↺ button
-puts the default back. While the recorder listens, Parley's own shortcuts are paused. They are
-saved as `"shortcuts"` in `~/.config/parley/config.json`, and a change works on the next key press.
+To change Record, Undo or Capture, click its keys and press the new combination; `Esc` cancels.
+They need ⌘, ⌥ or ⌃ (a function key can stand alone). Parley turns down ⌘ with one key,
+combinations macOS uses, a key another row of any mode has, and anything another app has already
+taken. A refused key names the row that has it ("⌥⇧S is already Annotate › Record. Pick another
+key."). The ↺ button puts the default back. While the recorder listens, Parley's own shortcuts are
+paused. All of them are saved in the one config, `~/.config/parley/config.json`; an absent key is
+its default, so an older config with only Annotate's shortcuts loads with the default Dictate and
+Capture keys. A change works at once, with no restart.
 
 ![Settings › Shortcuts pane mockup](design/mockups/images/20-shortcuts.png)
 

@@ -167,6 +167,9 @@ final class OnboardingModel: ObservableObject {
   let shortcut: String
   /// The system paste keystroke (`⌘V`): the capture is on the clipboard when it ends.
   let paste: String
+  /// The other two modes' keys (`--capture`, `--dictate`), named on the last page.
+  var capture = "⌥⇧C"
+  var dictate = "Right ⌥"
   let icon: NSImage?
   var send: (String) -> Void = { _ in }
   var grant: (String) -> Void = { _ in }
@@ -570,7 +573,7 @@ struct OnboardingView: View {
     let s = model.shortcut
     let (title, body): (String, String) = switch state.step {
     case "try-it": ("Make your first Parley", "Tap \(s) now. Talk, point at something, then tap \(s) again.")
-    case "done": ("It's on your clipboard", "Press ⌘V in your agent. Parley stays in the menu bar; tap \(s) whenever you want to show something.")
+    case "done": ("It's on your clipboard", "Press ⌘V in your agent. Parley stays in the menu bar with three modes: Annotate on \(s) to show something, Capture on \(model.capture) to send an app shot, and Dictate on \(model.dictate) to talk into any text field.")
     default: ("Welcome to Parley", "Record your screen and your voice, draw on what matters, and paste it all into your agent.")
     }
     return VStack(spacing: 0) {
@@ -823,6 +826,8 @@ final class Onboarding: NSObject, NSApplicationDelegate, NSWindowDelegate {
       paste: option("--paste", in: arguments) ?? "⌘V",
       icon: loadIcon(option("--icon", in: arguments))
     )
+    if let capture = option("--capture", in: arguments) { model.capture = capture }
+    if let dictate = option("--dictate", in: arguments) { model.dictate = dictate }
     if let dir = option("--render", in: arguments) {
       MainActor.assumeIsolated {
         if let fps = option("--demo-frames", in: arguments).flatMap(Double.init) {

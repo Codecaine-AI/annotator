@@ -711,7 +711,7 @@
       "id": "settings-window",
       "group": "settings",
       "name": "Settings window",
-      "says": "General, Recording, Storage, Permissions, Agents and About, from the menu's Settings….",
+      "says": "General, Recording, Shortcuts, Storage, Permissions, Agents and About, from the menu's Settings…. One window for every mode: Shortcuts holds the keys of Dictate, Annotate and Capture.",
       "status": "stable@0.3.4",
       "platforms": ["mac", "linux"],
       "docs": ["README.md#settings", "docs/10-system-design/70-onboarding-and-settings"]
@@ -737,6 +737,24 @@
       "shortcuts": [{ "keys": "Esc", "does": "Pause the recording from any app, or cancel it while paused (or F1 to F12, set in Settings)" }],
       "config": [{ "key": "shortcuts", "value": "{\"undo\": …, \"draw\": \"shift\" | \"option\" | \"control\" | \"command\", \"cancel\": \"escape\" | \"f1\" … \"f12\"}", "does": "Undo stroke, the draw modifier and the cancel key" }],
       "docs": ["docs/10-system-design/70-onboarding-and-settings", "docs/10-system-design/10-capture"]
+    },
+    {
+      "id": "mode-keys-settings",
+      "group": "settings",
+      "name": "Keys of all three modes",
+      "says": "Settings › Shortcuts sets the Dictate key and whether it is tapped or held, Annotate's Record, Draw, Undo stroke and Cancel recording, and Capture's chord, the dictation after a Capture and its server. General sets the bar's position. A change works at once, a key another mode uses is refused with that row named, and the menu bar and the tour name the three modes with their keys.",
+      "status": "branch:cp7-one-settings-window",
+      "platforms": ["mac"],
+      "added": "2026-12-10",
+      "config": [
+        { "key": "shortcuts", "value": "{\"record\": …, \"capture\": …}", "does": "Annotate's and Capture's chords" },
+        { "key": "dictateKey", "value": "\"rightOption\" | \"rightControl\"", "does": "The Dictate key" },
+        { "key": "dictateMode", "value": "\"tap\" | \"hold\"", "does": "How the Dictate key is pressed" },
+        { "key": "captureDictates", "value": "true | false", "does": "A dictation after each Capture" },
+        { "key": "captureServer", "value": "\"http://127.0.0.1:4870\"", "does": "Where Capture posts app shots" },
+        { "key": "barPosition", "value": "\"bottom\" | \"top\"", "does": "Where the one bar sits" }
+      ],
+      "docs": ["README.md#settings"]
     },
     {
       "id": "launch-at-login",
