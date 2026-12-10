@@ -34,7 +34,7 @@ macOS 26). There is no DMG, Homebrew cask or auto-update for the fork. Build it 
 Install the agent skill for Claude Code, OpenCode, Codex and other agents:
 
 ```sh
-bunx skills add Codecaine-AI/annotator
+bunx skills add Codecaine-AI/parley
 ```
 
 It installs `skills/parley/SKILL.md` (`parley skill` prints it) and `skills/scrawl/SKILL.md`, a thin

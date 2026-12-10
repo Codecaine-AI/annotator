@@ -2,7 +2,7 @@
 # Install the Transcriber Hub LaunchDaemon on services-01. Run as root:
 #   fleet-sudo services-01 /usr/bin/env HUB_APP=<app folder> HUB_HOSTS=<lan>,<tailnet> /bin/bash <app>/deploy/install-daemon.sh [--files-only]
 # Settings (environment):
-#   HUB_APP     the folder the hub runs from: the server/ folder of a checkout of Codecaine-AI/annotator,
+#   HUB_APP     the folder the hub runs from: the server/ folder of a checkout of Codecaine-AI/parley,
 #               after bun install --frozen-lockfile in it. Required, absolute.
 #   HUB_HOSTS   the addresses the hub listens on, comma separated. Required. Never a wildcard.
 #   HUB_PORT    default 8797
