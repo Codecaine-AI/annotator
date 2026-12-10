@@ -575,6 +575,7 @@ pub struct Metrics {
     /// The lead's mode names (`BarMode::label`).
     pub annotate: f32,
     pub capture: f32,
+    pub dictate: f32,
     pub processing: f32,
     pub copy_image: f32,
     pub inspect: f32,
@@ -597,6 +598,7 @@ impl Default for Metrics {
             paused: 46.0,
             annotate: 58.0,
             capture: 52.0,
+            dictate: 47.0,
             processing: 78.0,
             copy_image: 66.0,
             inspect: 47.0,
@@ -621,6 +623,7 @@ impl Metrics {
         match mode {
             BarMode::Annotate => self.annotate,
             BarMode::Capture => self.capture,
+            BarMode::Dictate => self.dictate,
         }
     }
 
