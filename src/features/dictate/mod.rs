@@ -30,8 +30,6 @@ use self::queue::{Delivery, Dictation};
 
 /// How often the microphone's new samples are handed to speech.
 const FEED_EVERY: Duration = Duration::from_millis(40);
-/// How long an app gets to read pasted words before the clipboard goes back.
-const PASTE_SETTLE: Duration = Duration::from_millis(400);
 
 /// A piece of what the microphone heard goes to speech only while the dictation listens.
 pub fn feed(stream: &mut Stream, piece: &[f32], paused: bool) {
@@ -60,6 +58,10 @@ impl Recording {
         let worker = std::thread::Builder::new()
             .name("parley-dictate".into())
             .spawn(move || {
+                // An Electron app builds its Accessibility tree now, so its field and caret can
+                // be read when the words go in.
+                #[cfg(target_os = "macos")]
+                insert::enable_web_accessibility();
                 let mut mic = speech::mic::Mic::open().map_err(|error| format!("{error:#}"))?;
                 let mut stream = Stream::default();
                 loop {
@@ -137,18 +139,55 @@ pub trait Outside {
     /// The focused element and what it is, or `None` when nothing has focus.
     fn focused(&self) -> Option<(Self::Element, insert::Field)>;
     fn same(&self, a: &Self::Element, b: &Self::Element) -> bool;
+    /// `element`'s selection, or `None` when it cannot be read.
+    fn caret(&self, element: &Self::Element) -> Option<insert::Caret>;
     /// Replaces `element`'s selection by Accessibility. `Err(true)` when the app may have taken
-    /// the words anyway (it did not answer in time), so no paste may follow.
+    /// the words anyway (it did not answer in time); `Err(false)` when it refused them.
     fn write_selection(&self, element: &Self::Element, text: &str) -> Result<(), bool>;
-    /// ⌘V into whatever has focus, restoring the clipboard after.
-    fn paste(&self, text: &str) -> Result<insert::Clipboard, String>;
+    /// Pastes into `element`'s app (`insert::paste`); `confirm` says whether the words went in.
+    fn paste(
+        &self,
+        element: &Self::Element,
+        text: &str,
+        confirm: &mut dyn FnMut() -> bool,
+    ) -> Result<insert::Pasted, String>;
     /// Leaves `text` on the clipboard.
     fn copy(&self, text: &str) -> Result<(), String>;
+    /// The pause between two reads of the caret (`insert::CONFIRM_EVERY`).
+    fn wait(&self);
+}
+
+/// Where the words ended up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Put {
+    /// In the field, and the caret confirmed it: by `Delivery::Accessibility` or `Paste`.
+    Inserted(Delivery),
+    /// On the clipboard (`Delivery::Clipboard`), or nowhere if the copy failed; `why` is the
+    /// bar's line, and `failed` whether the user expected them in a field.
+    Copied { why: &'static str, failed: bool },
+    /// A paste that was not confirmed left the words on the clipboard already. Failed.
+    LeftOnClipboard,
+    /// Neither confirmed nor on the clipboard (something newer was copied): only the queue.
+    Queued,
+    /// A password field: nowhere.
+    Refused,
 }
 
 /// One dictation's words, as speech gave them, into the focused field and the queue in
-/// `queue_dir`. Words for a password field go nowhere, and are not queued. The field checked is
-/// the one written to; before a paste the focus is checked again (`insert::recheck`).
+/// `queue_dir`. Words for a password field go nowhere, and are not queued.
+///
+/// The field checked is the one written to. No answer of a write or a paste is trusted; the
+/// caret confirms it (`insert::confirms`):
+///
+/// - A web or Electron field (or one whose parents cannot be followed): no write, a paste.
+/// - A native field whose caret cannot be read: no write (it could not be confirmed), a paste.
+/// - A native write the caret confirms: done. One the app took with success but the caret did
+///   not move: it was ignored, so a paste. One that timed out or moved the caret elsewhere:
+///   unknown, so no paste (never two copies); the words go on the clipboard.
+/// - Before a paste the focus is checked again (`insert::recheck`). A paste the caret does not
+///   confirm leaves the words on the clipboard.
+///
+/// Anything not confirmed shows on the bar as failed, and is queued.
 pub fn deliver<O: Outside>(
     outside: &O,
     queue_dir: &Path,
@@ -167,23 +206,30 @@ pub fn deliver<O: Outside>(
     let field = focused
         .as_ref()
         .map_or_else(insert::Field::default, |(_, field)| field.clone());
-    let delivery = match (insert::plan(&field), &focused) {
-        (Plan::Refuse, _) => return refused(),
-        (Plan::Accessibility, Some((element, _))) => {
-            match outside.write_selection(element, text) {
-                Ok(()) => Delivery::Accessibility,
-                Err(true) => Delivery::None,
-                Err(false) => match paste(outside, element, text) {
-                    Some(delivery) => delivery,
-                    None => return refused(),
-                },
-            }
-        }
-        (Plan::Paste, Some((element, _))) => match paste(outside, element, text) {
-            Some(delivery) => delivery,
-            None => return refused(),
+    let put = match (insert::plan(&field), &focused) {
+        (Plan::Refuse, _) => Put::Refused,
+        (Plan::Accessibility, Some((element, _))) => write(outside, element, text),
+        (Plan::Paste, Some((element, _))) => paste(outside, element, text),
+        _ => Put::Copied {
+            why: "Copied: no text field has focus",
+            failed: false,
         },
-        _ => copy(outside, text),
+    };
+    let (delivery, message, failed) = match put {
+        Put::Refused => {
+            parley_log("Dictate: a password field or manager has focus; nothing inserted");
+            return Outcome::failed("Not inserted: a password field has focus");
+        }
+        Put::Inserted(delivery) => (delivery, None, false),
+        Put::Copied { why, failed } => match outside.copy(text) {
+            Ok(()) => (Delivery::Clipboard, Some(why), failed),
+            Err(error) => {
+                parley_log(format!("Dictate: copy failed: {error}"));
+                (Delivery::None, Some("Not inserted: kept in the queue"), true)
+            }
+        },
+        Put::LeftOnClipboard => (Delivery::Clipboard, Some(NOT_CONFIRMED), true),
+        Put::Queued => (Delivery::None, Some("Not inserted: kept in the queue"), true),
     };
     let dictation = Dictation {
         id: format!("{started_at_ms:x}{:x}", std::process::id()),
@@ -202,6 +248,7 @@ pub fn deliver<O: Outside>(
             None
         }
     };
+    // `delivery` is the path that really put the words in (confirmed), or where they wait.
     parley_log(format!(
         "Dictate: {} words by {}{} into {} ({delivery:?})",
         text.split_whitespace().count(),
@@ -213,57 +260,101 @@ pub fn deliver<O: Outside>(
             .unwrap_or_default(),
         field.bundle_id.as_deref().unwrap_or("no app"),
     ));
-    let (message, failed) = match delivery {
-        Delivery::Accessibility | Delivery::Paste => (None, false),
-        Delivery::Clipboard => (Some("Copied: no text field has focus".to_owned()), false),
-        Delivery::None => (Some("Not inserted: kept in the queue".to_owned()), true),
-    };
     Outcome {
-        message,
+        message: message.map(str::to_owned),
         failed,
         queued,
     }
 }
 
-fn refused() -> Outcome {
-    parley_log("Dictate: a password field or manager has focus; nothing inserted");
-    Outcome::failed("Not inserted: a password field has focus")
+/// Reads `element`'s caret until it confirms `text` went over `before`, or the time is up.
+fn watch<O: Outside>(outside: &O, element: &O::Element, before: insert::Caret, text: &str) -> insert::Seen {
+    let mut seen = insert::Seen::Unknown;
+    for attempt in 0..insert::CONFIRM_TRIES {
+        if attempt > 0 {
+            outside.wait();
+        }
+        seen = insert::confirms(before, outside.caret(element), text);
+        if seen == insert::Seen::Confirmed {
+            break;
+        }
+    }
+    seen
 }
 
-fn copy<O: Outside>(outside: &O, text: &str) -> Delivery {
-    match outside.copy(text) {
-        Ok(()) => Delivery::Clipboard,
-        Err(error) => {
-            parley_log(format!("Dictate: copy failed: {error}"));
-            Delivery::None
+const NOT_CONFIRMED: &str = "Not confirmed: the words are on the clipboard";
+
+/// A native field: the Accessibility write, confirmed by the caret.
+fn write<O: Outside>(outside: &O, element: &O::Element, text: &str) -> Put {
+    let Some(before) = outside.caret(element) else {
+        parley_log("Dictate: the field's caret cannot be read; pasting instead of a write");
+        return paste(outside, element, text);
+    };
+    let answer = outside.write_selection(element, text);
+    if answer == Err(false) {
+        parley_log("Dictate: the field refused the write; pasting");
+        return paste(outside, element, text);
+    }
+    match watch(outside, element, before, text) {
+        insert::Seen::Confirmed => Put::Inserted(Delivery::Accessibility),
+        insert::Seen::Unchanged if answer.is_ok() => {
+            parley_log("Dictate: the write answered success but changed nothing; pasting");
+            paste(outside, element, text)
+        }
+        _ => {
+            parley_log("Dictate: the write was not confirmed; no paste, so never two copies");
+            Put::Copied {
+                why: NOT_CONFIRMED,
+                failed: true,
+            }
         }
     }
 }
 
-/// ⌘V, only if `checked` still has focus and is still no password field. The focus moved: the
-/// words stay on the clipboard. `None`: a password field has focus now, so nothing.
-fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str) -> Option<Delivery> {
+/// A paste, only if `checked` still has focus and is still no password field, confirmed by
+/// the caret. The focus moved: the words stay on the clipboard. A password field has focus
+/// now: nothing.
+fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str) -> Put {
     let now = outside.focused();
     match insert::recheck(checked, now.as_ref().map(|(e, f)| (e, f)), |a, b| outside.same(a, b)) {
-        insert::Recheck::Refuse => return None,
+        insert::Recheck::Refuse => return Put::Refused,
         insert::Recheck::Moved => {
             parley_log("Dictate: the focus moved before the paste; the words stay on the clipboard");
-            return Some(copy(outside, text));
+            return Put::Copied {
+                why: "Not inserted: the focus moved; the words are on the clipboard",
+                failed: true,
+            };
         }
         insert::Recheck::Paste => {}
     }
-    Some(match outside.paste(text) {
-        Ok(kept) => {
-            if kept == insert::Clipboard::KeptNewer {
+    let before = outside.caret(checked);
+    let mut confirm = || {
+        before.is_some_and(|before| watch(outside, checked, before, text) == insert::Seen::Confirmed)
+    };
+    match outside.paste(checked, text, &mut confirm) {
+        Ok(pasted) if pasted.confirmed => {
+            if pasted.clipboard == insert::Clipboard::KeptNewer {
                 parley_log("Dictate: the clipboard changed during the paste; the newer copy stays");
             }
-            Delivery::Paste
+            Put::Inserted(Delivery::Paste)
+        }
+        Ok(pasted) => {
+            parley_log("Dictate: the paste was not confirmed by the caret");
+            match pasted.clipboard {
+                // The words are already on the clipboard.
+                insert::Clipboard::KeptWords => Put::LeftOnClipboard,
+                // Something newer was copied: it is not overwritten.
+                _ => Put::Queued,
+            }
         }
         Err(error) => {
             parley_log(format!("Dictate: paste failed: {error}"));
-            Delivery::None
+            Put::Copied {
+                why: "Not inserted: the words are on the clipboard",
+                failed: true,
+            }
         }
-    })
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -272,7 +363,7 @@ pub use live::finish_live;
 #[cfg(target_os = "macos")]
 mod live {
     use super::insert::{self, MacPasteboard, Pasteboard};
-    use super::{Outcome, Outside, PASTE_SETTLE, Recording, deliver, queue};
+    use super::{Outcome, Outside, Recording, deliver, queue};
     use crate::shared::speech;
 
     /// The real Mac.
@@ -289,14 +380,26 @@ mod live {
             insert::same_element(a, b)
         }
 
+        fn caret(&self, element: &insert::Owned) -> Option<insert::Caret> {
+            insert::caret(element)
+        }
+
         fn write_selection(&self, element: &insert::Owned, text: &str) -> Result<(), bool> {
             insert::write_selection(element, text).map_err(|status| status == insert::AX_TIMED_OUT)
         }
 
-        fn paste(&self, text: &str) -> Result<insert::Clipboard, String> {
-            insert::paste(&mut MacPasteboard, text, insert::post_paste, |_| {
-                std::thread::sleep(PASTE_SETTLE);
-            })
+        fn paste(
+            &self,
+            element: &insert::Owned,
+            text: &str,
+            confirm: &mut dyn FnMut() -> bool,
+        ) -> Result<insert::Pasted, String> {
+            insert::paste(
+                &mut MacPasteboard,
+                text,
+                || insert::send_paste(element),
+                |_| confirm(),
+            )
         }
 
         fn copy(&self, text: &str) -> Result<(), String> {
@@ -304,6 +407,10 @@ mod live {
                 .write_text(text)
                 .map(|_| ())
                 .ok_or_else(|| "the clipboard did not take the words".to_owned())
+        }
+
+        fn wait(&self) {
+            std::thread::sleep(insert::CONFIRM_EVERY);
         }
     }
 
@@ -331,19 +438,30 @@ mod live {
     }
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::TranscriptData;
     use crate::shared::speech::Engine;
-    use std::cell::RefCell;
+    use insert::{Caret, Clipboard, Pasted};
+    use std::cell::{Cell, RefCell};
 
-    /// A fake Accessibility tree: each read of the focus takes the next of `focus` (the last
-    /// one stays). An element is a number; `None` means nothing has focus.
+    /// A fake Accessibility tree and clipboard. Each read of the focus takes the next of
+    /// `focus` (the last one stays); an element is a number, `None` means nothing has focus.
+    /// The focused field has one caret; a write or a paste that lands moves it past the words.
     struct Fake {
         focus: RefCell<Vec<Option<(u32, insert::Field)>>>,
+        caret: Cell<Option<Caret>>,
         write: Result<(), bool>,
+        /// The app really takes a write (T3 Code's composer answers success and does not).
+        write_lands: bool,
+        /// The write moves the caret here instead, a place the words do not explain.
+        write_jumps: Option<Caret>,
+        send: Result<(), String>,
+        paste_lands: bool,
         asked: RefCell<Vec<String>>,
+        clipboard: RefCell<String>,
     }
 
     impl Fake {
@@ -355,9 +473,31 @@ mod tests {
         fn moving(focus: Vec<Option<(u32, insert::Field)>>) -> Self {
             Self {
                 focus: RefCell::new(focus),
+                caret: Cell::new(Some(Caret {
+                    location: 5,
+                    length: 0,
+                })),
                 write: Ok(()),
+                write_lands: true,
+                write_jumps: None,
+                send: Ok(()),
+                paste_lands: true,
                 asked: RefCell::default(),
+                clipboard: RefCell::new("mine".into()),
             }
+        }
+
+        fn land(&self, text: &str) {
+            if let Some(at) = self.caret.get() {
+                self.caret.set(Some(Caret {
+                    location: at.location + text.encode_utf16().count(),
+                    length: 0,
+                }));
+            }
+        }
+
+        fn asked(&self) -> Vec<String> {
+            self.asked.borrow().clone()
         }
     }
 
@@ -374,18 +514,48 @@ mod tests {
         fn same(&self, a: &u32, b: &u32) -> bool {
             a == b
         }
+        fn caret(&self, _: &u32) -> Option<Caret> {
+            self.caret.get()
+        }
         fn write_selection(&self, element: &u32, text: &str) -> Result<(), bool> {
             self.asked.borrow_mut().push(format!("write {text} to {element}"));
+            if let Some(jump) = self.write_jumps {
+                self.caret.set(Some(jump));
+            } else if self.write_lands && self.write != Err(false) {
+                self.land(text);
+            }
             self.write
         }
-        fn paste(&self, text: &str) -> Result<insert::Clipboard, String> {
+        fn paste(
+            &self,
+            _: &u32,
+            text: &str,
+            confirm: &mut dyn FnMut() -> bool,
+        ) -> Result<Pasted, String> {
+            self.send.clone()?;
             self.asked.borrow_mut().push(format!("paste {text}"));
-            Ok(insert::Clipboard::Restored)
+            if self.paste_lands {
+                self.land(text);
+            }
+            let confirmed = confirm();
+            if !confirmed {
+                *self.clipboard.borrow_mut() = text.to_owned();
+            }
+            Ok(Pasted {
+                confirmed,
+                clipboard: if confirmed {
+                    Clipboard::Restored
+                } else {
+                    Clipboard::KeptWords
+                },
+            })
         }
         fn copy(&self, text: &str) -> Result<(), String> {
             self.asked.borrow_mut().push(format!("copy {text}"));
+            *self.clipboard.borrow_mut() = text.to_owned();
             Ok(())
         }
+        fn wait(&self) {}
     }
 
     fn text_field(role: &str, web: bool) -> insert::Field {
@@ -395,6 +565,13 @@ mod tests {
             web,
             bundle_id: Some("com.google.Chrome".into()),
             ..insert::Field::default()
+        }
+    }
+
+    fn password() -> insert::Field {
+        insert::Field {
+            subrole: Ok(Some("AXSecureTextField".into())),
+            ..text_field("AXTextField", false)
         }
     }
 
@@ -410,6 +587,10 @@ mod tests {
         }
     }
 
+    fn one(fake: &Fake, dir: &Path, text: &str, at: u64) -> Outcome {
+        deliver(fake, dir, &heard(text, Engine::Deepgram, None), at, 1)
+    }
+
     #[test]
     fn the_words_go_in_and_stay_in_the_queue_with_no_hub() {
         let dir = queue::tests::temp("deliver");
@@ -422,7 +603,7 @@ mod tests {
             2_400,
         );
         assert_eq!((outcome.message.as_deref(), outcome.failed), (None, false));
-        assert_eq!(*fake.asked.borrow(), ["paste Hello there."]);
+        assert_eq!(fake.asked(), ["paste Hello there."]);
         let waiting = queue::pending(&dir);
         assert_eq!(waiting.len(), 1);
         assert_eq!(Some(&waiting[0].0), outcome.queued.as_ref());
@@ -452,84 +633,149 @@ mod tests {
     }
 
     #[test]
-    fn a_native_field_is_written_and_a_failed_write_is_pasted_unless_it_may_have_landed() {
+    fn a_confirmed_native_write_is_not_pasted() {
         let dir = queue::tests::temp("native");
-        let mut fake = Fake::new(text_field("AXTextField", false));
-        deliver(&fake, &dir, &heard("one", Engine::Deepgram, None), 1, 1);
-        assert_eq!(*fake.asked.borrow(), ["write one to 1"]);
-        fake.asked.borrow_mut().clear();
-        fake.write = Err(false);
-        deliver(&fake, &dir, &heard("two", Engine::Deepgram, None), 2, 1);
-        assert_eq!(*fake.asked.borrow(), ["write two to 1", "paste two"]);
-        fake.asked.borrow_mut().clear();
-        fake.write = Err(true);
-        let outcome = deliver(&fake, &dir, &heard("three", Engine::Deepgram, None), 3, 1);
-        assert_eq!(*fake.asked.borrow(), ["write three to 1"], "never a second copy");
+        let fake = Fake::new(text_field("AXTextField", false));
+        let outcome = one(&fake, &dir, "one", 1);
+        assert_eq!(fake.asked(), ["write one to 1"]);
+        assert!(!outcome.failed);
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Accessibility);
+        assert_eq!(*fake.clipboard.borrow(), "mine", "the clipboard is not touched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T3 Code's composer: the write answers success and nothing changes.
+    #[test]
+    fn a_write_that_answers_success_and_changes_nothing_is_pasted_once() {
+        let dir = queue::tests::temp("ignored");
+        let mut fake = Fake::new(text_field("AXTextArea", false));
+        fake.write_lands = false;
+        let outcome = one(&fake, &dir, "six words for the composer here", 1);
+        assert_eq!(
+            fake.asked(),
+            [
+                "write six words for the composer here to 1",
+                "paste six words for the composer here"
+            ]
+        );
+        assert!(!outcome.failed);
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Paste);
+        assert_eq!(*fake.clipboard.borrow(), "mine", "restored after a confirmed paste");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_field_in_a_web_area_is_pasted_with_no_write() {
+        let dir = queue::tests::temp("web");
+        let fake = Fake::new(text_field("AXTextArea", true));
+        one(&fake, &dir, "hello", 1);
+        assert_eq!(fake.asked(), ["paste hello"]);
+        // A native field whose caret cannot be read is not written either: it could not be
+        // confirmed.
+        let fake = Fake::new(text_field("AXTextField", false));
+        fake.caret.set(None);
+        let outcome = one(&fake, &dir, "hello", 2);
+        assert_eq!(fake.asked(), ["paste hello"]);
+        assert!(outcome.failed, "a paste with no caret is not confirmed either");
+        assert_eq!(*fake.clipboard.borrow(), "hello", "the words stay on the clipboard");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_write_that_may_have_landed_is_never_pasted() {
+        let dir = queue::tests::temp("timeout");
+        // Timed out and the caret never moved; or the caret moved somewhere unexpected.
+        let mut timed_out = Fake::new(text_field("AXTextField", false));
+        timed_out.write = Err(true);
+        timed_out.write_lands = false;
+        let outcome = one(&timed_out, &dir, "three", 1);
+        assert_eq!(timed_out.asked(), ["write three to 1", "copy three"]);
         assert!(outcome.failed);
-        assert_eq!(queue::pending(&dir).len(), 3, "each is queued");
+        let mut elsewhere = Fake::new(text_field("AXTextField", false));
+        elsewhere.write_jumps = Some(Caret {
+            location: 99,
+            length: 0,
+        });
+        let outcome = one(&elsewhere, &dir, "four", 2);
+        assert_eq!(elsewhere.asked(), ["write four to 1", "copy four"]);
+        assert!(outcome.failed);
+        assert_eq!(queue::pending(&dir).len(), 2, "both are queued");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_refused_write_is_pasted() {
+        let dir = queue::tests::temp("refused-write");
+        let mut fake = Fake::new(text_field("AXTextField", false));
+        fake.write = Err(false);
+        one(&fake, &dir, "two", 1);
+        assert_eq!(fake.asked(), ["write two to 1", "paste two"]);
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Paste);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unconfirmed_write_and_a_paste_the_recheck_refuses_fail_with_the_words_kept() {
+        let dir = queue::tests::temp("unconfirmed-moved");
+        // The write changes nothing, then the focus moves before the paste.
+        let mut fake = Fake::moving(vec![
+            Some((1, text_field("AXTextArea", false))),
+            Some((2, text_field("AXTextArea", false))),
+        ]);
+        fake.write_lands = false;
+        let outcome = one(&fake, &dir, "keep me", 1);
+        assert_eq!(fake.asked(), ["write keep me to 1", "copy keep me"]);
+        assert!(outcome.failed);
+        assert!(outcome.message.is_some());
+        assert_eq!(*fake.clipboard.borrow(), "keep me");
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Clipboard);
+        // The focus moved to a password field instead: nothing is pasted, copied or queued.
+        let mut fake = Fake::moving(vec![Some((1, text_field("AXTextArea", false))), Some((2, password()))]);
+        fake.write_lands = false;
+        let outcome = one(&fake, &dir, "secret plan", 2);
+        assert!(outcome.failed);
+        assert_eq!(fake.asked(), ["write secret plan to 1"]);
+        assert_eq!(*fake.clipboard.borrow(), "mine");
+        assert_eq!(queue::pending(&dir).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unconfirmed_paste_fails_with_the_words_on_the_clipboard_and_queued() {
+        let dir = queue::tests::temp("unconfirmed-paste");
+        let mut fake = Fake::new(text_field("AXTextArea", true));
+        fake.paste_lands = false;
+        let outcome = one(&fake, &dir, "lost words", 1);
+        assert_eq!(fake.asked(), ["paste lost words"], "no second paste");
+        assert!(outcome.failed);
+        assert_eq!(*fake.clipboard.borrow(), "lost words");
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Clipboard);
+        // A paste that could not be sent: the words go on the clipboard instead.
+        let mut fake = Fake::new(text_field("AXTextArea", true));
+        fake.send = Err("no ⌘V event".into());
+        let outcome = one(&fake, &dir, "words", 2);
+        assert_eq!(fake.asked(), ["copy words"]);
+        assert!(outcome.failed);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn privacy_words_for_a_password_field_are_not_pasted_or_queued() {
         let dir = queue::tests::temp("secure");
-        let fake = Fake::new(insert::Field {
-            subrole: Ok(Some("AXSecureTextField".into())),
-            ..text_field("AXTextField", false)
-        });
-        let outcome = deliver(&fake, &dir, &heard("hunter2", Engine::Deepgram, None), 1, 1);
+        let fake = Fake::new(password());
+        let outcome = one(&fake, &dir, "hunter2", 1);
         assert!(outcome.failed);
-        assert!(fake.asked.borrow().is_empty(), "{:?}", fake.asked.borrow());
+        assert!(fake.asked().is_empty(), "{:?}", fake.asked());
         assert!(queue::pending(&dir).is_empty());
-    }
-
-    #[test]
-    fn no_words_inserts_and_queues_nothing() {
-        let dir = queue::tests::temp("empty");
-        let fake = Fake::new(text_field("AXTextField", false));
-        let outcome = deliver(&fake, &dir, &heard("  ", Engine::Deepgram, None), 1, 1);
-        assert_eq!(outcome.message.as_deref(), Some("Heard no words"));
-        assert!(fake.asked.borrow().is_empty());
-        assert!(queue::pending(&dir).is_empty());
-    }
-
-    #[test]
-    fn no_focused_field_leaves_the_words_on_the_clipboard() {
-        let dir = queue::tests::temp("nofield");
-        let fake = Fake::new(insert::Field::default());
-        let outcome = deliver(&fake, &dir, &heard("note", Engine::Deepgram, None), 1, 1);
-        assert_eq!(*fake.asked.borrow(), ["copy note"]);
-        assert!(!outcome.failed);
-        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Clipboard);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    fn password() -> insert::Field {
-        insert::Field {
-            subrole: Ok(Some("AXSecureTextField".into())),
-            ..text_field("AXTextField", false)
-        }
     }
 
     #[test]
     fn privacy_no_paste_when_the_focus_moves_to_a_password_field_after_the_check() {
         let dir = queue::tests::temp("moved-secure");
-        let fake = Fake::moving(vec![
-            Some((1, text_field("AXTextArea", true))),
-            Some((2, password())),
-        ]);
-        let outcome = deliver(&fake, &dir, &heard("secret plan", Engine::Deepgram, None), 1, 1);
+        let fake = Fake::moving(vec![Some((1, text_field("AXTextArea", true))), Some((2, password()))]);
+        let outcome = one(&fake, &dir, "secret plan", 1);
         assert!(outcome.failed);
-        assert!(fake.asked.borrow().is_empty(), "{:?}", fake.asked.borrow());
-        assert!(queue::pending(&dir).is_empty());
-        // The same when a native write failed and the paste would follow it.
-        let mut fake = Fake::moving(vec![
-            Some((1, text_field("AXTextField", false))),
-            Some((2, password())),
-        ]);
-        fake.write = Err(false);
-        deliver(&fake, &dir, &heard("secret plan", Engine::Deepgram, None), 2, 1);
-        assert_eq!(*fake.asked.borrow(), ["write secret plan to 1"]);
+        assert!(fake.asked().is_empty(), "{:?}", fake.asked());
         assert!(queue::pending(&dir).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -539,13 +785,34 @@ mod tests {
         let dir = queue::tests::temp("moved");
         for (at, later) in [(1, Some((2, text_field("AXTextArea", true)))), (2, None)] {
             let fake = Fake::moving(vec![Some((1, text_field("AXTextArea", true))), later]);
-            let outcome = deliver(&fake, &dir, &heard("note", Engine::Deepgram, None), at, 1);
-            assert_eq!(*fake.asked.borrow(), ["copy note"]);
-            assert!(!outcome.failed);
+            let outcome = one(&fake, &dir, "note", at);
+            assert_eq!(fake.asked(), ["copy note"]);
+            assert!(outcome.failed, "the words did not go where the user meant");
         }
         let queued = queue::pending(&dir);
         assert_eq!(queued.len(), 2, "both are queued");
         assert!(queued.iter().all(|(_, d)| d.delivery == Delivery::Clipboard));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_words_inserts_and_queues_nothing() {
+        let dir = queue::tests::temp("empty");
+        let fake = Fake::new(text_field("AXTextField", false));
+        let outcome = one(&fake, &dir, "  ", 1);
+        assert_eq!(outcome.message.as_deref(), Some("Heard no words"));
+        assert!(fake.asked().is_empty());
+        assert!(queue::pending(&dir).is_empty());
+    }
+
+    #[test]
+    fn no_focused_field_leaves_the_words_on_the_clipboard() {
+        let dir = queue::tests::temp("nofield");
+        let fake = Fake::new(insert::Field::default());
+        let outcome = one(&fake, &dir, "note", 1);
+        assert_eq!(fake.asked(), ["copy note"]);
+        assert!(!outcome.failed);
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Clipboard);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -411,9 +411,14 @@ then Processing while the words are made, and a red message when they could not 
   `DEEPGRAM_API_KEY` is on this Mac (see Transcription), else Apple Speech. Settings ›
   Recording names the engine in use and why it is not Deepgram. Nothing heard during a pause
   reaches either engine.
-- A native text field or text area gets the words by an Accessibility write. Any other field
-  (a web page, Chrome, an Electron app such as T3 Code) gets a `⌘V` paste, and the clipboard
-  then gets back what it held, unless something newer was copied meanwhile.
+- A native text field or text area (its parents lead to its window, no web area) gets the
+  words by an Accessibility write. Any other field (a web page, Chrome, an Electron app such as
+  T3 Code) gets a paste, as Transcriber sends it: the app's Edit › Paste item, else `⌘V` to the
+  app. The clipboard then gets back what it held, unless something newer was copied meanwhile.
+- No answer is trusted: the caret must sit just past the words afterwards. A write that
+  answered success but did not move the caret is pasted instead. A write or paste that is not
+  confirmed shows as failed on the bar and leaves the words on the clipboard; a write that may
+  have landed is never followed by a paste.
 - A password field, a field that could be one, or a password manager in front gets nothing,
   and those words are not kept. With no field in focus the words are left on the clipboard.
 - Each dictation is kept as a JSON file (mode 0600) in
