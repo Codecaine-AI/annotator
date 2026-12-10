@@ -24,6 +24,9 @@ import { createViewer, openViewerDb } from "./viewer.ts";
 
 const say = (line: Record<string, unknown>) =>
   process.stdout.write(`${JSON.stringify({ time: new Date().toISOString(), ...line })}\n`);
+/// The error inside a wrapper such as Effect.try's UnknownError, else the error itself.
+const causeOf = (error: unknown): unknown =>
+  error instanceof Error && error.cause !== undefined ? error.cause : error;
 const sayError = (line: Record<string, unknown>) =>
   process.stderr.write(`${JSON.stringify({ time: new Date().toISOString(), event: "error", ...line })}\n`);
 
@@ -115,7 +118,8 @@ const server = Effect.gen(function* () {
   );
   if (viewer._tag === "Success")
     say({ event: "listening", listener: "viewer", host: "127.0.0.1", port: s.viewerPort });
-  else sayError({ listener: "viewer", message: messageOf(viewer.failure) });
+  // Effect.try wraps the thrown error: log the error itself, as the migration line does.
+  else sayError({ listener: "viewer", message: messageOf(causeOf(viewer.failure)) });
 });
 
 /// The one place a failed start becomes output: one JSON error line on stderr, then exit 1.

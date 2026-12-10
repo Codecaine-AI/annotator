@@ -63,6 +63,29 @@ async function waitFor(url: string, init: RequestInit = {}) {
 }
 
 describe("main.ts", () => {
+  test("a viewer port in use is logged with the error itself, and the hub keeps serving", async () => {
+    w = world();
+    w.db.close();
+    const busy = createServer();
+    const taken = await new Promise<number>((resolve) =>
+      busy.listen(0, "127.0.0.1", () => resolve((busy.address() as { port: number }).port)),
+    );
+    try {
+      const { p, port } = await start({ HUB_TLS: "off", HUB_VIEWER_PORT: String(taken) });
+      expect(await (await waitFor(`http://127.0.0.1:${port}/healthz`)).text()).toBe("ok");
+      p.kill("SIGTERM");
+      await p.exited;
+      const err = await new Response(p.stderr as ReadableStream).text();
+      const line = err.split("\n").find((l) => l.includes('"listener":"viewer"'));
+      expect(line).toBeDefined();
+      const message = JSON.parse(line!).message as string;
+      expect(message).not.toContain("Effect.try");
+      expect(message).toMatch(/in use|EADDRINUSE/i);
+    } finally {
+      busy.close();
+    }
+  });
+
   test("with HUB_TLS=off on loopback it migrates the database and serves the hub and the viewer", async () => {
     w = world();
     w.db.close();

@@ -86,7 +86,7 @@ export function hasWorkTrail(db: Database): boolean {
   return WORK_TRAIL_TABLES.every((t) => have.has(t));
 }
 
-// The rehearsal on a copy, before a deploy (DEPLOY.md step 3), as services-admin:
+// The rehearsal on a copy, before a deploy (DEPLOY.md step 4), as services-admin:
 //   bun src/migrate.ts <database file>
 // It migrates that file in place, twice, and prints one JSON line: what the first run added, and that
 // the second run added nothing. It exits 1 when either run fails. main.ts runs the same migration

@@ -11,7 +11,7 @@ import { lstat, mkdir, open, realpath, rename, rm, stat, type FileHandle } from 
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { httpError } from "./errors.ts";
 import type { Sha256 } from "./record.ts";
-import { assertWindowOpen, SHARE_MARKER, type Clock } from "./share.ts";
+import { assertWindowOpen, SHARE_MARKER, windowWait, type Clock } from "./share.ts";
 
 const CHUNK = 1 << 20;
 
@@ -101,7 +101,10 @@ export class FilesStore {
       await this.guard();
       await rename(temp, final);
     } catch (error) {
-      await rm(temp, { force: true }).catch(() => {});
+      // As Share.write: on the share, no delete in the NAS window. The partial file stays, under
+      // a dot name that no file row points at.
+      if (!this.onShare || windowWait(this.clock()) === 0)
+        await rm(temp, { force: true }).catch(() => {});
       throw error;
     }
     if ((await this.hash(rel)) !== sha) {

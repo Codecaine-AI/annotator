@@ -317,15 +317,24 @@ try {
     wispr.res.status === 200 && typeof wispr.body.total === "number",
     wispr.body.total,
   );
-  // Each take is in one source: the two source totals add up to all takes, and the Wispr Flow
-  // takes with no transcription row (no mode, no text) count as wispr-flow.
+  // Each take is in one source: the three source totals add up to all takes, the Wispr Flow
+  // takes with no transcription row (no mode, no text) count as wispr-flow, and a Parley dictation
+  // (mode dictate, a cleanup by the engine Parley) counts as parley.
   const totalOf = async (query: string) =>
     (await getJson(`${base}/api/records${query}`)).body.total as number;
-  const [all, fromWispr, fromTranscriber] = [
+  const [all, fromWispr, fromTranscriber, fromParley] = [
     await totalOf(""),
     await totalOf("?source=wispr-flow"),
     await totalOf("?source=transcriber"),
+    await totalOf("?source=parley"),
   ];
+  const parleyTakes =
+    db
+      .query<{ n: number }, []>(
+        "select count(*) as n from recordings r where r.mode = 'dictate' and exists" +
+          " (select 1 from cleanups c where c.recording_id = r.recording_id and c.engine = 'Parley')",
+      )
+      .get()?.n ?? 0;
   const textless =
     db
       .query<{ n: number }, []>(
@@ -334,7 +343,8 @@ try {
       )
       .get()?.n ?? 0;
   // A Transcriber take has no Wispr Flow transcription, and it has a mode or some transcription.
-  // A take with no mode and a Transcriber transcription is a Transcriber take too.
+  // A take with no mode and a Transcriber transcription is a Transcriber take too. Parley
+  // dictations are left out.
   const transcriberTakes =
     db
       .query<{ n: number }, [string]>(
@@ -345,11 +355,15 @@ try {
       .get("Wispr Flow")?.n ?? 0;
   report(
     "source totals split all takes, textless Wispr Flow takes count as wispr-flow",
-    fromWispr + fromTranscriber === all && fromTranscriber === transcriberTakes,
+    fromWispr + fromTranscriber + fromParley === all &&
+      fromTranscriber === transcriberTakes - parleyTakes &&
+      fromParley === parleyTakes,
     {
       all,
       wispr_flow: fromWispr,
       transcriber: fromTranscriber,
+      parley: fromParley,
+      parley_takes: parleyTakes,
       textless,
       transcriber_takes: transcriberTakes,
     },

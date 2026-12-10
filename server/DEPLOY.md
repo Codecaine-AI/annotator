@@ -9,7 +9,7 @@ share stay where they are. Only the app folder that `hub-run` starts changes, an
 |---|---|---|
 | LaunchDaemon | `/Library/LaunchDaemons/ai.codecaine.transcriber-hub.plist` | no (reinstalled, same content but a comment) |
 | ssh hop | `/usr/local/libexec/transcriber-hub/hub-job`, `hub-run` | `hub-run`: new `app=`, new `HUB_FILES` |
-| App folder | `~/apps/annotator/server` (a checkout of Codecaine-AI/annotator) | new |
+| App folder | `~/apps/annotator/server` (a checkout of Codecaine-AI/annotator; `NEW_APP` below is its full path) | new |
 | Database | `~/data/transcripts/transcripts.sqlite` | gains 3 tables at the first start |
 | Tokens, TLS | `~/.config/transcriber-hub/tokens.json`, `tls/` | no |
 | Share | `~/mnt/nas-transcripts` | gains `files/` |
@@ -30,16 +30,20 @@ step in the NAS window, 10:57 to 12:00 UTC. Avoid 03:00 to 04:00 local time, whe
    `app=` is the old app folder (`OLD_APP` below). `HUB_HOSTS` and `HUB_PORT` are the values to
    keep (`HOSTS` below).
 
-2. Back up the database, then check the copy.
+2. Back up the database with `VACUUM INTO`, then check the copy. `VACUUM INTO` reads one
+   consistent snapshot of the live WAL database while the Hub runs, and writes a whole copy in
+   rollback-journal mode, so the copy opens read-only. (A `.backup` or `cp` copy stays in WAL mode
+   with no `-shm` file, and `sqlite3 -readonly` then fails with "unable to open database file".)
 
    ```sh
-   stamp=$(date -u +%Y%m%dT%H%M%SZ)
-   sqlite3 ~/data/transcripts/transcripts.sqlite ".backup '$HOME/data/transcripts/before-cp8-$stamp.sqlite'"
-   sqlite3 -readonly ~/data/transcripts/before-cp8-$stamp.sqlite 'pragma integrity_check; select count(*) from recordings;'
+   stamp=$(date -u +%Y%m%dT%H%M%SZ); echo "$stamp"
+   sqlite3 ~/data/transcripts/transcripts.sqlite "VACUUM INTO '$HOME/data/transcripts/before-cp8-$stamp.sqlite'"
+   sqlite3 -readonly ~/data/transcripts/before-cp8-$stamp.sqlite 'pragma journal_mode; pragma integrity_check; select count(*) from recordings;'
    shasum -a 256 ~/data/transcripts/before-cp8-$stamp.sqlite
    ```
 
-   The check must print `ok` and the recording count. Keep the file until step 9 has passed for a day.
+   The check must print `delete`, `ok` and the recording count. Write down the stamp and the count.
+   Keep the file until step 9 has passed for a day.
 
 3. Get the code, install it and test it.
 
@@ -86,20 +90,35 @@ step in the NAS window, 10:57 to 12:00 UTC. Avoid 03:00 to 04:00 local time, whe
    sqlite3 -readonly ~/data/transcripts/transcripts.sqlite '.tables'
    ```
 
-   The log must show the `"event":"migration"` line with `"result":"ok"` and the hub listening on each host. The
-   tables must include `annotations`, `app_shots` and `files`.
-
-8. Run the live checks from the MacBook (the test device tokens, as for the plain Bun Hub).
+   The log must show the `"event":"migration"` line with `"result":"ok"` and the hub listening on
+   each host. The tables must include `annotations`, `app_shots` and `files`. No Hub of the old app
+   folder may still run (the new `hub-run` stops only Hubs of its own folder):
 
    ```sh
-   cd server
-   HUB_CA=~/.config/transcriber-hub-client/hub-cert.pem HUB_TOKEN_FILE=<test token> HUB_TOKEN_FILE_2=<test token 2> \
-     bun deploy/live-check.ts <lan address> <tailnet address>
-   bun deploy/viewer-check.ts
+   pgrep -fl "/opt/homebrew/bin/bun <OLD_APP>/src/main.ts" || echo "no old hub"
    ```
 
-   Every line must have `"pass":true`. `live-check.ts` now also posts a test annotation and app shot
-   twice each.
+8. Run the live checks.
+
+   a. From the MacBook, in `server/` of a checkout of the same commit, with the test device tokens
+      (as for the plain Bun Hub):
+
+   ```sh
+   HUB_CA=~/.config/transcriber-hub-client/hub-cert.pem HUB_TOKEN_FILE=<test token> HUB_TOKEN_FILE_2=<test token 2> \
+     bun deploy/live-check.ts <lan address> <tailnet address>
+   ```
+
+   b. On services-01, in `~/apps/annotator/server`, against a `VACUUM INTO` copy of the database and
+      the share (outside the NAS window):
+
+   ```sh
+   sqlite3 ~/data/transcripts/transcripts.sqlite "VACUUM INTO '/tmp/cp8-viewer-check.sqlite'"
+   bun deploy/viewer-check.ts /tmp/cp8-viewer-check.sqlite ~/mnt/nas-transcripts
+   rm -f /tmp/cp8-viewer-check.sqlite
+   ```
+
+   Every line of both must have `"pass":true`, and each must exit 0. `live-check.ts` now also posts a
+   test annotation and app shot twice each.
 
 9. Check the first daily copy (the next day after 03:00 local time).
 
@@ -129,14 +148,45 @@ The old Hub ignores the new tables and the new manifest keys, so it runs on the 
    ```
 
 3. Check `~/transcriber-hub-logs/hub.log` and run the old `deploy/live-check.ts`.
-4. Only when the database itself is bad: stop the daemon, move the live database aside, copy the
-   step-2 backup in its place and start the daemon again.
+4. Only when the database itself is bad: put the step-2 backup back. No step deletes or moves a
+   database file or its `-wal` or `-shm` file: every record written since the backup is first kept
+   in a whole copy.
+
+   a. Stop the daemon (from the MacBook):
 
    ```sh
    fleet-sudo services-01 /bin/launchctl bootout system/ai.codecaine.transcriber-hub
-   mv ~/data/transcripts/transcripts.sqlite ~/data/transcripts/transcripts.after-cp8.sqlite
-   rm -f ~/data/transcripts/transcripts.sqlite-wal ~/data/transcripts/transcripts.sqlite-shm
-   cp ~/data/transcripts/before-cp8-<stamp>.sqlite ~/data/transcripts/transcripts.sqlite
+   ```
+
+   b. On services-01, wait until the daemon is unloaded and no Hub process is left. Go on only when
+      it prints `stopped`:
+
+   ```sh
+   for i in $(seq 1 60); do
+     if ! launchctl print system/ai.codecaine.transcriber-hub >/dev/null 2>&1 &&
+        ! pgrep -f "/opt/homebrew/bin/bun (<OLD_APP>|<NEW_APP>)/src/main.ts" >/dev/null; then echo stopped; break; fi
+     sleep 1
+   done
+   ```
+
+   c. Keep what the live database holds now, then put the backup in its place through SQLite:
+
+   ```sh
+   cd ~/data/transcripts
+   sqlite3 transcripts.sqlite 'pragma wal_checkpoint(TRUNCATE);'
+   sqlite3 transcripts.sqlite "VACUUM INTO '$HOME/data/transcripts/transcripts.after-cp8.sqlite'"
+   sqlite3 -readonly transcripts.after-cp8.sqlite 'pragma integrity_check; select count(*) from recordings;'
+   sqlite3 transcripts.sqlite ".restore '$HOME/data/transcripts/before-cp8-<stamp>.sqlite'"
+   sqlite3 transcripts.sqlite 'pragma integrity_check; select count(*) from recordings;'
+   ```
+
+   The checkpoint must print `0|…` (`0` means it was not blocked). The kept copy must print `ok`
+   and a count of at least the step-2 count. After `.restore`, the live database must print `ok`
+   and exactly the step-2 count. Stop at the first line that does not.
+
+   d. Start the daemon (from the MacBook):
+
+   ```sh
    fleet-sudo services-01 /bin/launchctl bootstrap system /Library/LaunchDaemons/ai.codecaine.transcriber-hub.plist
    ```
 
