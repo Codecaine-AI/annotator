@@ -428,10 +428,14 @@ then Processing while the words are made, and a red message when they could not 
   words by an Accessibility write. Any other field (a web page, Chrome, an Electron app such as
   T3 Code) gets a paste, as Transcriber sends it: the app's Edit › Paste item, else `⌘V` to the
   app. The clipboard then gets back what it held, unless something newer was copied meanwhile.
-- No answer is trusted: the caret must sit just past the words afterwards. A write that
-  answered success but did not move the caret is pasted instead. A write or paste that is not
-  confirmed shows as failed on the bar and leaves the words on the clipboard; a write that may
-  have landed is never followed by a paste.
+- No answer is trusted: afterwards the caret must sit just past the words, or the field's
+  length must grow by them (only lengths are read, never text). A write that answered success
+  but did not move the caret is pasted instead; a write that may have landed is never
+  followed by a paste. A paste into a web or Electron field that shows neither caret nor
+  length counts as done ("Paste, not verified"), as in Transcriber. Any other paste that is
+  not confirmed shows as failed on the bar and leaves the words on the clipboard.
+- An Electron app such as T3 Code is asked to build its Accessibility tree
+  (`AXManualAccessibility`) when a dictation starts and again before the words go in.
 - A password field, a field that could be one, or a password manager in front gets nothing,
   and those words are not kept. With no field in focus the words are left on the clipboard.
 - Each dictation is kept as a JSON file (mode 0600) in
