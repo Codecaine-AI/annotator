@@ -376,9 +376,11 @@ waits and shows once the bar is free.
 - A failed post, a password manager and a browser's own page start no dictation. Neither does
   a launch that names no thread, a recording or dictation that has the bar, or
   `"captureDictates": false` in the config.
-- The dictation starts only once T3 Code is in front (within 10 s) and its composer has the
-  focus (within 4 s more). Parley waits 0.6 s for the thread to load, then puts the focus in
-  the window's last text area if T3 Code did not. A wait that runs out says so in the bar.
+- The dictation starts only once T3 Code is in front (within 10 s), its page shows the new
+  thread (the web area's route `#/<environment>/<thread>` names the opened thread), and that
+  page's composer has the focus (both within 5 s more). Parley puts the focus in the page's
+  last text area only once the route matches, so the composer of another thread never takes
+  the words. A wait that runs out says so in the bar.
 - The words go in by Dictate's own insert, with its password field rule.
 
 - The app shot holds the app, bundle id, window title, the selected text (at most 8,000
