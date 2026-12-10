@@ -172,25 +172,48 @@ pub struct Pasted {
     pub clipboard: Clipboard,
 }
 
-/// Pastes `text`: the clipboard's contents are kept, the words written, the paste sent
-/// (`send`), and `confirm` waits for the caret (it may see the clipboard change). Confirmed:
-/// the old contents go back unless the clipboard changed since. Not confirmed: the words stay
-/// on the clipboard. A paste that could not be sent puts the old contents back at once.
+/// Why a paste was not sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stopped {
+    /// At the last check a password field had focus: the old clipboard is back, and no
+    /// dictated word is left on it.
+    Refused,
+    /// At the last check the focus was on another field or none: the old clipboard is back.
+    Moved,
+    /// The paste could not be sent: the old clipboard is back.
+    NotSent(String),
+}
+
+/// Pastes `text` by a route already found (the menu item or ⌘V, `send`): the clipboard's
+/// contents are kept and the words written; then the focus is checked one last time
+/// (`check`), and only if it is still the checked field and no password field is the paste
+/// sent, with nothing in between. `confirm` then waits for the caret (it may see the
+/// clipboard change). Confirmed: the old contents go back unless the clipboard changed since.
+/// Not confirmed: the words stay on the clipboard. Not sent: the old contents go back at once.
 pub fn paste<B: Pasteboard>(
     board: &mut B,
     text: &str,
+    check: impl FnOnce() -> Recheck,
     send: impl FnOnce() -> Result<(), String>,
     confirm: impl FnOnce(&mut B) -> bool,
-) -> Result<Pasted, String> {
+) -> Result<Pasted, Stopped> {
     let saved = board.snapshot();
     let ours = board
         .write_text(text)
-        .ok_or("the clipboard did not take the words")?;
-    if let Err(error) = send() {
+        .ok_or_else(|| Stopped::NotSent("the clipboard did not take the words".into()))?;
+    let stop = match check() {
+        Recheck::Paste => match send() {
+            Ok(()) => None,
+            Err(error) => Some(Stopped::NotSent(error)),
+        },
+        Recheck::Refuse => Some(Stopped::Refused),
+        Recheck::Moved => Some(Stopped::Moved),
+    };
+    if let Some(stop) = stop {
         if board.change_count() == ours {
             board.restore(&saved);
         }
-        return Err(error);
+        return Err(stop);
     }
     let confirmed = confirm(board);
     let clipboard = if board.change_count() != ours {
@@ -212,8 +235,8 @@ pub const AX_TIMED_OUT: i32 = -25204;
 
 #[cfg(target_os = "macos")]
 pub(crate) use live::{
-    MacPasteboard, caret, enable_web_accessibility, focused, same_element, send_paste,
-    write_selection,
+    MacPasteboard, Route, caret, dispatch, enable_web_accessibility, focus_now, focused,
+    paste_route, same_element, write_selection,
 };
 #[cfg(target_os = "macos")]
 pub(crate) use crate::shared::ax::tree::Owned;
@@ -394,19 +417,53 @@ mod live {
         })
     }
 
-    /// Sends a paste to `element`'s app as Transcriber does: its own Edit > Paste menu item
-    /// when it has exactly one ⌘V item, else ⌘V posted to the app's process. A menu item
-    /// pressed, even with an unclear answer, is never followed by a second paste.
-    pub(crate) fn send_paste(element: &Owned) -> Result<(), String> {
+    /// How a paste goes to the field's app, as Transcriber sends it.
+    pub(crate) enum Route {
+        /// Its own Edit > Paste menu item.
+        Menu(Owned),
+        /// ⌘V posted to its process.
+        Keys(i32),
+    }
+
+    /// Finds the route for `element`'s app: the menu item when it has exactly one ⌘V item,
+    /// else ⌘V to its process. It walks the menus (up to 750 ms) and sends nothing.
+    pub(crate) fn paste_route(element: &Owned) -> Result<Route, String> {
         let pid = pid_of(element.0).ok_or("the field's app is unknown")?;
-        if let Some(item) = paste_menu_item(pid) {
-            let press = CFString::from_static_string("AXPress");
-            return match unsafe { AXUIElementPerformAction(item.0, press.as_concrete_TypeRef()) } {
-                0 => Ok(()),
-                status => Err(format!("Edit > Paste answered {status}")),
-            };
+        Ok(paste_menu_item(pid).map_or(Route::Keys(pid), Route::Menu))
+    }
+
+    /// Sends the paste by `route`. A menu item pressed, even with an unclear answer, is never
+    /// followed by a second paste.
+    pub(crate) fn dispatch(route: &Route) -> Result<(), String> {
+        match route {
+            Route::Menu(item) => {
+                let press = CFString::from_static_string("AXPress");
+                match unsafe { AXUIElementPerformAction(item.0, press.as_concrete_TypeRef()) } {
+                    0 => Ok(()),
+                    status => Err(format!("Edit > Paste answered {status}")),
+                }
+            }
+            Route::Keys(pid) => post_paste_to(*pid),
         }
-        post_paste_to(pid)
+    }
+
+    /// The focused element and only what the last check before a paste needs: its role,
+    /// subrole, protection and app. No walk of its parents, so the check sits right before
+    /// the paste.
+    pub(crate) fn focus_now() -> Option<(Owned, Field)> {
+        let element = focused_element()?;
+        let tree = MacTree {
+            timeout_s: MESSAGE_TIMEOUT_S,
+        };
+        let field = Field {
+            bundle_id: bundle_of(&element),
+            protected: tree.boolean(&element, "AXProtectedContent") == Some(true),
+            role: string_attribute(element.0, "AXRole"),
+            subrole: string_attribute(element.0, "AXSubrole"),
+            web: false,
+            settable: true,
+        };
+        Some((element, field))
     }
 
     /// ⌘V to process `pid` only, whatever is in front.
@@ -707,6 +764,7 @@ mod tests {
         let done = paste(
             &mut board,
             "hello there",
+            || Recheck::Paste,
             || {
                 pasted.borrow_mut().push("⌘V".to_owned());
                 Ok(())
@@ -731,7 +789,7 @@ mod tests {
             ..FakeBoard::default()
         };
         let newer: Snapshot = vec![vec![("public.utf8-plain-text".into(), b"newer".to_vec())]];
-        let done = paste(&mut board, "hello", || Ok(()), |board| {
+        let done = paste(&mut board, "hello", || Recheck::Paste, || Ok(()), |board| {
             // The user copies something while the app reads the words.
             board.count += 1;
             board.items = newer.clone();
@@ -747,10 +805,10 @@ mod tests {
             items: held(),
             ..FakeBoard::default()
         };
-        let done = paste(&mut board, "hello", || Err("no event".into()), |_| {
+        let done = paste(&mut board, "hello", || Recheck::Paste, || Err("no event".into()), |_| {
             panic!("no wait after a failed ⌘V")
         });
-        assert_eq!(done, Err("no event".into()));
+        assert_eq!(done, Err(Stopped::NotSent("no event".into())));
         assert_eq!(board.items, held());
     }
 
@@ -760,7 +818,7 @@ mod tests {
             items: held(),
             ..FakeBoard::default()
         };
-        let done = paste(&mut board, "hello", || Ok(()), |_| false);
+        let done = paste(&mut board, "hello", || Recheck::Paste, || Ok(()), |_| false);
         assert_eq!(
             done,
             Ok(Pasted {
@@ -772,6 +830,28 @@ mod tests {
             board.items,
             [vec![("public.utf8-plain-text".to_owned(), b"hello".to_vec())]]
         );
+    }
+
+    #[test]
+    fn privacy_the_last_check_stops_the_paste_and_puts_the_clipboard_back() {
+        for (check, stop) in [
+            (Recheck::Refuse, Stopped::Refused),
+            (Recheck::Moved, Stopped::Moved),
+        ] {
+            let mut board = FakeBoard {
+                items: held(),
+                ..FakeBoard::default()
+            };
+            let done = paste(
+                &mut board,
+                "hunter2",
+                || check,
+                || panic!("no paste after the last check said no"),
+                |_| panic!("nothing to confirm"),
+            );
+            assert_eq!(done, Err(stop));
+            assert_eq!(board.items, held(), "no dictated word is left on the clipboard");
+        }
     }
 
     #[test]

@@ -144,15 +144,26 @@ pub trait Outside {
     /// Replaces `element`'s selection by Accessibility. `Err(true)` when the app may have taken
     /// the words anyway (it did not answer in time); `Err(false)` when it refused them.
     fn write_selection(&self, element: &Self::Element, text: &str) -> Result<(), bool>;
-    /// Pastes into `element`'s app (`insert::paste`); `confirm` says whether the words went in.
-    fn paste(
-        &self,
-        element: &Self::Element,
-        text: &str,
-        confirm: &mut dyn FnMut() -> bool,
-    ) -> Result<insert::Pasted, String>;
+    /// How a paste reaches `element`'s app (`insert::Route` on the Mac).
+    type Route;
+    /// Finds the route; sends nothing. On the Mac it walks the app's menus, which takes time.
+    fn paste_route(&self, element: &Self::Element) -> Result<Self::Route, String>;
+    /// The focused element and what the last check before a paste needs, read as quickly as
+    /// the system allows (`insert::focus_now`).
+    fn focus_now(&self) -> Option<(Self::Element, insert::Field)>;
+    /// Sends the paste by `route`.
+    fn dispatch(&self, route: &Self::Route) -> Result<(), String>;
+    /// The clipboard (`insert::Pasteboard`).
+    fn clipboard_count(&self) -> i64;
+    fn clipboard_snapshot(&self) -> insert::Snapshot;
+    fn clipboard_write(&self, text: &str) -> Option<i64>;
+    fn clipboard_restore(&self, snapshot: &insert::Snapshot);
     /// Leaves `text` on the clipboard.
-    fn copy(&self, text: &str) -> Result<(), String>;
+    fn copy(&self, text: &str) -> Result<(), String> {
+        self.clipboard_write(text)
+            .map(|_| ())
+            .ok_or_else(|| "the clipboard did not take the words".to_owned())
+    }
     /// The pause between two reads of the caret (`insert::CONFIRM_EVERY`).
     fn wait(&self);
 }
@@ -328,10 +339,33 @@ fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str) -> Put {
         insert::Recheck::Paste => {}
     }
     let before = outside.caret(checked);
-    let mut confirm = || {
+    // The route first (the menu walk takes time), then the clipboard, then the last look at
+    // the focus right before the paste goes out.
+    let route = match outside.paste_route(checked) {
+        Ok(route) => route,
+        Err(error) => {
+            parley_log(format!("Dictate: no way to paste: {error}"));
+            return Put::Copied {
+                why: "Not inserted: the words are on the clipboard",
+                failed: true,
+            };
+        }
+    };
+    let last_check = || {
+        let now = outside.focus_now();
+        insert::recheck(checked, now.as_ref().map(|(e, f)| (e, f)), |a, b| outside.same(a, b))
+    };
+    let confirm = |_: &mut Board<'_, O>| {
         before.is_some_and(|before| watch(outside, checked, before, text) == insert::Seen::Confirmed)
     };
-    match outside.paste(checked, text, &mut confirm) {
+    let sent = insert::paste(
+        &mut Board(outside),
+        text,
+        last_check,
+        || outside.dispatch(&route),
+        confirm,
+    );
+    match sent {
         Ok(pasted) if pasted.confirmed => {
             if pasted.clipboard == insert::Clipboard::KeptNewer {
                 parley_log("Dictate: the clipboard changed during the paste; the newer copy stays");
@@ -347,13 +381,39 @@ fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str) -> Put {
                 _ => Put::Queued,
             }
         }
-        Err(error) => {
+        Err(insert::Stopped::Refused) => Put::Refused,
+        Err(insert::Stopped::Moved) => {
+            parley_log("Dictate: the focus moved right before the paste; the words stay on the clipboard");
+            Put::Copied {
+                why: "Not inserted: the focus moved; the words are on the clipboard",
+                failed: true,
+            }
+        }
+        Err(insert::Stopped::NotSent(error)) => {
             parley_log(format!("Dictate: paste failed: {error}"));
             Put::Copied {
                 why: "Not inserted: the words are on the clipboard",
                 failed: true,
             }
         }
+    }
+}
+
+/// `Outside`'s clipboard as `insert::paste` needs it.
+struct Board<'a, O>(&'a O);
+
+impl<O: Outside> insert::Pasteboard for Board<'_, O> {
+    fn change_count(&self) -> i64 {
+        self.0.clipboard_count()
+    }
+    fn snapshot(&self) -> insert::Snapshot {
+        self.0.clipboard_snapshot()
+    }
+    fn write_text(&mut self, text: &str) -> Option<i64> {
+        self.0.clipboard_write(text)
+    }
+    fn restore(&mut self, snapshot: &insert::Snapshot) {
+        self.0.clipboard_restore(snapshot);
     }
 }
 
@@ -388,25 +448,34 @@ mod live {
             insert::write_selection(element, text).map_err(|status| status == insert::AX_TIMED_OUT)
         }
 
-        fn paste(
-            &self,
-            element: &insert::Owned,
-            text: &str,
-            confirm: &mut dyn FnMut() -> bool,
-        ) -> Result<insert::Pasted, String> {
-            insert::paste(
-                &mut MacPasteboard,
-                text,
-                || insert::send_paste(element),
-                |_| confirm(),
-            )
+        type Route = insert::Route;
+
+        fn paste_route(&self, element: &insert::Owned) -> Result<insert::Route, String> {
+            insert::paste_route(element)
         }
 
-        fn copy(&self, text: &str) -> Result<(), String> {
-            MacPasteboard
-                .write_text(text)
-                .map(|_| ())
-                .ok_or_else(|| "the clipboard did not take the words".to_owned())
+        fn focus_now(&self) -> Option<(insert::Owned, insert::Field)> {
+            insert::focus_now()
+        }
+
+        fn dispatch(&self, route: &insert::Route) -> Result<(), String> {
+            insert::dispatch(route)
+        }
+
+        fn clipboard_count(&self) -> i64 {
+            MacPasteboard.change_count()
+        }
+
+        fn clipboard_snapshot(&self) -> insert::Snapshot {
+            MacPasteboard.snapshot()
+        }
+
+        fn clipboard_write(&self, text: &str) -> Option<i64> {
+            MacPasteboard.write_text(text)
+        }
+
+        fn clipboard_restore(&self, snapshot: &insert::Snapshot) {
+            MacPasteboard.restore(snapshot);
         }
 
         fn wait(&self) {
@@ -444,7 +513,7 @@ mod tests {
     use super::*;
     use crate::model::TranscriptData;
     use crate::shared::speech::Engine;
-    use insert::{Caret, Clipboard, Pasted};
+    use insert::Caret;
     use std::cell::{Cell, RefCell};
 
     /// A fake Accessibility tree and clipboard. Each read of the focus takes the next of
@@ -461,7 +530,10 @@ mod tests {
         send: Result<(), String>,
         paste_lands: bool,
         asked: RefCell<Vec<String>>,
+        /// Every step of a paste, in order: route, clipboard, focus, dispatch, restore.
+        calls: RefCell<Vec<&'static str>>,
         clipboard: RefCell<String>,
+        clipboard_count: Cell<i64>,
     }
 
     impl Fake {
@@ -483,7 +555,9 @@ mod tests {
                 send: Ok(()),
                 paste_lands: true,
                 asked: RefCell::default(),
+                calls: RefCell::default(),
                 clipboard: RefCell::new("mine".into()),
+                clipboard_count: Cell::new(0),
             }
         }
 
@@ -526,29 +600,41 @@ mod tests {
             }
             self.write
         }
-        fn paste(
-            &self,
-            _: &u32,
-            text: &str,
-            confirm: &mut dyn FnMut() -> bool,
-        ) -> Result<Pasted, String> {
+        type Route = ();
+        fn paste_route(&self, _: &u32) -> Result<(), String> {
+            self.calls.borrow_mut().push("route");
+            Ok(())
+        }
+        fn focus_now(&self) -> Option<(u32, insert::Field)> {
+            self.calls.borrow_mut().push("focus");
+            self.focused()
+        }
+        fn dispatch(&self, _: &()) -> Result<(), String> {
             self.send.clone()?;
+            self.calls.borrow_mut().push("dispatch");
+            let text = self.clipboard.borrow().clone();
             self.asked.borrow_mut().push(format!("paste {text}"));
             if self.paste_lands {
-                self.land(text);
+                self.land(&text);
             }
-            let confirmed = confirm();
-            if !confirmed {
-                *self.clipboard.borrow_mut() = text.to_owned();
-            }
-            Ok(Pasted {
-                confirmed,
-                clipboard: if confirmed {
-                    Clipboard::Restored
-                } else {
-                    Clipboard::KeptWords
-                },
-            })
+            Ok(())
+        }
+        fn clipboard_count(&self) -> i64 {
+            self.clipboard_count.get()
+        }
+        fn clipboard_snapshot(&self) -> insert::Snapshot {
+            vec![vec![("public.utf8-plain-text".into(), self.clipboard.borrow().as_bytes().to_vec())]]
+        }
+        fn clipboard_write(&self, text: &str) -> Option<i64> {
+            self.calls.borrow_mut().push("clipboard");
+            *self.clipboard.borrow_mut() = text.to_owned();
+            self.clipboard_count.set(self.clipboard_count.get() + 1);
+            Some(self.clipboard_count.get())
+        }
+        fn clipboard_restore(&self, snapshot: &insert::Snapshot) {
+            self.calls.borrow_mut().push("restore");
+            *self.clipboard.borrow_mut() = String::from_utf8_lossy(&snapshot[0][0].1).into_owned();
+            self.clipboard_count.set(self.clipboard_count.get() + 1);
         }
         fn copy(&self, text: &str) -> Result<(), String> {
             self.asked.borrow_mut().push(format!("copy {text}"));
@@ -756,6 +842,57 @@ mod tests {
         let outcome = one(&fake, &dir, "words", 2);
         assert_eq!(fake.asked(), ["copy words"]);
         assert!(outcome.failed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_paste_finds_its_route_writes_the_clipboard_checks_the_focus_then_sends() {
+        let dir = queue::tests::temp("order");
+        let fake = Fake::new(text_field("AXTextArea", true));
+        let outcome = one(&fake, &dir, "hello", 1);
+        assert!(!outcome.failed);
+        assert_eq!(
+            *fake.calls.borrow(),
+            ["route", "clipboard", "focus", "dispatch", "restore"]
+        );
+        assert_eq!(fake.asked(), ["paste hello"], "one paste");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn privacy_a_password_field_focused_during_the_route_lookup_gets_nothing() {
+        let dir = queue::tests::temp("lookup-secure");
+        let field = text_field("AXTextArea", true);
+        // Focus read by deliver, by the first recheck, then at the last check: a password field.
+        let fake = Fake::moving(vec![
+            Some((1, field.clone())),
+            Some((1, field)),
+            Some((2, password())),
+        ]);
+        let outcome = one(&fake, &dir, "secret plan", 1);
+        assert!(outcome.failed);
+        assert_eq!(*fake.calls.borrow(), ["route", "clipboard", "focus", "restore"]);
+        assert!(fake.asked().is_empty(), "no paste, no copy: {:?}", fake.asked());
+        assert_eq!(*fake.clipboard.borrow(), "mine", "the old clipboard is back");
+        assert!(queue::pending(&dir).is_empty(), "not queued");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn another_field_focused_during_the_route_lookup_gets_no_paste() {
+        let dir = queue::tests::temp("lookup-moved");
+        let field = text_field("AXTextArea", true);
+        let fake = Fake::moving(vec![
+            Some((1, field.clone())),
+            Some((1, field.clone())),
+            Some((2, field)),
+        ]);
+        let outcome = one(&fake, &dir, "note", 1);
+        assert!(outcome.failed);
+        assert_eq!(*fake.calls.borrow(), ["route", "clipboard", "focus", "restore"]);
+        assert_eq!(fake.asked(), ["copy note"], "no paste; the words go on the clipboard");
+        assert_eq!(*fake.clipboard.borrow(), "note");
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Clipboard);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
