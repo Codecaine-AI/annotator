@@ -285,6 +285,8 @@ pub fn run(outside: &dyn Outside, cache_root: &Path, now: SystemTime) -> Outcome
         parley_log(format!("Capture: shot.json not saved: {error}"));
         return Outcome::failed("Not captured: the app shot could not be saved", Some(dir));
     }
+    // The work trail sender takes it from the cache to the Hub.
+    crate::shared::hub::nudge();
     if shot.bundle_id.is_empty() {
         return Outcome::failed(
             format!("Not sent: {} has no bundle id", shot.app),

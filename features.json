@@ -94,6 +94,21 @@
       "docs": ["README.md#dictate"]
     },
     {
+      "id": "work-trail",
+      "group": "storage",
+      "name": "Work trail to the Hub",
+      "says": "Each dictation, each finished annotation and each app shot goes to the Hub on services-01 from a local queue, once each, and Parley tries again while the Hub is away. The Hub viewer lists all three kinds.",
+      "status": "main",
+      "platforms": ["mac"],
+      "added": "2026-12-10",
+      "note": "Off with no Hub address or no device token (~/.config/transcriber-hub-client/token, mode 600); Parley runs as before. Parley Dev sends only to its own hubUrl. Annotations made before the first send stay local.",
+      "config": [
+        { "key": "hubUrl", "value": "\"https://…:8797\" | \"off\"", "does": "The Hub address (else the Transcriber Hub client's addresses, in Parley only); \"off\" turns the sender off" },
+        { "key": "hubTokenFile", "value": "\"~/path/to/token\"", "does": "The device token file (default ~/.config/transcriber-hub-client/token, mode 600)" }
+      ],
+      "docs": ["README.md#work-trail-to-the-hub"]
+    },
+    {
       "id": "autocrop",
       "group": "start",
       "name": "Auto-crop",

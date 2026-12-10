@@ -1,7 +1,7 @@
 //! The local queue of dictations: one JSON file each in `~/Library/Application Support/parley/
 //! dictations/` (`parley-dev` in Parley Dev), mode 0600 in a 0700 folder. Each one waits there,
-//! oldest first, until the Hub takes it (`remove`, in a later checkpoint). With no Hub nothing
-//! takes it, so it stays.
+//! oldest first, until the Hub takes it (`shared::hub` sends it, then `remove`s it). With no
+//! Hub nothing takes it, so it stays.
 
 use std::path::{Path, PathBuf};
 
@@ -108,7 +108,7 @@ pub fn pending(dir: &Path) -> Vec<(PathBuf, Dictation)> {
 }
 
 /// Takes the dictation `id` out of the queue, once the Hub has it. Whether it was there.
-#[allow(dead_code)] // The Hub takes dictations in a later checkpoint.
+#[cfg_attr(not(test), allow(dead_code))] // The sender removes the file it posted by its path.
 pub fn remove(dir: &Path, id: &str) -> bool {
     pending(dir)
         .into_iter()

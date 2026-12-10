@@ -6220,6 +6220,8 @@ pub fn run_app(
         install_global_hotkeys(&telemetry);
         start_global_input_tap(Arc::clone(&telemetry));
         crate::retention::start();
+        // The work trail: dictations, annotations and app shots to the Hub, when one is set.
+        crate::shared::hub::start();
         // App shots past their time in the cache go, now and every few hours while Parley
         // runs (each press sweeps too).
         let _ = std::thread::Builder::new()
