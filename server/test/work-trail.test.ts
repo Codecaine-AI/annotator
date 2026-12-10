@@ -239,7 +239,7 @@ describe("the viewer and the three kinds", () => {
     return { v, t, a, s };
   }
 
-  test("/api/items lists the three kinds newest first, and filters by kind", async () => {
+  test("/api/items lists the three kinds newest first, with each row's thumbnail and counts, and filters by kind and time", async () => {
     const { v, t, a, s } = await full();
     const body = await (await get(v, "/api/items")).json();
     expect(body).toMatchObject({ kind: "all", total: 4, page: 1, page_size: 20 });
@@ -258,14 +258,41 @@ describe("the viewer and the three kinds", () => {
       source: null,
       has_image: true,
       has_audio: false,
+      duration_seconds: null,
+      image_sha256: sha(png(3)),
+      url: null,
+      marks: null,
+      files: 1,
       preview: "can you send the deck",
     });
+    // An annotation's thumbnail is its contact sheet, not its frame.
+    expect(body.items[1]).toMatchObject({ duration_seconds: 12.5, image_sha256: sha(png(1)), marks: 1, files: 3 });
+    expect(body.items[2]).toMatchObject({ duration_seconds: 2.5, image_sha256: null, marks: null, files: null });
     const only = await (await get(v, "/api/items?kind=annotation")).json();
     expect(only.items.map((i: { id: string }) => i.id)).toEqual([a.id]);
+    const since = await (await get(v, "/api/items?since=2026-11-19T21:05:00Z")).json();
+    expect(since.items.map((i: { id: string }) => i.id)).toEqual([s.id, a.id]);
+    expect((await get(v, "/api/items?since=yesterday")).status).toBe(400);
     expect((await get(v, "/api/items?kind=video")).status).toBe(400);
     expect((await get(v, "/api/items?q=x")).status).toBe(400);
     // The old list still lists only the transcripts.
     expect((await (await get(v, "/api/records")).json()).total).toBe(2);
+  });
+
+  test("/api/facets counts every kind, source, audio state and mode, and names known apps", async () => {
+    const { v } = await full();
+    const body = await (await get(v, "/api/facets")).json();
+    expect(body).toMatchObject({
+      kinds: { all: 4, transcript: 2, annotation: 1, appshot: 1 },
+      sources: { transcriber: 1, "wispr-flow": 0, parley: 1 },
+      audio: { with: 1, without: 1 },
+      modes: [
+        { mode: "dictate", n: 1 },
+        { mode: "dictation", n: 1 },
+      ],
+      no_mode: 0,
+    });
+    expect(body.app_names["com.t3tools.t3code"]).toBe("T3 Code");
   });
 
   test("a Parley dictation reads as source parley, and the source filter keeps the others apart", async () => {

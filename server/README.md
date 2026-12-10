@@ -24,8 +24,10 @@ with no TLS and no `.env`. To send from Parley Dev, set `"hubUrl": "http://127.0
 | `POST /v1/records` | Stores one record. No `kind`: a Transcriber archive record, as before. `kind` `transcript`, `annotation` or `appshot`: a Parley record. |
 | `POST /v1/records/{id}/reconfirm` | Hashes a stored FLAC again and compares. |
 | `GET /v1/search` | Keyword search over the cleaned text. |
-| Viewer `GET /api/records`, `/api/records/{id}`, `/audio/{sha}.flac`, `/api/insights`, `/api/nas` | As before. |
-| Viewer `GET /api/items` | The three kinds, newest first (`kind`, `from`, `to`, `page`). |
+| Viewer `GET /api/records`, `/api/records/{id}`, `/audio/{sha}.flac`, `/api/insights`, `/api/nas` | As before. `/api/records` also takes `since`, an ISO time. |
+| Viewer `GET /api/items` | The three kinds, newest first (`kind`, `from`, `to`, `since`, `page`), each row with its length, thumbnail file, URL, mark count and file count. |
+| Viewer `GET /api/facets` | The counts of the filter rail (kinds, sources, audio, modes) and the names of known app bundle ids. Kept for 1 min. |
+| Viewer `GET /ds/*.css`, `/fonts/*.woff2` | The design-system copy in `viewer/ds/` (its README says where it comes from). |
 | Viewer `GET /api/annotations/{id}`, `/api/appshots/{id}` | One record with its files. |
 | Viewer `GET /files/{sha256}` | One stored file, with Range. |
 

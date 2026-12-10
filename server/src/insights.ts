@@ -14,7 +14,7 @@ import { wordCount } from "./search.ts";
 const MIN_SECONDS = 2;
 
 /// Names for the app bundle IDs that hold most takes. Any other app shows its bundle ID.
-const APP_NAMES = new Map<string, string>([
+export const APP_NAMES = new Map<string, string>([
   ["com.todesktop.230313mzl4w4u92", "Cursor"],
   ["com.google.Chrome", "Chrome"],
   ["com.anthropic.claudefordesktop", "Claude"],
