@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Checks that an installed Annotator keeps its TCC grants across rebuilds: the app and its helper
+# Checks that an installed Parley keeps its TCC grants across rebuilds: the app and its helper
 # are signed with the pinned certificate from ~/.config/annotator/signing.json, and each
 # designated requirement names only the signing identifier and that certificate leaf (no cdhash,
 # which changes on every build). Prints each requirement; exits 1 on the first mismatch.
-#   scripts/check-signing.sh /Applications/Annotator.app
-#   scripts/check-signing.sh "$HOME/Applications/Annotator Dev.app"
+#   scripts/check-signing.sh /Applications/Parley.app
+#   scripts/check-signing.sh "$HOME/Applications/Parley Dev.app"
 set -euo pipefail
 export LC_ALL=C
 
@@ -40,5 +40,5 @@ check() {
 
 codesign --verify --strict "${APP_DIR}"
 check "${APP_DIR}" "${BUNDLE_ID}"
-check "${APP_DIR}/Contents/MacOS/scrawl-helper" "${BUNDLE_ID}.helper"
+check "${APP_DIR}/Contents/MacOS/parley-helper" "${BUNDLE_ID}.helper"
 exit "${status}"

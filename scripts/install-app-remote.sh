@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# STALE (Annotator fork): this is upstream's remote installer for Kit's Macs. It expects
-# ~/code/open-source/scrawl and Developer ID signing, and does not know Annotator.app or the
+# STALE (Parley fork): this is upstream's remote installer for Kit's Macs. It expects
+# ~/code/open-source/parley and Developer ID signing, and does not know Parley.app or the
 # pinned local identity in ~/.config/annotator/signing.json. Do not use it until it is ported.
 # Installs the current `main` as /Applications/Scrawl.app on another Mac over SSH (default: pro).
 #
@@ -11,8 +11,8 @@
 set -euo pipefail
 
 HOST="${1:-pro}"
-STAGE="/tmp/ScrawlStage.app"
-LABEL="dev.kitlangton.scrawl-install-$(date +%s)"
+STAGE="/tmp/ParleyStage.app"
+LABEL="ai.codecaine.parley-install-$(date +%s)"
 
 ssh "${HOST}" bash -s -- "${STAGE}" "${LABEL}" <<'REMOTE'
 set -euo pipefail
@@ -20,7 +20,7 @@ set -euo pipefail
 export LC_ALL=C
 STAGE="$1"; LABEL="$2"
 JOB="/tmp/${LABEL}.sh"; PLIST="/tmp/${LABEL}.plist"; LOG="/tmp/${LABEL}.log"
-cd ~/code/open-source/scrawl
+cd ~/code/open-source/parley
 git pull -q --ff-only
 git log --oneline -1
 
@@ -28,9 +28,9 @@ cat > "${JOB}" <<EOF
 #!/bin/zsh
 export PATH="\$HOME/.cargo/bin:\$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 exec > "${LOG}" 2>&1
-cd ~/code/open-source/scrawl
+cd ~/code/open-source/parley
 rm -rf "${STAGE}"
-SCRAWL_APP_DIR="${STAGE}" SCRAWL_NO_LAUNCH=1 ./scripts/install-app.sh && codesign --verify --deep --strict "${STAGE}"
+PARLEY_APP_DIR="${STAGE}" PARLEY_NO_LAUNCH=1 ./scripts/install-app.sh && codesign --verify --deep --strict "${STAGE}"
 echo "STAGE-EXIT=\$?"
 EOF
 chmod +x "${JOB}"
@@ -60,7 +60,7 @@ mkdir -p "${APP}"
 /usr/bin/ditto "${STAGE}" "${APP}"
 codesign --verify --deep --strict "${APP}"
 codesign -dvv "${APP}" 2>&1 | grep -E "^Authority=Developer ID Application" || echo "warning: not Developer ID signed" >&2
-ln -sf "${APP}/Contents/MacOS/scrawl" "${HOME}/bin/scrawl"
+ln -sf "${APP}/Contents/MacOS/parley" "${HOME}/bin/parley"
 pkill -f "Scrawl.app/Contents/MacOS/scrawl" 2>/dev/null || true
 for _ in $(seq 1 40); do
   status=0
@@ -70,7 +70,7 @@ for _ in $(seq 1 40); do
 done
 if [[ "${status}" != 1 ]]; then
   pgrep -fl "Scrawl.app/Contents/MacOS/scrawl" >&2 || true
-  echo "the old Scrawl is still running (pgrep exit ${status}); quit it and run this again" >&2
+  echo "the old Parley is still running (pgrep exit ${status}); quit it and run this again" >&2
   exit 1
 fi
 rm -rf "${HOME}/Applications/Scrawl.app"

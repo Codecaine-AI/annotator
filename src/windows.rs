@@ -1,10 +1,10 @@
 //! Window geometry and cursor log for Screen and Area captures.
 //!
 //! While a full-screen capture records, a low-rate worker writes down which windows were on
-//! screen (front to back) and where the cursor was, so `scrawl autocrop` can work out which
+//! screen (front to back) and where the cursor was, so `parley autocrop` can work out which
 //! window the narration and ink were about. Snapshots are deduped (only stored when the window
 //! list changes), cursor samples are deduped by movement, and window titles stay in
-//! `scrawl.json`: they never go into `summary.md` or the clipboard.
+//! `parley.json`: they never go into `summary.md` or the clipboard.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -512,7 +512,7 @@ impl WindowLogger {
         let stop = Arc::clone(&stopping);
         let dock = dock_rect(frame);
         let worker = thread::Builder::new()
-            .name("scrawl-window-log".into())
+            .name("parley-window-log".into())
             .spawn(move || {
                 run(
                     frame,
@@ -539,7 +539,7 @@ impl WindowLogger {
             })
             .unwrap_or_default();
         if log.snapshot_calls > 0 {
-            crate::capture::scrawl_log(format!(
+            crate::capture::parley_log(format!(
                 "Window log: {} snapshots taken, {} stored, {:.2} ms each; {} cursor samples",
                 log.snapshot_calls,
                 log.windows.len(),
@@ -646,7 +646,7 @@ mod tests {
     }
 
     #[test]
-    fn clicks_on_scrawl_windows_are_found_through_the_ink_overlay() {
+    fn clicks_on_parley_windows_are_found_through_the_ink_overlay() {
         let window = |id, pid, bounds| RawWindow {
             id,
             pid,
@@ -906,7 +906,7 @@ mod tests {
             alpha: 1.0,
         };
         let windows = [
-            raw(1, 9, "Annotator", "", [1000.0, 0.0, 300.0, 300.0], 0),
+            raw(1, 9, "Parley", "", [1000.0, 0.0, 300.0, 300.0], 0),
             raw(
                 2,
                 10,
@@ -994,9 +994,9 @@ mod tests {
             settings[0].clone(),
         ];
         assert!(macos_is_asking(&quit_and_reopen));
-        // The same alert behind Scrawl's window.
+        // The same alert behind Parley's window.
         let behind = [
-            window(11, "Annotator Helper", [650.0, 145.0, 620.0, 532.0], 0),
+            window(11, "Parley Helper", [650.0, 145.0, 620.0, 532.0], 0),
             quit_and_reopen[0].clone(),
             settings[0].clone(),
         ];
@@ -1032,7 +1032,7 @@ mod tests {
         );
         assert_eq!(top_window(&s, CaptureMode::Window), None);
         assert_eq!(top_window(&s, CaptureMode::Device), None);
-        // Nothing marked frontmost (Annotator itself was in front): no app for that moment.
+        // Nothing marked frontmost (Parley itself was in front): no app for that moment.
         front.frontmost = false;
         assert_eq!(
             top_window(&snap(vec![behind, front]), CaptureMode::Display),
@@ -1060,7 +1060,7 @@ mod tests {
             scale: 2.0,
         };
         let windows = [
-            raw(1, 7, "Annotator", [2000.0, 600.0, 400.0, 300.0], 0, 1.0), // our own
+            raw(1, 7, "Parley", [2000.0, 600.0, 400.0, 300.0], 0, 1.0), // our own
             raw(2, 11, "Hidden", [2000.0, 600.0, 400.0, 300.0], 0, 0.0),
             raw(3, 12, "Elsewhere", [0.0, 0.0, 800.0, 600.0], 0, 1.0),
             raw(4, 13, "Overlay", [2000.0, 600.0, 400.0, 300.0], 0, 1.0), // an agent app

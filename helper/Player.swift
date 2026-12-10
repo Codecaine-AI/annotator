@@ -1,4 +1,4 @@
-// scrawl-helper play MOVIE [--title T] [--frame X,Y,W,H]: a capture's video in the system player
+// parley-helper play MOVIE [--title T] [--frame X,Y,W,H]: a capture's video in the system player
 // (AVPlayerView), for the Review window's Video tab. It plays from the start as it opens, and the
 // helper exits when the window closes. `--frame` is the Review stage in global points from the
 // primary display's top-left corner; the window fits the movie inside it.
@@ -17,7 +17,7 @@ final class PlayerWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       return NSRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
     }
     let app = NSApplication.shared
-    let delegate = PlayerWindow(movie: movie, title: option("--title", in: arguments) ?? "Annotator", stage: frame)
+    let delegate = PlayerWindow(movie: movie, title: option("--title", in: arguments) ?? "Parley", stage: frame)
     app.setActivationPolicy(.accessory)
     app.delegate = delegate
     withExtendedLifetime(delegate) { app.run() }

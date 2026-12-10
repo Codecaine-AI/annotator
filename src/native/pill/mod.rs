@@ -1,4 +1,4 @@
-//! Native AppKit `NSPanel` + `CAMetalLayer` + Metal renderer for the Scrawl recording pill.
+//! Native AppKit `NSPanel` + `CAMetalLayer` + Metal renderer for the Parley recording pill.
 //!
 //! Replaces the GPUI `HudPillWindow` with a single fixed-size `NSPanel` (`640 × 84 pt` at `y = 34`
 //! below the menu bar) that never resizes or moves during morphs. Supports two backdrop looks via
@@ -161,11 +161,11 @@ define_class!(
     #[unsafe(super = NSView)]
     #[thread_kind = MainThreadOnly]
     #[ivars = PillViewIvars]
-    struct ScrawlPillView;
+    struct ParleyPillView;
 
-    unsafe impl NSObjectProtocol for ScrawlPillView {}
+    unsafe impl NSObjectProtocol for ParleyPillView {}
 
-    impl ScrawlPillView {
+    impl ParleyPillView {
         #[unsafe(method(acceptsFirstMouse:))]
         fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
             true
@@ -202,12 +202,12 @@ define_class!(
 
         #[unsafe(method_id(accessibilityLabel))]
         fn accessibility_label(&self) -> Retained<NSString> {
-            NSString::from_str("Annotator Recording Controls")
+            NSString::from_str("Parley Recording Controls")
         }
     }
 );
 
-impl ScrawlPillView {
+impl ParleyPillView {
     fn new(
         mtm: MainThreadMarker,
         frame: NSRect,
@@ -422,7 +422,7 @@ impl NativePill {
             NSPoint::new(0.0, 0.0),
             NSSize::new(f64::from(PANEL_W), f64::from(PANEL_H)),
         );
-        let root_view = ScrawlPillView::new(mtm, local_bounds, action_tx.clone());
+        let root_view = ParleyPillView::new(mtm, local_bounds, action_tx.clone());
         root_view.setWantsLayer(true);
 
         // Optional AppKit Liquid Glass view (`NSGlassEffectView` on macOS 26+).
@@ -1704,7 +1704,7 @@ mod tests {
     }
 
     /// The recording capsule showing what the microphone hears (`live_audio`), drawn offscreen.
-    /// With `SCRAWL_PILL_STILLS=DIR` the stills are written there.
+    /// With `PARLEY_PILL_STILLS=DIR` the stills are written there.
     #[test]
     fn live_audio_renders_offscreen() {
         let mut pipelines = MetalPipelines::new(2.0).expect("MetalPipelines::new failed");
@@ -1799,7 +1799,7 @@ mod tests {
             ),
             ("live-6-chips", recording(true, true, true), &talking, words),
         ];
-        let out = std::env::var_os("SCRAWL_PILL_STILLS").map(std::path::PathBuf::from);
+        let out = crate::app_identity::env_os("PARLEY_PILL_STILLS").map(std::path::PathBuf::from);
         if let Some(dir) = &out {
             std::fs::create_dir_all(dir).unwrap();
         }
@@ -1832,7 +1832,7 @@ mod tests {
     }
 
     /// The recording capsule running and paused (`crate::pause`), drawn offscreen. With
-    /// `SCRAWL_PILL_STILLS=DIR` the stills are written there.
+    /// `PARLEY_PILL_STILLS=DIR` the stills are written there.
     #[test]
     fn a_paused_capsule_renders_offscreen() {
         let mut pipelines = MetalPipelines::new(2.0).expect("MetalPipelines::new failed");
@@ -1842,7 +1842,7 @@ mod tests {
         let recording = |paused: bool, key: &str, wave: bool| Pres::Recording {
             chips: false,
             has_iphone: false,
-            // A paused capsule shows no waveform (`ScrawlCoordinator::pill_snapshot`).
+            // A paused capsule shows no waveform (`ParleyCoordinator::pill_snapshot`).
             live: model::Rows {
                 wave: wave && !paused,
                 caption: false,
@@ -1864,7 +1864,7 @@ mod tests {
             ("pause-4-paused-live-audio", recording(true, "esc", true)),
             ("pause-5-paused-f5", recording(true, "F5", false)),
         ];
-        let out = std::env::var_os("SCRAWL_PILL_STILLS").map(std::path::PathBuf::from);
+        let out = crate::app_identity::env_os("PARLEY_PILL_STILLS").map(std::path::PathBuf::from);
         if let Some(dir) = &out {
             std::fs::create_dir_all(dir).unwrap();
         }

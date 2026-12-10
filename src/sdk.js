@@ -1,17 +1,17 @@
-// Scrawl dev SDK, served by the Scrawl app at http://127.0.0.1:47777/sdk.js.
+// Parley dev SDK, served by the Parley app at http://127.0.0.1:47777/sdk.js.
 // <script src="http://127.0.0.1:47777/sdk.js" data-session="ses_…"></script>
 // or data-directory="/abs/project" to use that project's newest OpenCode session.
-// Registers this tab with Scrawl while it's open, so a Mac capture of it is sent to that
+// Registers this tab with Parley while it's open, so a Mac capture of it is sent to that
 // session. It does nothing outside localhost unless data-token (the ingest token) is set.
-// When Scrawl asks for it (loopback pages only), it also tells Scrawl what's under clicks and
+// When Parley asks for it (loopback pages only), it also tells Parley what's under clicks and
 // marks (element, component, source file:line), video seeks, console errors and failed
 // requests. A mark is a move with the draw modifier held: ⇧, or the one Settings › Shortcuts
 // names. It never sends request bodies, headers, cookies, typed values or the query string
-// of a request. A registration carries this page's whole address, which Scrawl uses once to
+// of a request. A registration carries this page's whole address, which Parley uses once to
 // tell this tab from another and keeps without its query and fragment.
 (() => {
   const script = document.currentScript;
-  if (!script || window.__scrawlSdk) return;
+  if (!script || window.__parleySdk) return;
   const host = location.hostname;
   const loopback =
     host === "localhost" ||
@@ -21,7 +21,7 @@
     /^127\./.test(host);
   const token = script.dataset.token;
   if (!loopback && !token) return;
-  window.__scrawlSdk = true;
+  window.__parleySdk = true;
 
   const base = new URL(script.src).origin;
   const tab = Math.random().toString(36).slice(2, 14);
@@ -45,7 +45,7 @@
       path,
       {
         origin: location.origin,
-        // The whole address, so Scrawl can tell this tab from another on the same page. It
+        // The whole address, so Parley can tell this tab from another on the same page. It
         // names the tab with it and keeps only the page: no query, fragment or login.
         url: location.href,
         title: document.title,
@@ -312,11 +312,11 @@
     const open = XMLHttpRequest.prototype.open;
     const xhrSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-      this.__scrawl = { method: String(method || "GET").toUpperCase(), url: String(url) };
+      this.__parley = { method: String(method || "GET").toUpperCase(), url: String(url) };
       return open.call(this, method, url, ...rest);
     };
     XMLHttpRequest.prototype.send = function (...args) {
-      const info = this.__scrawl;
+      const info = this.__parley;
       if (info) {
         const started = performance.now();
         this.addEventListener("loadend", () => {

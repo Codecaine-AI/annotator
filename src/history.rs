@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::model::{ScrawlBundle, format_clock};
+use crate::model::{ParleyBundle, format_clock};
 
 /// Apps the Apps column shows before it folds the rest into "+N".
 const SHOWN_APPS: usize = 3;
@@ -13,16 +13,16 @@ pub struct HistoryEntry {
     pub created_at_ms: u64,
     /// Local time, such as "Nov 13, 2:41 PM".
     pub date: String,
-    /// `ScrawlBundle::apps`, in first-seen order.
+    /// `ParleyBundle::apps`, in first-seen order.
     pub apps: Vec<String>,
     /// `M:SS`.
     pub length: String,
-    /// The video file `scrawl.json` names is gone (`retention` cleaned it).
+    /// The video file `parley.json` names is gone (`retention` cleaned it).
     pub cleaned: bool,
 }
 
 impl HistoryEntry {
-    pub fn new(dir: &Path, bundle: &ScrawlBundle, now_ms: u64) -> Self {
+    pub fn new(dir: &Path, bundle: &ParleyBundle, now_ms: u64) -> Self {
         Self {
             dir: dir.to_path_buf(),
             created_at_ms: bundle.created_at_ms,
@@ -70,7 +70,7 @@ pub fn recent(dir: &Path, now_ms: u64, limit: usize) -> Vec<HistoryEntry> {
     let mut folders: Vec<(std::time::SystemTime, PathBuf)> = entries
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "scrawl") && path.is_dir())
+        .filter(|path| crate::app_identity::is_bundle_path(&path) && path.is_dir())
         .map(|path| {
             let made = std::fs::metadata(&path)
                 .and_then(|m| m.created().or_else(|_| m.modified()))
@@ -82,8 +82,8 @@ pub fn recent(dir: &Path, now_ms: u64, limit: usize) -> Vec<HistoryEntry> {
     let mut rows: Vec<HistoryEntry> = folders
         .into_iter()
         .filter_map(|(_, path)| {
-            let bytes = std::fs::read(path.join("scrawl.json")).ok()?;
-            let bundle: ScrawlBundle = serde_json::from_slice(&bytes).ok()?;
+            let bytes = std::fs::read(crate::app_identity::manifest_path(&path)).ok()?;
+            let bundle: ParleyBundle = serde_json::from_slice(&bytes).ok()?;
             Some(HistoryEntry::new(&path, &bundle, now_ms))
         })
         .take(limit)
@@ -97,11 +97,11 @@ pub fn recent(dir: &Path, now_ms: u64, limit: usize) -> Vec<HistoryEntry> {
 }
 
 /// The bundle's video when it is still on disk: the Review window shows its Video tab only then.
-pub fn playable_video(dir: &Path, bundle: &ScrawlBundle) -> Option<PathBuf> {
+pub fn playable_video(dir: &Path, bundle: &ParleyBundle) -> Option<PathBuf> {
     Some(crate::handoff::bundle_video(dir, Some(bundle))).filter(|video| video.is_file())
 }
 
-/// The captures in `dir`, newest first. A bundle without a readable `scrawl.json` is skipped.
+/// The captures in `dir`, newest first. A bundle without a readable `parley.json` is skipped.
 pub fn scan(dir: &Path, now_ms: u64) -> Vec<HistoryEntry> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -109,10 +109,10 @@ pub fn scan(dir: &Path, now_ms: u64) -> Vec<HistoryEntry> {
     let mut rows: Vec<HistoryEntry> = entries
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "scrawl") && path.is_dir())
+        .filter(|path| crate::app_identity::is_bundle_path(&path) && path.is_dir())
         .filter_map(|path| {
-            let bytes = std::fs::read(path.join("scrawl.json")).ok()?;
-            let bundle: ScrawlBundle = serde_json::from_slice(&bytes).ok()?;
+            let bytes = std::fs::read(crate::app_identity::manifest_path(&path)).ok()?;
+            let bundle: ParleyBundle = serde_json::from_slice(&bytes).ok()?;
             Some(HistoryEntry::new(&path, &bundle, now_ms))
         })
         .collect();
@@ -216,36 +216,36 @@ mod tests {
             "strokes": [], "marks": [], "events": [], "keyframes": [], "contactSheet": "c.png",
             "video": video
         });
-        std::fs::write(dir.join("scrawl.json"), json.to_string()).unwrap();
+        std::fs::write(crate::app_identity::manifest_path(&dir), json.to_string()).unwrap();
     }
 
     #[test]
     fn history_lists_readable_captures_newest_first_and_marks_cleaned_videos() {
         let root =
-            std::env::temp_dir().join(format!("annotator-history-{}", crate::make_bundle_id()));
+            std::env::temp_dir().join(format!("parley-history-{}", crate::make_bundle_id()));
         std::fs::create_dir_all(&root).unwrap();
         let root = Root(root);
         write_bundle(
             root.path(),
-            "old.scrawl",
+            "old.parley",
             1_000,
             "Xcode",
             Some("recording.mp4"),
         );
         write_bundle(
             root.path(),
-            "new.scrawl",
+            "new.parley",
             3_000,
             "Safari",
             Some("recording.mov"),
         );
-        write_bundle(root.path(), "mid.scrawl", 2_000, "Figma", None);
-        std::fs::write(root.path().join("new.scrawl/recording.mov"), b"movie").unwrap();
-        std::fs::write(root.path().join("mid.scrawl/recording.mp4"), b"movie").unwrap();
+        write_bundle(root.path(), "mid.parley", 2_000, "Figma", None);
+        std::fs::write(root.path().join("new.parley/recording.mov"), b"movie").unwrap();
+        std::fs::write(root.path().join("mid.parley/recording.mp4"), b"movie").unwrap();
         // Skipped: no manifest, a broken one, and something that isn't a bundle.
-        std::fs::create_dir_all(root.path().join("empty.scrawl")).unwrap();
-        std::fs::create_dir_all(root.path().join("broken.scrawl")).unwrap();
-        std::fs::write(root.path().join("broken.scrawl/scrawl.json"), b"{").unwrap();
+        std::fs::create_dir_all(root.path().join("empty.parley")).unwrap();
+        std::fs::create_dir_all(root.path().join("broken.parley")).unwrap();
+        std::fs::write(root.path().join("broken.parley/parley.json"), b"{").unwrap();
         write_bundle(root.path(), "notes", 4_000, "Notes", None);
 
         let rows = scan(root.path(), 3_000);
@@ -261,7 +261,7 @@ mod tests {
                 ("Xcode", "0:42", true)
             ]
         );
-        assert!(rows[0].dir.ends_with("new.scrawl"));
+        assert!(rows[0].dir.ends_with("new.parley"));
 
         // The Review window's Video tab follows the same file: gone once retention cleans it.
         let (dir, bundle) = crate::handoff::load_bundle(&rows[0].dir).unwrap();

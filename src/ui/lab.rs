@@ -1,6 +1,6 @@
-//! `scrawl lab pill <scene>`: drives the capsule through exact states on a fixed timeline, with a
+//! `parley lab pill <scene>`: drives the capsule through exact states on a fixed timeline, with a
 //! pretend recording (no capture, microphone, files, overlay, hotkeys or ingest server), so a
-//! motion can be replayed, traced (`SCRAWL_MOTION_TRACE`), filmed and tuned (`scrawl tune`).
+//! motion can be replayed, traced (`PARLEY_MOTION_TRACE`), filmed and tuned (`parley tune`).
 
 use std::time::Duration;
 
@@ -9,7 +9,7 @@ use gpui::{
     div, point, prelude::*, px, rgb, size,
 };
 
-use super::{ScrawlCoordinator, SelectionMode, motion};
+use super::{ParleyCoordinator, SelectionMode, motion};
 use crate::capture::SharedCaptureTelemetry;
 use crate::model::{CaptureMode, TargetFrame, TargetInfo};
 
@@ -135,7 +135,7 @@ pub(super) fn target() -> TargetInfo {
     }
 }
 
-fn apply(step: Step, coord: &mut ScrawlCoordinator, cx: &mut gpui::Context<ScrawlCoordinator>) {
+fn apply(step: Step, coord: &mut ParleyCoordinator, cx: &mut gpui::Context<ParleyCoordinator>) {
     motion::trace_event(format!("lab:{step:?}"));
     match step {
         Step::Tap => coord.record_screen_now(cx),
@@ -160,7 +160,7 @@ pub fn run(options: Options) {
         let (sender, _receiver) = flume::unbounded();
         let telemetry = SharedCaptureTelemetry::new(sender);
         let coordinator = cx.new(|_| {
-            let mut coord = ScrawlCoordinator::new(telemetry, None);
+            let mut coord = ParleyCoordinator::new(telemetry, None);
             coord.lab = true;
             coord
         });
@@ -444,7 +444,7 @@ impl Render for Backdrop {
 /// A plain light panel behind the capsule's window, so recordings don't show whatever is on the
 /// desktop. It takes no input.
 fn open_backdrop(display: [f32; 2], cx: &mut App) {
-    let theme = std::env::var("SCRAWL_LAB_BACKDROP")
+    let theme = crate::app_identity::env_var("PARLEY_LAB_BACKDROP")
         .unwrap_or_default()
         .trim()
         .to_ascii_lowercase();

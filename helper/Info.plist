@@ -3,16 +3,16 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key>
-  <string>ai.codecaine.annotator.helper</string>
+  <string>ai.codecaine.parley.helper</string>
   <key>CFBundleName</key>
-  <string>Annotator Helper</string>
+  <string>Parley Helper</string>
   <key>CFBundleDisplayName</key>
-  <string>Annotator Helper</string>
+  <string>Parley Helper</string>
   <key>NSCameraUsageDescription</key>
-  <string>Annotator mirrors and records a cabled iPhone's screen.</string>
+  <string>Parley mirrors and records a cabled iPhone's screen.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Annotator records your voice to align transcripts with keyframes.</string>
+  <string>Parley records your voice to align transcripts with keyframes.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
-  <string>Annotator transcribes your narration on this Mac.</string>
+  <string>Parley transcribes your narration on this Mac.</string>
 </dict>
 </plist>

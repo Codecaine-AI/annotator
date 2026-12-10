@@ -4,16 +4,16 @@
 // windows (a terminal running OpenCode, a browser app, an editor, chat, Finder, Notes), the menu
 // bar and Dock, narration with word timings, Shift-drawn ink, clicks, drags, scrolls, human-ish
 // cursor motion, windows moving and focusing. The script renders every distinct screen state
-// with Playwright at Scrawl's Screen sampling size (2560 px wide) and writes `scenario.json`
-// (what Scrawl's input monitors and window log would have recorded) plus `truth.json` (the crop a
-// person would want for each stretch of the capture, in points). `scrawl fixture` then builds a
+// with Playwright at Parley's Screen sampling size (2560 px wide) and writes `scenario.json`
+// (what Parley's input monitors and window log would have recorded) plus `truth.json` (the crop a
+// person would want for each stretch of the capture, in points). `parley fixture` then builds a
 // real bundle from it: keyframe selection, ink and click ripples, and auto-crop.
 //
 //   bun scripts/autocrop-corpus.mjs <out-dir> [scenario-name ...]
-//   for s in <out-dir>/*/scenario.json; do scrawl fixture $s --out ${s%/scenario.json}.scrawl; done
-//   scrawl autocrop-eval <out-dir>
+//   for s in <out-dir>/*/scenario.json; do parley fixture $s --out ${s%/scenario.json}.parley; done
+//   parley autocrop-eval <out-dir>
 //
-// Playwright comes from any node_modules that has it (this repo's site/ does).
+// Playwright comes from any node_modules that has it (install it in this repo with bun add -d playwright).
 
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -555,9 +555,9 @@ def('scrolling-page', 'Scrolling a long docs page in a big browser window, then 
 // ---------------------------------------------------------------------------------------------
 async function loadPlaywright() {
   try { return await import('playwright'); } catch {}
-  const dir = new URL('../site/node_modules/playwright/index.mjs', import.meta.url).pathname;
+  const dir = new URL('../node_modules/playwright/index.mjs', import.meta.url).pathname;
   if (existsSync(dir)) return await import(dir);
-  throw new Error('Playwright not found: install it, or run from a checkout with site/node_modules');
+  throw new Error('Playwright not found: install it, for example bun add -d playwright');
 }
 
 const clampPt = ([x, y]) => [Math.max(0, Math.min(SW - 1, x)), Math.max(0, Math.min(SH - 1, y))];
@@ -666,7 +666,7 @@ async function run(page, sc) {
   }
   path.sort((a, b) => a[0] - b[0]);
   // Cursor samples at 15 Hz: between waypoints the hand moves late and fast (minimum jerk, a
-  // slight arc), then holds still; Scrawl drops samples within 2 pt of the previous one.
+  // slight arc), then holds still; Parley drops samples within 2 pt of the previous one.
   const cursor = [];
   let last = null;
   for (let t = 0; t <= sc.duration; t += 66) {

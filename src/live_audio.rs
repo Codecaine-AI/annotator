@@ -447,7 +447,7 @@ mod tests {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path =
-            std::env::temp_dir().join(format!("scrawl-live-audio-{}-{n}.json", std::process::id()));
+            std::env::temp_dir().join(format!("parley-live-audio-{}-{n}.json", std::process::id()));
         std::fs::write(&path, json).unwrap();
         let config = crate::handoff::load_config_from(&path);
         let _ = std::fs::remove_file(&path);
@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn with_no_config_the_waveform_shows_and_the_words_dont() {
-        let missing = std::env::temp_dir().join("scrawl-live-audio-missing/config.json");
+        let missing = std::env::temp_dir().join("parley-live-audio-missing/config.json");
         let config = crate::handoff::load_config_from(&missing);
         assert!(config.shows_live_audio());
         assert!(!config.shows_live_words());

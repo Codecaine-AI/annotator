@@ -1035,7 +1035,7 @@ mod tests {
             "C# and F#",
             "and/or?",
             "Mail kit@a.dev",
-            "git@github.com:kit/annotator.git",
+            "git@github.com:kit/parley.git",
             "[#12](https://a.dev/pull/12)",
             "src/App.tsx:4",
         ] {
@@ -1083,7 +1083,7 @@ mod tests {
             "PATH:/usr/local/bin",
             "C:\\Users\\kit",
             "either/or",
-            "git@github.com:/kit/annotator.git",
+            "git@github.com:/kit/parley.git",
         ] {
             assert_eq!(text(plain).as_deref(), Some(plain));
         }

@@ -23,7 +23,7 @@ fn main() {
 }
 
 /// The profile folder (`target/debug`) that holds the binary. OUT_DIR is
-/// target/<profile>/build/scrawl-<hash>/out, or build/scrawl/<hash>/out in newer Cargo's
+/// target/<profile>/build/parley-<hash>/out, or build/parley/<hash>/out in newer Cargo's
 /// build-dir layout; the profile folder is the parent of `build` in both.
 fn profile_dir(out_dir: &std::path::Path) -> &std::path::Path {
     out_dir
@@ -81,8 +81,8 @@ fn compile_metal_shader(src_rel: &str, name: &str) {
     );
 }
 
-/// Builds `scrawl-helper` (Swift: SpeechAnalyzer, iPhone capture, movie decoding) beside the
-/// `scrawl` binary, where `helper::path` and `scripts/install-app.sh` look for it.
+/// Builds `parley-helper` (Swift: SpeechAnalyzer, iPhone capture, movie decoding) beside the
+/// `parley` binary, where `helper::path` and `scripts/install-app.sh` look for it.
 fn compile_helper() {
     let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let helper_dir = manifest_dir.join("helper");
@@ -106,7 +106,7 @@ fn compile_helper() {
         Err(_) => "arm64",
     }
     .to_owned();
-    let built = out_dir.join("scrawl-helper");
+    let built = out_dir.join("parley-helper");
     let status = Command::new("xcrun")
         .args(["swiftc", "-O", "-swift-version", "5", "-target"])
         .arg(format!("{arch}-apple-macos15.0"))
@@ -124,12 +124,12 @@ fn compile_helper() {
         ])
         .arg(&plist)
         .status()
-        .expect("xcrun swiftc is required to build scrawl-helper");
+        .expect("xcrun swiftc is required to build parley-helper");
     assert!(
         status.success(),
-        "scrawl-helper failed to compile (needs the macOS 26 SDK; the result runs on macOS 15)"
+        "parley-helper failed to compile (needs the macOS 26 SDK; the result runs on macOS 15)"
     );
-    let dest = profile_dir.join("scrawl-helper");
+    let dest = profile_dir.join("parley-helper");
     let _ = std::fs::remove_file(&dest);
-    std::fs::copy(&built, dest).expect("Could not place scrawl-helper");
+    std::fs::copy(&built, dest).expect("Could not place parley-helper");
 }

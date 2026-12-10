@@ -1,54 +1,57 @@
-# Annotator
+# Parley
 
-Annotator is Codecaine's fork of [kitlangton/scrawl](https://github.com/kitlangton/scrawl) by Kit Langton, forked at v0.3.14.
+Parley is Codecaine's fork of [kitlangton/scrawl](https://github.com/kitlangton/scrawl) by Kit Langton, forked at v0.3.14.
 
-- The app is `Annotator.app` (bundle id `ai.codecaine.annotator`).
-- The command-line tool stays `scrawl`, and captures stay `.scrawl` bundles.
-- Data stays in `~/Library/Application Support/scrawl`, `~/.config/scrawl`, `~/Library/Logs/Scrawl` and `~/Movies/Scrawl`.
-- The rest of this README says "Scrawl" where upstream code and paths still use that name.
+- The app is `Parley.app` (bundle id `ai.codecaine.parley`). It was named Scrawl upstream and Annotator in this fork before.
+- The command-line tool is `parley`, and new captures are `.parley` bundles with a `parley.json` manifest.
+  Captures made before the rename (`.scrawl` bundles with `scrawl.json`) still open, and every reader accepts both.
+- Data lives in `~/Library/Application Support/parley`, `~/.config/parley`, `~/Library/Logs/Parley` and `~/Movies/Parley`.
+  At its first start Parley copies the old `scrawl` folders (and `Scrawl` logs) to these names. The old folders stay.
+- Environment variables are `PARLEY_*`. The old `SCRAWL_*` names still work as a fallback.
 
 Show an agent a problem instead of describing it.
 
-Press a shortcut (`⌥⇧S`) and Annotator starts recording the screen. Talk, click around, draw on it, and press `⌥⇧S` again to finish. Scrawl records the screen, your voice, and your marks, then packs them into a compact bundle: a contact sheet of annotated keyframes (`contact-sheet.png`), individual full-resolution keyframes (`frames/frame-XX.png`), a time-aligned transcript and interaction timeline (`summary.md`), and a structured manifest (`scrawl.json`).
+Press a shortcut (`⌥⇧S`) and Parley starts recording the screen. Talk, click around, draw on it, and press `⌥⇧S` again to finish. Parley records the screen, your voice, and your marks, then packs them into a compact bundle: a contact sheet of annotated keyframes (`contact-sheet.png`), individual full-resolution keyframes (`frames/frame-XX.png`), a time-aligned transcript and interaction timeline (`summary.md`), and a structured manifest (`parley.json`).
 
 ## Install
 
-Annotator needs an Apple silicon Mac on macOS 15 or later (live words and Liquid Glass need
-macOS 26). There is no DMG, Homebrew cask or Sparkle update for the fork. Build it from this repo:
+Parley needs an Apple silicon Mac on macOS 15 or later (live words and Liquid Glass need
+macOS 26). There is no DMG, Homebrew cask or auto-update for the fork. Build it from this repo:
 
 1. Run `python3 scripts/setup-local-signing.py` once. It makes the pinned `Annotator Local Development` signing identity and writes `~/.config/annotator/signing.json`.
-2. Run `./scripts/install-app.sh`. It builds, installs and signs `/Applications/Annotator.app`, links `scrawl` into `/usr/local/bin` and `~/bin`, and starts the app.
+2. Run `./scripts/install-app.sh`. It builds, installs and signs `/Applications/Parley.app`, links `parley` into `/usr/local/bin` and `~/bin`, and starts the app.
 3. Run `./scripts/install-app.sh` again after each change. The pinned signature keeps the Screen Recording, Microphone and Accessibility grants across rebuilds.
 
-- `scripts/check-signing.sh /Applications/Annotator.app` checks the signature. It passes when the app and its helper are signed by the pinned certificate with no cdhash.
-- `./scripts/install-dev-app.sh` installs **Annotator Dev.app** in `~/Applications` (`ai.codecaine.annotator.dev`). Use it to test changes while the live app runs.
-  - Its Record shortcut is `⌃⌥S`, and its command is `scrawl-dev`.
-  - It keeps its own state: `~/.config/scrawl-dev/`, `~/Library/Application Support/scrawl-dev/captures/`, ingest port `47778`.
+- `scripts/check-signing.sh /Applications/Parley.app` checks the signature. It passes when the app and its helper are signed by the pinned certificate with no cdhash.
+- `./scripts/install-dev-app.sh` installs **Parley Dev.app** in `~/Applications` (`ai.codecaine.parley.dev`). Use it to test changes while the live app runs.
+  - Its Record shortcut is `⌃⌥S`, and its command is `parley-dev`.
+  - It keeps its own state: `~/.config/parley-dev/`, `~/Library/Application Support/parley-dev/captures/`, ingest port `47778`.
 - `install-app.sh` never deletes upstream's `/Applications/Scrawl.app` or its data. It quits a running Scrawl.app so the two apps do not share the shortcut.
+- `install-app.sh` replaces the app of the old name: once the new app is in place and signed, it quits and removes `/Applications/Annotator.app` (`--dev`: `~/Applications/Annotator Dev.app`) and the `scrawl` links that point into it.
 
 ## Agents
 
 Install the agent skill for Claude Code, OpenCode, Codex and other agents:
 
 ```sh
-bunx skills add kitlangton/scrawl
+bunx skills add Codecaine-AI/annotator
 ```
 
-That command installs upstream's copy of the skill. This repo's copy is `skills/scrawl/SKILL.md`, and
-`scrawl skill` prints it.
+It installs `skills/parley/SKILL.md` (`parley skill` prints it) and `skills/scrawl/SKILL.md`, a thin
+alias so an agent that still knows the old name finds the Parley skill.
 
-The `scrawl` command is the binary inside Annotator.app. `install-app.sh` links it into `/usr/local/bin`
+The `parley` command is the binary inside Parley.app. `install-app.sh` links it into `/usr/local/bin`
 and `~/bin`. **Install** beside Command-line tool in Settings › Agents links it into `/opt/homebrew/bin`
 or `/usr/local/bin` when you can write there, else `~/.local/bin`. The link always runs the app's
 current copy, so it updates with the app.
 
-With the skill, an agent that gets a Scrawl paste reads the contact sheet and transcript, opens the
-keyframes the narration points at, and uses the command to look closer: `scrawl zoom <bundle> --at
-0:12` (or `--at "a phrase you said"`, or `--mark 2` for the mark the text shows as ✎②; `scrawl
-inspect --marks` lists them) makes a dense sheet of frames around a moment, `scrawl
-frames` pulls a range, `scrawl send` queues a capture into an OpenCode session, and `scrawl export`
-makes a shareable `.mp4`. `scrawl appshot` prints the app state saved with a keyframe (see
-[App state and app shots](#app-state-and-app-shots)). `scrawl skill` prints the skill without installing anything.
+With the skill, an agent that gets a Parley paste reads the contact sheet and transcript, opens the
+keyframes the narration points at, and uses the command to look closer: `parley zoom <bundle> --at
+0:12` (or `--at "a phrase you said"`, or `--mark 2` for the mark the text shows as ✎②; `parley
+inspect --marks` lists them) makes a dense sheet of frames around a moment, `parley
+frames` pulls a range, `parley send` queues a capture into an OpenCode session, and `parley export`
+makes a shareable `.mp4`. `parley appshot` prints the app state saved with a keyframe (see
+[App state and app shots](#app-state-and-app-shots)). `parley skill` prints the skill without installing anything.
 
 ## Usage
 
@@ -57,21 +60,21 @@ makes a shareable `.mp4`. `scrawl appshot` prints the app state saved with a key
 cargo run -- app
 
 # Generate a realistic multi-frame demo bundle and print its agent summary
-cargo run -- demo --out /tmp/demo.scrawl
+cargo run -- demo --out /tmp/demo.parley
 
 # Open a bundle (or `latest`) in the native GPUI review window
-cargo run -- preview /tmp/demo.scrawl
+cargo run -- preview /tmp/demo.parley
 
 # Print the agent summary or JSON manifest for a bundle
-cargo run -- inspect /tmp/demo.scrawl
-cargo run -- inspect /tmp/demo.scrawl --json
+cargo run -- inspect /tmp/demo.parley
+cargo run -- inspect /tmp/demo.parley --json
 
 # Extract frames in a time window for an agent to look closer
-cargo run -- frames /tmp/demo.scrawl --from 0:02 --to 0:07
+cargo run -- frames /tmp/demo.parley --from 0:02 --to 0:07
 
 # Copy the paste text (summary.md) to the clipboard or send to OpenCode V2
-cargo run -- send /tmp/demo.scrawl --clipboard
-cargo run -- send /tmp/demo.scrawl --session ses_...
+cargo run -- send /tmp/demo.parley --clipboard
+cargo run -- send /tmp/demo.parley --session ses_...
 
 # Which session a capture of a dev site would go to (without sending)
 cargo run -- route --url http://localhost:5173/
@@ -80,15 +83,15 @@ cargo run -- route --url http://localhost:5173/
 cargo run -- record --iphone --duration 8
 cargo run -- devices
 
-# Build a bundle from a ScrawlKit in-app recording (newest pair in ~/Downloads by default)
+# Build a bundle from a ParleyKit in-app recording (newest pair in ~/Downloads by default)
 cargo run -- import
 cargo run -- import ~/Downloads/20261013T164000.mp4 --timeline ~/Downloads/20261013T164000.json
 
 # Rebuild an existing bundle with the current transcriber and keyframe rules
-cargo run -- reprocess latest --out /tmp/again.scrawl
+cargo run -- reprocess latest --out /tmp/again.parley
 
 # Build a capture whose build never ran (the app died first), in place; the app does this at launch
-cargo run -- recover ~/Library/Application\ Support/scrawl/captures/scrawl-….scrawl
+cargo run -- recover ~/Library/Application\ Support/parley/captures/parley-….parley
 
 # Tune auto-crop on a Screen capture, live
 cargo run -- autocrop latest --serve --open
@@ -107,8 +110,8 @@ cargo run -- pin latest
 
 ## Welcome and permissions
 
-On first launch Annotator opens a welcome window with four screens: a welcome, how ⌥⇧S works, one
-screen with every permission Scrawl needs, and a first capture. Each permission is a row with a
+On first launch Parley opens a welcome window with four screens: a welcome, how ⌥⇧S works, one
+screen with every permission Parley needs, and a first capture. Each permission is a row with a
 button that shows the macOS prompt (or, once asked, opens System Settings) and a check that appears
 by itself when macOS grants it (the window re-reads the grants every 0.5 s). Screen Recording is
 first and its button is filled in; after that the next row's button is. Grant them in any order;
@@ -121,19 +124,19 @@ Continue unlocks once all three are on, and the screen is skipped when they alre
 | Accessibility ("Device Control and Data Access" on macOS 27) | The key event tap (⌘Z, Esc, ⌘-shortcuts in the window log), keeping a `⇧`-click or `⇧`-drag from the app, and app state | onboarding, required |
 | Camera | The cabled iPhone mirror (macOS treats it as a camera) | the first time you pick iPhone |
 
-Scrawl never asks for Input Monitoring. Clicks, drags and scrolls in other apps come from an AppKit
+Parley never asks for Input Monitoring. Clicks, drags and scrolls in other apps come from an AppKit
 global mouse monitor (`NSEvent.addGlobalMonitorForEvents`), which needs no permission; ⇧ for ink
 and whether ⌥⇧ is still held after ⌥⇧S come from polled modifier flags, which need none either; key presses
 come from an active event tap, which Accessibility allows. macOS applies an Accessibility grant to
-a running app at once (System Settings shows no "Quit & Reopen" for it), and Scrawl makes the tap
+a running app at once (System Settings shows no "Quit & Reopen" for it), and Parley makes the tap
 within half a second of it.
 
 Screen Recording and Accessibility are lists you drag an app into, so their button skips Apple's
 prompt: it opens the pane in System Settings, and a card flies from the button to just below the
 Settings window (or, with no room on screen there, over the window's empty lower area), with its
-Scrawl row lined up under the list. Drag that row into the list. The card follows the window,
-steps aside when another app is in front, and shows "Annotator is allowed" once a fresh process sees
-the grant (a drop alone proves nothing). The row drags the `Annotator.app` that contains the helper,
+Parley row lined up under the list. Drag that row into the list. The card follows the window,
+steps aside when another app is in front, and shows "Parley is allowed" once a fresh process sees
+the grant (a drop alone proves nothing). The row drags the `Parley.app` that contains the helper,
 the bundle macOS grants. With Reduce Motion on, the card fades in place. Microphone and Camera
 can't be dragged in, so they use the macOS prompt.
 
@@ -146,35 +149,35 @@ could sit over a macOS prompt): once the keys are released it brings the permiss
 forward.
 
 A Screen Recording grant may not reach a running app, and macOS offers **Quit & Reopen** or
-**Later** as soon as it's granted. Either way nobody reopens Scrawl by hand. If you pick **Quit &
-Reopen**, macOS restarts Scrawl and the tour opens on the permissions screen again, Screen
-Recording checked. If you pick **Later** (or nothing), Scrawl checks whether it can capture anyway
+**Later** as soon as it's granted. Either way nobody reopens Parley by hand. If you pick **Quit &
+Reopen**, macOS restarts Parley and the tour opens on the permissions screen again, Screen
+Recording checked. If you pick **Later** (or nothing), Parley checks whether it can capture anyway
 (a one-frame ScreenCaptureKit screenshot, tried only once a fresh helper reports the grant), and if
-it can't, the row shows "Reopening Annotator" for a second and the app relaunches itself into the same
+it can't, the row shows "Reopening Parley" for a second and the app relaunches itself into the same
 screen. It only does that once in two minutes (`relaunchedAt` in the config); if a fresh copy
-still can't capture, the row's button becomes **Reopen Annotator**. The relaunch waits for this copy
+still can't capture, the row's button becomes **Reopen Parley**. The relaunch waits for this copy
 to exit and opens the app without `-n`, so if macOS's Quit & Reopen got there first there's still
-one Scrawl. `scrawl sck-probe [--watch SECONDS]` and `scrawl-helper sck-probe` try the same
+one Parley. `parley sck-probe [--watch SECONDS]` and `parley-helper sck-probe` try the same
 capture from the command line.
 
-Progress is `"onboarding"` in `~/.config/scrawl/config.json`, including the screen the tour is on,
-so it picks up there whatever quits Scrawl. Once seen, the tour only comes back from **Welcome
+Progress is `"onboarding"` in `~/.config/parley/config.json`, including the screen the tour is on,
+so it picks up there whatever quits Parley. Once seen, the tour only comes back from **Welcome
 tour** in Settings › About, but a required permission that was granted and is gone again reopens the
-permissions screen at launch. `SCRAWL_NO_ONBOARDING=1` skips it.
+permissions screen at launch. `PARLEY_NO_ONBOARDING=1` skips it.
 
 To replay it from scratch:
 
 ```sh
-tccutil reset All ai.codecaine.annotator.dev
-jq 'del(.onboarding)' ~/.config/scrawl-dev/config.json > /tmp/c.json && mv /tmp/c.json ~/.config/scrawl-dev/config.json
-# then quit and reopen Annotator Dev.app
+tccutil reset All ai.codecaine.parley.dev
+jq 'del(.onboarding)' ~/.config/parley-dev/config.json > /tmp/c.json && mv /tmp/c.json ~/.config/parley-dev/config.json
+# then quit and reopen Parley Dev.app
 ```
 
-Do this only with Annotator Dev.app. Never reset the live app's grants.
+Do this only with Parley Dev.app. Never reset the live app's grants.
 
 Preview every screen without the app, including the permissions screen with none, some and all
-granted and each on-demand sheet: `target/debug/scrawl-helper onboarding --render /tmp/onboarding
---icon assets/app-icon.png`.
+granted and each on-demand sheet: `target/debug/parley-helper onboarding --render /tmp/onboarding
+--icon assets/AppIcon-1024.png`.
 
 ## Settings
 
@@ -186,15 +189,15 @@ granted and each on-demand sheet: `target/debug/scrawl-helper onboarding --rende
   words, Save app state and, under Experimental, Video export.
 - **Shortcuts**: Record, Draw, Undo stroke and Cancel recording (see [Shortcuts](#shortcuts)).
 - **Storage**: how long recordings are kept, where new captures go (Change…/Reset on macOS, `"capturesDir"` in
-  `~/.config/scrawl/config.json` everywhere; captures already made stay put, and an unusable folder falls back to the built-in one), how much space they take, and Show in Finder.
+  `~/.config/parley/config.json` everywhere; captures already made stay put, and an unusable folder falls back to the built-in one), how much space they take, and Show in Finder.
 - **Permissions**: the onboarding checklist, so a permission can be turned on later.
-- **Agents**: Install or Uninstall the `scrawl` command (see [Agents](#agents)), and the skill's
-  install command with Copy. A `scrawl` that belongs to another program is left alone.
-- **About**: the version, links, and the welcome tour. Annotator has no Sparkle, so About and the
+- **Agents**: Install or Uninstall the `parley` command (see [Agents](#agents)), and the skill's
+  install command with Copy. A `parley` that belongs to another program is left alone.
+- **About**: the version, links, and the welcome tour. Parley has no auto-update, so About and the
   menu show no Check for Updates….
 
 The menu has Record Screen, Choose What to Record…, Open Latest Capture, History…, Export Last
-Capture as Video… (when on), Settings… and Quit Annotator.
+Capture as Video… (when on), Settings… and Quit Parley.
 
 ![Settings › Recording pane mockup](design/mockups/images/30-recording.png)
 
@@ -212,11 +215,11 @@ Settings › Shortcuts has four rows:
 | Cancel recording | `Esc` | Esc or F1 to F12. One press pauses or resumes, two cancel. |
 
 To change Record or Undo, click its keys and press the new combination; `Esc` cancels. Record
-needs ⌘, ⌥ or ⌃ (a function key can stand alone). Annotator turns down ⌘ with one key,
+needs ⌘, ⌥ or ⌃ (a function key can stand alone). Parley turns down ⌘ with one key,
 combinations macOS uses, a key another row has, and anything another app has already taken. A
 refused key names the row that has it ("⌥⇧S is already Record. Pick another key."). The ↺ button
-puts the default back. While the recorder listens, Annotator's own shortcuts are paused. They are
-saved as `"shortcuts"` in `~/.config/scrawl/config.json`, and a change works on the next key press.
+puts the default back. While the recorder listens, Parley's own shortcuts are paused. They are
+saved as `"shortcuts"` in `~/.config/parley/config.json`, and a change works on the next key press.
 
 ![Settings › Shortcuts pane mockup](design/mockups/images/20-shortcuts.png)
 
@@ -225,7 +228,7 @@ now reads "Press once to pause or resume. Press twice to cancel."*
 
 **Microphone** lists the connected inputs, with System default first, which follows whatever macOS
 uses as it changes. The list updates as devices are plugged in or out. A chosen device is saved by
-its CoreAudio UID as `"microphone": {"id", "name"}`; if it isn't connected when you record, Scrawl
+its CoreAudio UID as `"microphone": {"id", "name"}`; if it isn't connected when you record, Parley
 records from the default instead and says so under the popup (and once in the log). The level
 meter runs only while the Recording pane is on screen and Microphone is allowed. Cabled-iPhone
 narration uses the same microphone.
@@ -241,12 +244,12 @@ made from the finished recording.
 
 ![Recording capsule mockup](design/mockups/images/10-capsule.png)
 
-*The recording capsule: waveform on by default, live words as a setting, and the waveform's states (approved design mockup).* From the terminal, `scrawl mic list` shows the inputs and the
-one recordings will use, `scrawl mic set <id|default>` chooses, and `scrawl mic watch` prints the
+*The recording capsule: waveform on by default, live words as a setting, and the waveform's states (approved design mockup).* From the terminal, `parley mic list` shows the inputs and the
+one recordings will use, `parley mic set <id|default>` chooses, and `parley mic watch` prints the
 list again on every change.
 
 Preview every pane, dark and light, with the recorder listening and a combination turned down:
-`target/debug/scrawl-helper settings --render /tmp/settings --icon assets/app-icon.png`.
+`target/debug/parley-helper settings --render /tmp/settings --icon assets/AppIcon-1024.png`.
 
 ## Capture Controls
 
@@ -296,7 +299,7 @@ While picking a target, the island shows the modes **Area**, **Window**, **Scree
 
 Double-click a row, or press Return, to open it in Review. Review shows a **Video** tab while the
 capture's video file exists, and a row with its video opens on that tab. The tab plays the movie
-in a native player (`scrawl-helper play`). For a paused recording it plays the cut movie.
+in a native player (`parley-helper play`). For a paused recording it plays the cut movie.
 
 ![History window mockup](design/mockups/images/40-history.png)
 
@@ -315,10 +318,10 @@ per line (`button "Save" #save`). Shots go in the bundle's `appshots/` folder an
 video is cleaned.
 
 `summary.md` stays short. When a capture has shots it gets one section:
-`<app_shots command="scrawl appshot <id> --frame N" />`.
+`<app_shots command="parley appshot <id> --frame N" />`.
 
 ```sh
-scrawl appshot [BUNDLE] [--frame N] [--json]
+parley appshot [BUNDLE] [--frame N] [--json]
 ```
 
 - Without `--frame` it lists each keyframe's app, window, URL and node count.
@@ -352,19 +355,19 @@ Details are in `docs/10-system-design/40-app-state-and-privacy`.
 
 ![App shot CLI mockup](design/mockups/images/60-appshot.png)
 
-*`scrawl appshot` output and the App shots line (approved design mockup).*
+*`parley appshot` output and the App shots line (approved design mockup).*
 
 ## Sending captures of a dev site to its session
 
 A capture that ends with a browser in front showing a project's dev site goes straight to that
 project's OpenCode session, the same way iPhone recordings do. It is still copied to the clipboard.
-The island says "Sending to SCRAWL…", then "Sent to SCRAWL", or "Copied · couldn't reach SCRAWL"
+The island says "Sending to PARLEY…", then "Sent to PARLEY", or "Copied · couldn't reach PARLEY"
 when OpenCode didn't take it (the app retries it, as for iPhone recordings). Window captures use the
 captured window's app instead of the one in front. Brave, Chrome, Arc, Edge, Vivaldi, Chromium, and
-Safari work; macOS asks once whether Annotator may control the browser, so it can read the tab's
+Safari work; macOS asks once whether Parley may control the browser, so it can read the tab's
 address. If you decline, captures stay on the clipboard.
 
-Scrawl picks the session in this order:
+Parley picks the session in this order:
 
 1. **The page registered itself.** Add one dev-only line to the page:
 
@@ -373,14 +376,14 @@ Scrawl picks the session in this order:
    ```
 
    or `data-directory="/abs/path/to/project"` to use that project's most recently active session.
-   The script comes from Scrawl itself. It registers the tab, sends a heartbeat every 30 s while the
+   The script comes from Parley itself. It registers the tab, sends a heartbeat every 30 s while the
    tab is visible, and unregisters when the tab closes (a registration lasts 2 minutes after its
    last heartbeat). With Vite, inject it only in dev:
 
    ```ts
    // vite.config.ts
    plugins: [{
-     name: "scrawl",
+     name: "parley",
      apply: "serve",
      transformIndexHtml: () => [{
        tag: "script",
@@ -391,42 +394,42 @@ Scrawl picks the session in this order:
    ```
 
    The script does nothing unless the page is on `localhost`, `*.localhost`, `127.x`, or `[::1]`.
-   Scrawl accepts a registration without a token only from a loopback origin calling from this Mac,
+   Parley accepts a registration without a token only from a loopback origin calling from this Mac,
    and only for that origin. A page anywhere else (a `*.ts.net` dev host, say) must also set
-   `data-token` to the ingest token (`ingestToken` in `~/.config/scrawl/config.json`).
-2. **Zero setup for localhost.** If the tab is on a loopback host and no page registered, Scrawl
+   `data-token` to the ingest token (`ingestToken` in `~/.config/parley/config.json`).
+2. **Zero setup for localhost.** If the tab is on a loopback host and no page registered, Parley
    finds the process listening on that port (`lsof`), its working directory and that directory's
    git root, and sends to the most recently active open root session in the repository (any folder
    in it). Outside a git repository only a session in that exact folder counts.
 3. Otherwise the capture is copied to the clipboard only, as before.
 
-The destination is recorded in `scrawl.json` (`destination: {session, title, via: "sdk" |
+The destination is recorded in `parley.json` (`destination: {session, title, via: "sdk" |
 "localhost", url, directory}`) and in `summary.md`
-(`<destination session="ses_…" title="SCRAWL" page="http://localhost:5173/" />`). `scrawl send` without `--session`
+(`<destination session="ses_…" title="PARLEY" page="http://localhost:5173/" />`). `parley send` without `--session`
 sends to it again, and refuses a different `--session` unless you pass `--reroute`.
 
 To see where a capture of a URL would go, without sending anything:
 
 ```sh
-scrawl route --url http://localhost:5173/
-scrawl route --browser com.brave.Browser   # the browser's front tab
+parley route --url http://localhost:5173/
+parley route --browser com.brave.Browser   # the browser's front tab
 ```
 
 Turn it off with **Send dev-site captures to OpenCode** in Settings › General, or `"autoSend": false` in
-`~/.config/scrawl/config.json`. `SCRAWL_NO_OPENCODE=1` also turns it off.
+`~/.config/parley/config.json`. `PARLEY_NO_OPENCODE=1` also turns it off.
 
 ## Auto-crop (Screen captures)
 
 Instead of picking an area up front, record the whole screen: tap `⌥⇧S`, or choose **Screen**.
 Area and Window captures aren't cropped.
-Scrawl works out where you were gesturing and crops each keyframe to it. While a Screen capture
-records, Scrawl logs:
+Parley works out where you were gesturing and crops each keyframe to it. While a Screen capture
+records, Parley logs:
 
-- **`windows`** in `scrawl.json`: the on-screen windows, front to back (id, app, bundle ID, title,
+- **`windows`** in `parley.json`: the on-screen windows, front to back (id, app, bundle ID, title,
   bounds in capture points, layer, frontmost), including the menu bar and the Dock's strip. A
   snapshot is taken at the start, when a click, ink stroke or shortcut starts, when the frontmost
   app changes, at most every 500 ms while the cursor moves and every 2 s otherwise, and stored only
-  when the list changed. Each snapshot costs about 0.5 ms. Titles stay in `scrawl.json`; they never
+  when the list changed. Each snapshot costs about 0.5 ms. Titles stay in `parley.json`; they never
   go into `summary.md` or the clipboard.
 - **`cursor`**: the cursor at up to 15 Hz while it moves, as `[t, x, y]` (normalized), so dwell
   counts.
@@ -452,12 +455,12 @@ The bundle then has:
   keyframes are decoded from the 2560 px wide recording), with the ink and keyframe numbers redrawn at the crop's scale;
 - `frames-full/frame-XX.png` and `contact-sheet-full.png`: the uncropped versions;
 - the crop on `<source>` in `summary.md`, e.g. `cropped_to="Ghostty + Safari" uncropped="frames-full/"`;
-- `autocrop` in `scrawl.json`: each keyframe's crop in points, its kind and reason, and the
+- `autocrop` in `parley.json`: each keyframe's crop in points, its kind and reason, and the
   changed regions that fed it.
 
-`scrawl zoom` crops its cells like the nearest keyframe (`--full` for the whole screen).
-`scrawl reprocess <bundle> --out <dir>` re-runs it on an existing Screen capture from its video.
-To turn it off, or change a setting, use `~/.config/scrawl/config.json`:
+`parley zoom` crops its cells like the nearest keyframe (`--full` for the whole screen).
+`parley reprocess <bundle> --out <dir>` re-runs it on an existing Screen capture from its video.
+To turn it off, or change a setting, use `~/.config/parley/config.json`:
 
 ```json
 { "autocrop": false }
@@ -466,7 +469,7 @@ To turn it off, or change a setting, use `~/.config/scrawl/config.json`:
 
 ### Tuning
 
-`scrawl autocrop <bundle|latest> --serve --open` opens a playground that runs the same Rust crop as
+`parley autocrop <bundle|latest> --serve --open` opens a playground that runs the same Rust crop as
 you move its sliders: each keyframe with its windows, activity, cursor heat, outliers and crop, the
 cropped frame, and the cropped contact sheet. **Copy settings** gives the JSON for the config.
 Without `--serve` it writes `autocrop/index.html` with the presets only.
@@ -475,8 +478,8 @@ The settings were tuned on simulated captures with hand-labelled ideal crops: on
 terminal, two windows side by side, an arrow from one window to another, a tiny badge in a huge
 window, a menu-bar menu, talk-only keyframes, a dragged window, overlapping windows, thirty seconds
 hopping between three windows, a stray cursor, a full-screen app, and a scrolling page.
-`scripts/autocrop-corpus.mjs` renders them with Playwright (from `site/node_modules`), `scrawl
-fixture` builds each into a real bundle through the capture pipeline, `scrawl autocrop-eval` scores
+`scripts/autocrop-corpus.mjs` renders them with Playwright (from `node_modules`), `parley
+fixture` builds each into a real bundle through the capture pipeline, `parley autocrop-eval` scores
 the crops (coverage of the ink and clicks, overlap with the ideal, context, legibility in the sheet,
 stability; `--sweep` searches the settings), and `scripts/autocrop-gallery.mjs` renders a gallery to
 judge them by eye:
@@ -484,9 +487,9 @@ judge them by eye:
 ```sh
 bun scripts/autocrop-corpus.mjs /tmp/corpus
 for s in /tmp/corpus/*/scenario.json; do
-  scrawl fixture "$s" --out "/tmp/bundles/$(basename "$(dirname "$s")").scrawl"
+  parley fixture "$s" --out "/tmp/bundles/$(basename "$(dirname "$s")").parley"
 done
-scrawl autocrop-eval /tmp/bundles --json /tmp/scores.json   # add --sweep to search
+parley autocrop-eval /tmp/bundles --json /tmp/scores.json   # add --sweep to search
 bun scripts/autocrop-gallery.mjs /tmp/gallery /tmp/bundles --scores /tmp/scores.json
 ```
 
@@ -510,38 +513,38 @@ phone on the right of the screen and starts recording:
   and show as `⚑` in the summary.
 - Finish from the island as usual. Unplugging the phone finishes the capture with what was recorded.
 
-Phone bundles are ordinary bundles: `scrawl.json` adds `"source": "iphone"` and a `device` object
-(name, capture `mirror` or `scrawlkit`, id, native size, screen points and scale, app and version
+Phone bundles are ordinary bundles: `parley.json` adds `"source": "iphone"` and a `device` object
+(name, capture `mirror` or `parleykit`, id, native size, screen points and scale, app and version
 for SDK recordings), and the target's `mode` is `device`. Keyframes fit a 1600 px long edge
-(736×1600 for a 1320×2868 phone); `scrawl frames` and `scrawl zoom` extract more frames from the
+(736×1600 for a 1320×2868 phone); `parley frames` and `parley zoom` extract more frames from the
 video when you need them.
 
-### ScrawlKit (iOS)
+### ParleyKit (iOS)
 
-`ScrawlKit` (`Sources/ScrawlKit`) is a Swift package (iOS 18+) for recording inside your own iOS app:
+`ParleyKit` (`Sources/ParleyKit`) is a Swift package (iOS 18+) for recording inside your own iOS app:
 video of the app with narration, touches and freehand red strokes, markers, and app events on the
-same clock, sent straight to Scrawl on your Mac.
+same clock, sent straight to Parley on your Mac.
 
-Add this repo as a Swift package dependency (product `ScrawlKit`) and attach `.scrawl()` to your root
+Add this repo as a Swift package dependency (product `ParleyKit`) and attach `.parley()` to your root
 view:
 
 ```swift
-import ScrawlKit
+import ParleyKit
 
-WindowGroup { ContentView().scrawl() }   // three-finger long press starts and stops
-Scrawl.event("Done tapped")              // optional: what the app did, on the timeline
+WindowGroup { ContentView().parley() }   // three-finger long press starts and stops
+Parley.event("Done tapped")              // optional: what the app did, on the timeline
 ```
 
 The host app needs `NSMicrophoneUsageDescription` in its Info.plist for narration (both capture
-methods use the microphone). Set `Scrawl.shared.narration = false` to record without it.
+methods use the microphone). Set `Parley.shared.narration = false` to record without it.
 
-`Scrawl.shared.captureMethod` picks how the video is made:
+`Parley.shared.captureMethod` picks how the video is made:
 
-- **`.appFrames`** (default): ScrawlKit draws the app's own windows into an H.264 `.mp4` at 30 fps
+- **`.appFrames`** (default): ParleyKit draws the app's own windows into an H.264 `.mp4` at 30 fps
   and 2× (880×1912 on a 440×956-point phone), with the microphone recorded alongside. There is no
   screen-recording prompt; the microphone asks once and iOS remembers the answer. If it's denied, the
   recording is video only and the timeline says `"audio": false`. The strip and ink are left out of
-  the video (Scrawl on the Mac draws touches and strokes from the timeline), but so is
+  the video (Parley on the Mac draws touches and strokes from the timeline), but so is
   anything the app doesn't draw itself: system alerts and permission prompts, and some layers (video
   players, camera previews, some Metal or backdrop effects) may be blank or look different. The
   system keyboard is drawn by another process, so its keys can't be captured: a plain panel labelled
@@ -560,14 +563,14 @@ On paired devices, the three-finger trigger turns off iOS's three-finger text-ed
 the app (UIKit's `editingInteractionConfiguration` answers `.none` for the app's windows), because
 the same press would otherwise open the Undo · Cut · Copy · Redo bar when a text field is focused.
 The cost is that three-finger undo, redo, cut, copy, and paste don't work in that app on a paired
-phone. Set `Scrawl.shared.suppressesSystemEditingGestures = false` to keep them. Unpaired devices
+phone. Set `Parley.shared.suppressesSystemEditingGestures = false` to keep them. Unpaired devices
 are unaffected.
 
 While recording, a slim strip sits on the right edge (drag its dot to move it up or down or over to
 the left edge; it remembers where you left it). From top to bottom: the recording dot (hold it to see
 the elapsed time), Draw (tap to turn drawing red strokes on or off), Discard (with a few seconds to
 Undo), and Send. Doing the three-finger trigger again also sends. The strip moves like liquid (the
-"Liquid morph" variant of `site/public/prototype/strip`): it stretches out of a droplet, pours into
+"Liquid morph" prototype): it stretches out of a droplet, pours into
 the button you tap to become a status circle, buds the "Sent to …", "Discarded · Undo" or "Mac didn't
 answer · Share" bubble off on a neck, and stretches as you throw it. On iOS 26 it's Liquid Glass and
 the neck is the glass itself blending; Reduce Motion cross-fades instead.
@@ -589,22 +592,22 @@ Drawn strokes are smooth and fade on their own:
   when it began until 1.2 s after it ended, or with the rest of its mark.
 
 Touches aren't drawn on screen in either capture method. Each touch goes on the timeline (position,
-phase, and the label of the element under it) and Scrawl on the Mac draws taps and swipes from it.
+phase, and the label of the element under it) and Parley on the Mac draws taps and swipes from it.
 
-ScrawlKit stays completely inert on devices that haven't been configured (no gesture recognizers,
+ParleyKit stays completely inert on devices that haven't been configured (no gesture recognizers,
 overlay window, network calls, files, or background `URLSession`). To pair your iPhone with this Mac, print a setup link (and
 terminal QR code) and open it on the phone:
 
 ```sh
-scrawl link --scheme updown [--session ses_…]
-# updown://scrawl?url=http%3A%2F%2F100.64.0.12%3A47777&url=http%3A%2F%2F192.168.1.20%3A47777&token=…
+parley link --scheme updown [--session ses_…]
+# updown://parley?url=http%3A%2F%2F100.64.0.12%3A47777&url=http%3A%2F%2F192.168.1.20%3A47777&token=…
 ```
 
-`scrawl link` reads (or generates with mode `0600`) `ingestToken` in
-`~/.config/scrawl/config.json` and defaults to this Mac's Tailscale and LAN IPs on port `47777`.
-Opening `<scheme>://scrawl?reset=1` on the phone clears its Keychain config (`dev.kitlangton.scrawl`).
-For cabled USB fallback via `devicectl` (`Documents/Scrawl`), list the app bundle IDs in
-`~/.config/scrawl/config.json` under `"usbApps": ["com.kitlangton.UpDown"]`.
+`parley link` reads (or generates with mode `0600`) `ingestToken` in
+`~/.config/parley/config.json` and defaults to this Mac's Tailscale and LAN IPs on port `47777`.
+Opening `<scheme>://parley?reset=1` on the phone clears its Keychain config (`ai.codecaine.parley`).
+For cabled USB fallback via `devicectl` (`Documents/Parley`), list the app bundle IDs in
+`~/.config/parley/config.json` under `"usbApps": ["com.kitlangton.UpDown"]`.
 
 The Mac answers an upload once it has built the bundle and queued it into the OpenCode session (or
 after up to 45 s), so the strip says what happened:
@@ -618,16 +621,16 @@ after up to 45 s), so the strip says what happened:
 | Bundle couldn't be built | HTTP 500 | Mac didn't answer · Share |
 
 A queued bundle gets `.deliver.json` and the Mac retries it every 15 s, backing off to 30 min, for
-a day (then it's renamed `.deliver-failed.json`; both are logged to `~/Library/Logs/Scrawl/scrawl.log`).
+a day (then it's renamed `.deliver-failed.json`; both are logged to `~/Library/Logs/Parley/parley.log`).
 The phone doesn't upload it again. Over USB the Mac writes the same reply to `<stamp>.delivery`
 before `<stamp>.sent`. Replies without `delivered` (Macs from before this) read as sent.
 
-You can also AirDrop the `.mp4` and `.json` pair to the Mac and run `scrawl import`:
+You can also AirDrop the `.mp4` and `.json` pair to the Mac and run `parley import`:
 
 - Touches become taps and swipes, drawn on keyframes as ripples and finger trails and listed in the
   review timeline. Each tap or swipe is a keyframe candidate, like a click.
 - Markers become flags.
-- App events (`Scrawl.event("Done tapped")`) appear in `summary.md` under the keyframe that was on
+- App events (`Parley.event("Done tapped")`) appear in `summary.md` under the keyframe that was on
   screen when they happened (`  · 0:12 app: Done tapped`).
 
 #### Destination and recovery
@@ -639,26 +642,26 @@ can still send to the paired OpenCode iOS coordinator. Automatic Mac ingest reso
 destination first; without one, it uses the app/session fallback in `resolve_opencode_session`.
 
 When recovering a failed delivery, read that original top-level field and check whether the capture
-already arrived before sending again. `scrawl send --session` explicitly overrides the recipient;
+already arrived before sending again. `parley send --session` explicitly overrides the recipient;
 do not fill it from `context.session`. If there is no recorded destination and ownership is unclear,
 ask before forwarding. Keep private-project endpoints and recipients unchanged.
 
 #### Sending to an HTTPS endpoint
 
 A setup link can point at a hosted endpoint instead of a Mac, for phones that aren't on your LAN or
-tailnet (for example `ledger://scrawl?url=https%3A%2F%2Fproblems.example.com%2Fapi%2Fscrawl%2Fledger&token=pbcap_…`).
+tailnet (for example `ledger://parley?url=https%3A%2F%2Fproblems.example.com%2Fapi%2Fparley%2Fledger&token=pbcap_…`).
 It speaks the same protocol as the Mac: `GET {url}/health` and `POST {url}/ingest` with a bearer
 token, where the body is a 4-byte big-endian timeline length, the timeline JSON, then the MP4. When
 any configured URL is `https`, recordings go through a durable outbox instead of the LAN path
 (plain `http` URLs keep the direct POST plus USB fallback):
 
 - **Saved before sending.** On Send, the framed payload and a small metadata file (target,
-  `recordedAt`, attempts, last error) are written to `Application Support/ScrawlOutbox`. They're
+  `recordedAt`, attempts, last error) are written to `Application Support/ScrawlOutbox` (its name from before the rename, so older queued recordings still send). They're
   protected until the phone's first unlock, so uploads can run while it's locked, and excluded from
-  backup. The recording never goes to `Documents/Scrawl` (it's staged in `tmp`) and isn't added to
-  `Scrawl.shared.recordings`. An entry is deleted only after a 2xx.
+  backup. The recording never goes to `Documents/Parley` (it's staged in `tmp`) and isn't added to
+  `Parley.shared.recordings`. An entry is deleted only after a 2xx.
 - **Background upload.** Uploads are file uploads on a background `URLSession`
-  (`dev.kitlangton.scrawl.outbox.<bundle ID>`), so they survive the app being suspended or killed
+  (`dev.kitlangton.scrawl.outbox.<bundle ID>`, kept from before the rename), so they survive the app being suspended or killed
   and never load the movie into memory. The session is recreated whenever the app is configured, and
   it picks up uploads still in flight from an earlier launch.
 - **Retries.** A 401 or 403 (the link was revoked), a 413 (too large) and any other 4xx except 408
@@ -676,11 +679,11 @@ any configured URL is `https`, recordings go through a durable outbox instead of
   only for no network or a failed attempt waiting to retry; it leaves after a few seconds, and if a
   retry starts while it's up it goes back to "Sending…". If the upload lands after the strip has
   gone (a new recording took over, it was queued, or the app was in the background), the strip comes
-  back briefly with "Sent to …", as soon as the app is in front. Permanent failures say "Scrawl link
+  back briefly with "Sent to …", as soon as the app is in front. Permanent failures say "Parley link
   expired · Ask Kit for a new one", "Too large to send" or "Couldn't send", with Share, which shares
   copies of the recording and leaves the entry queued.
 - **Revoked links.** The `/health` check at the start of a recording also goes to the HTTPS
-  endpoint. A 401 there shows "Scrawl link expired" beside the strip, but the recording carries on
+  endpoint. A 401 there shows "Parley link expired" beside the strip, but the recording carries on
   and is kept in the outbox, marked failed, until the link is renewed.
 
 The endpoint rejects bodies over 95 MB, so HTTPS recordings are smaller and capped:
@@ -704,20 +707,20 @@ launch:
 ```swift
 func application(_: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                  completionHandler: @escaping () -> Void) {
-  Scrawl.handleBackgroundURLSessionEvents(identifier: identifier, completionHandler: completionHandler)
+  Parley.handleBackgroundURLSessionEvents(identifier: identifier, completionHandler: completionHandler)
 }
 ```
 
 #### App context
 
 The app can say which screen it's on and add its own key/values, so the agent doesn't have to guess
-from pixels. ScrawlKit sends only what the app passes in, plus its bundle ID, name, version, and build.
+from pixels. ParleyKit sends only what the app passes in, plus its bundle ID, name, version, and build.
 
 ```swift
-SettingsView().scrawlScreen("Settings › Experimental")   // while visible; restores the previous on disappear
-SessionView().scrawlContext("session", session.id)       // follows the value; nil leaves it to enclosing views
-Scrawl.screen("Onboarding")                              // or set either one directly (nil clears)
-Scrawl.context("server", "studio")
+SettingsView().parleyScreen("Settings › Experimental")   // while visible; restores the previous on disappear
+SessionView().parleyContext("session", session.id)       // follows the value; nil leaves it to enclosing views
+Parley.screen("Onboarding")                              // or set either one directly (nil clears)
+Parley.context("server", "studio")
 ```
 
 The most recently appeared screen that is still visible wins, so pushed screens, sheets, and tabs
@@ -728,7 +731,7 @@ The bundle keeps them as `context`, `contextChanges`, and `screens` spans (`{t0,
 
 ```xml
 <source device="iPhone" app="OpenCode" version="1.4" build="354" screen="Sessions" />
-<bundle path="/…/20261014-101500.scrawl" />
+<bundle path="/…/20261014-101500.parley" />
 <context>
     - server: studio
     - session: ses_3f…
@@ -736,13 +739,13 @@ The bundle keeps them as `context`, `contextChanges`, and `screens` spans (`{t0,
 
 <moments count="4">
     <moment n="1" t="0:01">
-        <image>/…/20261014-101500.scrawl/frames/frame-01.png</image>
+        <image>/…/20261014-101500.parley/frames/frame-01.png</image>
         <said>
             So here.
         </said>
     </moment>
     <moment n="3" t="0:08" screen="Settings › Experimental">
-        <image>/…/20261014-101500.scrawl/frames/frame-03.png</image>
+        <image>/…/20261014-101500.parley/frames/frame-03.png</image>
         <action>tapped “Back”</action>
         <events>
             - 0:09 server → mini
@@ -755,37 +758,29 @@ The bundle keeps them as `context`, `contextChanges`, and `screens` spans (`{t0,
 </moments>
 ```
 
-### Headless ingest server (`scrawl serve`)
+### Headless ingest server (`parley serve`)
 
-On an always-on Mac (such as a Mac Studio reachable over Tailscale), run `scrawl serve` to accept
-authenticated ScrawlKit uploads, build `.scrawl` bundles, and route them straight into local
+On an always-on Mac (such as a Mac Studio reachable over Tailscale), run `parley serve` to accept
+authenticated ParleyKit uploads, build `.parley` bundles, and route them straight into local
 OpenCode sessions without running the GUI app:
 
 ```sh
-scrawl serve [--port 47777] [--usb]
-```
-
-To run `scrawl serve` under `launchd`, copy `scripts/scrawl-serve.plist` into `~/Library/LaunchAgents`
-and load it:
-
-```sh
-cp scripts/scrawl-serve.plist ~/Library/LaunchAgents/dev.kitlangton.scrawl.serve.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.kitlangton.scrawl.serve.plist
+parley serve [--port 47777] [--usb]
 ```
 
 ## Export as video
 
-`scrawl export` turns a bundle into one shareable `.mp4`: H.264 (`--hevc` for HEVC) with AAC audio in
+`parley export` turns a bundle into one shareable `.mp4`: H.264 (`--hevc` for HEVC) with AAC audio in
 sync, the red ink, pins, laser and click ripples burned in at the times they happened, cropped to
-where the activity was. It runs in `scrawl-helper` on AVFoundation (hardware decode and encode, Core
+where the activity was. It runs in `parley-helper` on AVFoundation (hardware decode and encode, Core
 Image for the crop, Core Graphics for the ink), so nothing is decoded into Rust and ffmpeg isn't
 needed.
 
 ```sh
-scrawl export latest                              # ~/Movies/Scrawl/<bundle>.mp4
-scrawl export latest --out demo.mp4 --zoom        # with Screen Studio-style auto-zoom
-scrawl export latest --crop full --size 1280      # whole capture, 1280 px long edge
-scrawl export latest --crop 0.1,0.2,0.6,0.5       # x,y,w,h as fractions, or pixels of the video
+parley export latest                              # ~/Movies/Parley/<bundle>.mp4
+parley export latest --out demo.mp4 --zoom        # with Screen Studio-style auto-zoom
+parley export latest --crop full --size 1280      # whole capture, 1280 px long edge
+parley export latest --crop 0.1,0.2,0.6,0.5       # x,y,w,h as fractions, or pixels of the video
 ```
 
 - **Crop** (`--crop auto|full|x,y,w,h`): `auto`, the default, is auto-crop's whole-recording crop for
@@ -800,7 +795,7 @@ scrawl export latest --crop 0.1,0.2,0.6,0.5       # x,y,w,h as fractions, or pix
   uses its own audio track. `--no-ink` and `--no-clicks` leave the annotations out, `--fps` sets the
   rate (default 60 for a 60 fps recording).
 - **Menu**: with **Video export** on in Settings › Recording (`"videoExport": true` in
-  `~/.config/scrawl/config.json`, default off), the menu shows **Export Last Capture as Video…**. It saves to `~/Movies/Scrawl/<name>.mp4`, shows progress
+  `~/.config/parley/config.json`, default off), the menu shows **Export Last Capture as Video…**. It saves to `~/Movies/Parley/<name>.mp4`, shows progress
   beside the menu bar icon, and reveals the file in Finder. The command works without the flag.
 
 ## Keeping captures small
@@ -810,28 +805,28 @@ launch and then hourly, at low priority, and logs what it did:
 
 - **Video, audio and full-size frames** (`recording.mp4`/`.mov`, `audio.wav`, `frames-full/`),
   plus the `zoom/` sheets made from them, go to the Trash after `mediaDays`, as one `<bundle> media`
-  folder. The prompt (`summary.md`, `scrawl.json`, `contact-sheet.png`, `frames/`) stays, so
-  pasting and reading still work; `scrawl zoom` says the video was cleaned up.
+  folder. The prompt (`summary.md`, `parley.json`, `contact-sheet.png`, `frames/`) stays, so
+  pasting and reading still work; `parley zoom` says the video was cleaned up.
 - **Whole bundles** go to the Trash after `bundleDays`.
 - **Keep recordings** in Settings › Storage picks Forever (the default), Video for 7 Days (bundles
   30) or Video for 30 Days (bundles 90). It's stored as `"retention": {"mediaDays": 7, "bundleDays": 30}` in
-  `~/.config/scrawl/config.json`; `null` or a missing field keeps forever. The same pane shows how much the captures
+  `~/.config/parley/config.json`; `null` or a missing field keeps forever. The same pane shows how much the captures
   take and opens the folder in Finder.
 - Never touched: a bundle under a day old or changed in the last day (a copy just arrived from
   another Mac, a zoom), one whose media is still copying (`.media-pending` there, `.media-sending`
   here; a marker over a day old is ignored), one being recorded or re-encoded, and one with a
-  `.pinned` file (`scrawl pin`, `scrawl pin --off`).
+  `.pinned` file (`parley pin`, `parley pin --off`).
 - **iPhone video** from the cable is ~18 Mbps at 1320×2868. A minute after the capture (after any
-  copy to another Mac finishes, and never during a recording) `scrawl-helper shrink` re-encodes it
+  copy to another Mac finishes, and never during a recording) `parley-helper shrink` re-encodes it
   to HEVC at a 1600 px long edge, audio copied as is and every frame at its original time, and
   swaps it in place: a 4.5-minute capture goes from 750 MB to 72 MB in about 20 s. One pass a day
   shrinks any native iPhone video that was missed.
 
-`scrawl clean --dry-run` prints what a pass would do now.
+`parley clean --dry-run` prints what a pass would do now.
 
 ## Transcription
 
-On macOS, Annotator transcribes narration with **Deepgram nova-3** by default (`"transcriber": "deepgram"`):
+On macOS, Parley transcribes narration with **Deepgram nova-3** by default (`"transcriber": "deepgram"`):
 
 - The key is `DEEPGRAM_API_KEY` from the environment, else from `~/.config/codecaine/env` (`KEY=value` lines).
 - The key goes to `curl` on stdin only. It never goes in arguments, a log or an error.
@@ -858,10 +853,10 @@ each word was spoken. The word timings drive two things:
 
 Pick the engine in Settings › Recording › **Engine**. Apple Speech prepares its language model
 automatically. If you use Hex
-(2.2 or later, running), Scrawl can transcribe with it instead and with whichever model Hex has
+(2.2 or later, running), Parley can transcribe with it instead and with whichever model Hex has
 ready: Settings › Recording › **Transcription** → **Hex**, then pick a model under **Hex model**.
 Or in
-`~/.config/scrawl/config.json`:
+`~/.config/parley/config.json`:
 
 ```json
 { "transcriber": "hex", "hexModel": "whisper_large_v3_turbo", "hexLanguage": "nl" }
@@ -869,45 +864,45 @@ Or in
 
 `"transcriber"` is `"deepgram"` (default on macOS), `"apple"`, `"hex"` or `"command"` (below); `hexModel` defaults to the
 first ready one of `parakeet_unified_en`, `parakeet_v3`, `parakeet_v2`, `whisper_large_v3_turbo`.
-Scrawl never downloads or prepares a Hex model: install it in Hex first.
+Parley never downloads or prepares a Hex model: install it in Hex first.
 
 **Language** in Settings › Recording picks the language Apple Speech transcribes; **Automatic**
 (the default) follows the Mac's language. In config it's `"appleLocale"`, e.g. `"zh-TW"` for
-Traditional Chinese (Taiwan). Scrawl downloads that language's model in the background, and a
+Traditional Chinese (Taiwan). Parley downloads that language's model in the background, and a
 language this Mac doesn't support falls back to Automatic (Settings names the one it uses).
 
 **Hex language** in Settings › Recording (or `"hexLanguage"` in config) sets the language
 code sent to Hex. It defaults to `en` to preserve existing behavior; use `nl` for Dutch or
 `auto` for automatic detection when the model supports it. Press Return or Apply to save;
-a blank field resets to `en`. Codes are not restricted to a list in Scrawl: Hex validates
-model/language support. If Hex rejects a language/model combination, Scrawl uses the existing
+a blank field resets to `en`. Codes are not restricted to a list in Parley: Hex validates
+model/language support. If Hex rejects a language/model combination, Parley uses the existing
 Apple Speech fallback. This setting does not inherit Hex's dictation language. Whisper uses the selected
 language to guide recognition; models such as Parakeet v3 determine language from audio
 and ignore the hint.
 
-- Hex is optional. When it isn't running, **Hex** is greyed out as "Hex (not running)" and Scrawl
+- Hex is optional. When it isn't running, **Hex** is greyed out as "Hex (not running)" and Parley
   uses Apple, whatever the saved preference. If Hex fails on a recording, that recording falls back
-  to Apple Speech (see `~/Library/Logs/Scrawl`).
-- Hex returns text without word times, so Scrawl sends each stretch of speech separately and
+  to Apple Speech (see `~/Library/Logs/Parley`).
+- Hex returns text without word times, so Parley sends each stretch of speech separately and
   spreads its words across it by length. The transcript says `"source": "hex:<model>"` and
   `"estimated": true`; because those times are approximate, spoken cues ("now", "here") don't cut
   keyframes from a Hex transcript. Marks, clicks, laser and scene changes still do.
-- `scrawl hex status` shows whether Hex is connected, its ready models and what the next recording
-  will use. `scrawl reprocess <bundle> --out … --transcriber deepgram|hex|apple|command` (also
-  `scrawl import`) picks an engine for one run.
+- `parley hex status` shows whether Hex is connected, its ready models and what the next recording
+  will use. `parley reprocess <bundle> --out … --transcriber deepgram|hex|apple|command` (also
+  `parley import`) picks an engine for one run.
 
 ### Your own model (command)
 
 Any other local model (whisper.cpp, MLX Whisper, faster-whisper, Parakeet, a Core ML model…) can
-transcribe through a small wrapper program. Scrawl runs it on the recording's audio and reads a
+transcribe through a small wrapper program. Parley runs it on the recording's audio and reads a
 JSON transcript from its stdout; it knows nothing about the model, adds no network requests and
-doesn't sandbox the program. In `~/.config/scrawl/config.json` (Settings shows **Command** once it is set; editing it
+doesn't sandbox the program. In `~/.config/parley/config.json` (Settings shows **Command** once it is set; editing it
 stays in the file):
 
 ```json
 {
   "transcriber": "command",
-  "transcribeCommand": ["/Users/me/bin/whisper-scrawl", "--model", "large-v3-turbo", "{audio}"],
+  "transcribeCommand": ["/Users/me/bin/whisper-parley", "--model", "large-v3-turbo", "{audio}"],
   "transcribeTimeoutSeconds": 600
 }
 ```
@@ -919,10 +914,10 @@ stays in the file):
   them never resets the rest of the config.
 - `transcribeTimeoutSeconds` is optional, a positive number of seconds: by default the limit is
   `max(300, 60 + 10 × audio seconds)`, wall clock from the start, model loading included.
-- The program gets the whole recording as one 16 kHz mono 16-bit WAV, `SCRAWL_TRANSCRIBE_VERSION=1`
-  and `SCRAWL_AUDIO=<path>`, stdin `/dev/null`, and its own process group. Its stderr is discarded.
+- The program gets the whole recording as one 16 kHz mono 16-bit WAV, `PARLEY_TRANSCRIBE_VERSION=1`
+  and `PARLEY_AUDIO=<path>`, stdin `/dev/null`, and its own process group. Its stderr is discarded.
   It must not change the audio, daemonize or leave processes behind, and must cope with two runs at
-  once. On timeout or more than 8 MiB of output Scrawl kills the group.
+  once. On timeout or more than 8 MiB of output Parley kills the group.
 - It exits 0 and prints exactly one JSON object:
 
   ```json
@@ -940,34 +935,34 @@ stays in the file):
   omitted or `null`, and unknown fields (or a `model` or `estimated` of another type) are ignored. Times are integer milliseconds from the first
   sample. `segments` and `words`, when given, cover the whole text. `estimated` is `false` only if
   the word times were measured (by the recognizer or an aligner); it defaults to `true`, and spoken
-  cues only cut keyframes from measured words. Without `words`, Scrawl spreads the text over the
+  cues only cut keyframes from measured words. Without `words`, Parley spreads the text over the
   segments (or the whole recording) and marks those times estimated, as it does for Hex.
-- Spans may overlap or be zero-length; Scrawl sorts them by `t0`. Ends up to 500 ms past the audio
-  are clamped. A negative, fractional or reversed span, or one further past the end, makes Scrawl
+- Spans may overlap or be zero-length; Parley sorts them by `t0`. Ends up to 500 ms past the audio
+  are clamped. A negative, fractional or reversed span, or one further past the end, makes Parley
   drop that array and keep the text, spreading it as above when `words` are dropped.
 - The transcript says `"source": "command:<file name of argv[0]>"`. Anything else going wrong (a
   malformed `transcribeCommand` or timeout, the program missing, a non-zero exit, a timeout, invalid
   JSON, another version) means Apple Speech transcribes that recording. Each problem is one line in
-  `~/Library/Logs/Scrawl` (a malformed config only once), never with the program's output,
+  `~/Library/Logs/Parley` (a malformed config only once), never with the program's output,
   arguments or what was said.
 
 ## Helper
 
-`scrawl-helper` is a small Swift executable built by `build.rs` from `helper/` and shipped inside
-`Annotator.app` next to `scrawl`. It owns the Swift-only or unbound Apple frameworks: SpeechAnalyzer,
+`parley-helper` is a small Swift executable built by `build.rs` from `helper/` and shipped inside
+`Parley.app` next to `parley`. It owns the Swift-only or unbound Apple frameworks: SpeechAnalyzer,
 CoreMediaIO/AVFoundation iPhone capture with the mirror window, AVFoundation movie decoding, and the
 SwiftUI welcome window (`onboarding`).
-Scrawl runs it as a subprocess (JSON on stdout; `stop`/`cancel` on stdin for the mirror). Run it
+Parley runs it as a subprocess (JSON on stdout; `stop`/`cancel` on stdin for the mirror). Run it
 directly to test a piece in isolation:
 
 ```sh
-target/debug/scrawl-helper devices
-target/debug/scrawl-helper permissions
-target/debug/scrawl-helper transcribe audio.wav
-target/debug/scrawl-helper frames recording.mov --out-dir /tmp/f --at 1000,2000 --max-edge 1600
-target/debug/scrawl-helper shrink recording.mov --out /tmp/small.mov --max-edge 1600
-target/debug/scrawl-helper export plan.json   # the plan `scrawl export` writes (src/export)
-target/debug/scrawl-helper permission-panel --permission screen-recording --preview   # the drag card, no grant polling
+target/debug/parley-helper devices
+target/debug/parley-helper permissions
+target/debug/parley-helper transcribe audio.wav
+target/debug/parley-helper frames recording.mov --out-dir /tmp/f --at 1000,2000 --max-edge 1600
+target/debug/parley-helper shrink recording.mov --out /tmp/small.mov --max-edge 1600
+target/debug/parley-helper export plan.json   # the plan `parley export` writes (src/export)
+target/debug/parley-helper permission-panel --permission screen-recording --preview   # the drag card, no grant polling
 ```
 
 `permission-panel --permission screen-recording|accessibility [--from X,Y,W,H]`
@@ -985,18 +980,18 @@ taskpolicy -c utility cargo test -j 3 --offline -- --test-threads=2
 ./scripts/install-dev-app.sh
 ```
 
-Test in Annotator Dev.app (`⌃⌥S`), never in the live Annotator.app.
+Test in Parley Dev.app (`⌃⌥S`), never in the live Parley.app.
 
-- **iPhone:** connect a phone, press `⌃⌥S` in Annotator Dev, click the iPhone chip, talk, draw over the mirror, press M,
-  Finish. Inspect the bundle's `summary.md`, `scrawl.json` (`source`, `device`), contact sheet, and
+- **iPhone:** connect a phone, press `⌃⌥S` in Parley Dev, click the iPhone chip, talk, draw over the mirror, press M,
+  Finish. Inspect the bundle's `summary.md`, `parley.json` (`source`, `device`), contact sheet, and
   frames.
-- **ScrawlKit:** `scrawl import` on a recording and its timeline (or hand-write a timeline for any
+- **ParleyKit:** `parley import` on a recording and its timeline (or hand-write a timeline for any
   phone video), then check the ripples and trails on frames and the app-event lines in the summary.
   `swift test` runs the outbox tests on the Mac against a `URLProtocol` stub of the ingest endpoint
   (persisting, retry classification, resends, deletion only on 2xx, and what the strip says through
   slow uploads, no network, and retries).
-- **Transcription:** `scrawl-helper transcribe <wav or movie>` prints words with timings;
-  `scrawl reprocess <bundle> --out …` reruns transcription and keyframe selection on a real bundle.
+- **Transcription:** `parley-helper transcribe <wav or movie>` prints words with timings;
+  `parley reprocess <bundle> --out …` reruns transcription and keyframe selection on a real bundle.
 
 ## License
 

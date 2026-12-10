@@ -27,12 +27,12 @@ const CLICK_ANCHOR_MS: u64 = 1_500;
 const WIDTH: usize = 96;
 
 pub fn summary_xml(
-    bundle: &ScrawlBundle,
+    bundle: &ParleyBundle,
     bundle_dir: &std::path::Path,
     agent_context: bool,
 ) -> String {
     let mut out = format!(
-        "<scrawl_capture id=\"{}\" duration=\"{}\">\n",
+        "<parley_capture id=\"{}\" duration=\"{}\">\n",
         attr(&bundle.id),
         format_clock(bundle.duration_ms)
     );
@@ -99,12 +99,12 @@ pub fn summary_xml(
     } else {
         out.push_str(&moments(bundle, bundle_dir, agent_context));
     }
-    out.push_str("</scrawl_capture>\n");
+    out.push_str("</parley_capture>\n");
     out
 }
 
 /// `<source …/>`: the app or device, the window title after the privacy policy, and the crop.
-fn source(bundle: &ScrawlBundle) -> String {
+fn source(bundle: &ParleyBundle) -> String {
     let mut attrs: Vec<String> = Vec::new();
     if let Some(device) = &bundle.device {
         attrs.push(format!("device=\"{}\"", attr(&device.name)));
@@ -157,7 +157,7 @@ fn source(bundle: &ScrawlBundle) -> String {
     line
 }
 
-fn moments(bundle: &ScrawlBundle, bundle_dir: &std::path::Path, agent_context: bool) -> String {
+fn moments(bundle: &ParleyBundle, bundle_dir: &std::path::Path, agent_context: bool) -> String {
     let frames = &bundle.keyframes;
     let mut events: Vec<Vec<(u64, String)>> = vec![Vec::new(); frames.len()];
     for (t, line) in event_lines(bundle, agent_context) {
@@ -241,7 +241,7 @@ fn moments(bundle: &ScrawlBundle, bundle_dir: &std::path::Path, agent_context: b
 /// What cut the keyframe, without positions: a click (`clicked`, `clicked button “Files”`), a
 /// flag, a screen change. A mark's keyframe lists the mark instead, and a speech keyframe's words
 /// say it, unless the moment would otherwise be empty.
-fn action(bundle: &ScrawlBundle, frame: &Keyframe, empty: bool) -> Option<String> {
+fn action(bundle: &ParleyBundle, frame: &Keyframe, empty: bool) -> Option<String> {
     let flagged = frame
         .mark_id
         .as_ref()
@@ -312,7 +312,7 @@ fn touches(a: [f32; 4], b: [f32; 4]) -> bool {
 }
 
 /// App events and context changes; with app state on, also clicks, keys, drags and windows.
-fn event_lines(bundle: &ScrawlBundle, agent_context: bool) -> Vec<(u64, String)> {
+fn event_lines(bundle: &ParleyBundle, agent_context: bool) -> Vec<(u64, String)> {
     if agent_context {
         // The click that cut a click keyframe is that moment's <action>, so it is not an event
         // too: the last click at most `CLICK_ANCHOR_MS` before the keyframe that its `event`
@@ -375,8 +375,8 @@ fn event_lines(bundle: &ScrawlBundle, agent_context: bool) -> Vec<(u64, String)>
 /// Each click's, pin's and mark's place that names something (`model::Place`), as
 /// `(t, keyframe, <place … />)` in time order. `keyframe` is the index in `bundle.keyframes` of
 /// the frame a box owns, so its place sits in that moment beside its boxed line. A place with
-/// source `none` stays in `scrawl.json` only.
-fn place_tags(bundle: &ScrawlBundle) -> Vec<(u64, Option<usize>, String)> {
+/// source `none` stays in `parley.json` only.
+fn place_tags(bundle: &ParleyBundle) -> Vec<(u64, Option<usize>, String)> {
     let clicks = bundle.events.iter().filter_map(|event| match event {
         InteractionEvent::Click {
             t,
@@ -412,7 +412,7 @@ fn place_tags(bundle: &ScrawlBundle) -> Vec<(u64, Option<usize>, String)> {
 }
 
 /// The index of the keyframe that the box mark of stroke `index` owns.
-fn box_keyframe(bundle: &ScrawlBundle, index: usize) -> Option<usize> {
+fn box_keyframe(bundle: &ParleyBundle, index: usize) -> Option<usize> {
     let file = bundle
         .marks
         .iter()
@@ -454,7 +454,7 @@ fn place_tag(of: &str, t: u64, place: &Place) -> String {
 
 /// A capture with no keyframes: its app events, else the whole transcript, and with app state
 /// on the places.
-fn without_moments(bundle: &ScrawlBundle, agent_context: bool) -> String {
+fn without_moments(bundle: &ParleyBundle, agent_context: bool) -> String {
     let events = event_lines(bundle, false);
     let mut out = String::new();
     if !events.is_empty() {
@@ -540,9 +540,9 @@ fn attr(raw: &str) -> String {
 mod tests {
     use super::*;
 
-    fn bundle(marks: serde_json::Value, keyframes: serde_json::Value) -> ScrawlBundle {
+    fn bundle(marks: serde_json::Value, keyframes: serde_json::Value) -> ParleyBundle {
         serde_json::from_value(serde_json::json!({
-            "version": 1, "id": "scrawl-1", "createdAtMs": 0, "durationMs": 30000,
+            "version": 1, "id": "parley-1", "createdAtMs": 0, "durationMs": 30000,
             "target": {
                 "mode": "display", "app": "Safari", "displayId": 1,
                 "frame": {"x": 0.0, "y": 0.0, "width": 1000.0, "height": 1000.0, "scale": 1.0}
@@ -582,7 +582,7 @@ mod tests {
         }]);
         let out = summary_xml(
             &bundle(marks, frames),
-            std::path::Path::new("/b.scrawl"),
+            std::path::Path::new("/b.parley"),
             false,
         );
         let expected = "            <marks>\n                - 0:02 circled\n                - 0:17 pin 1, with ink drawn from it\n            </marks>\n";
@@ -597,7 +597,7 @@ mod tests {
         }]);
         let out = summary_xml(
             &bundle(serde_json::json!([]), frames),
-            std::path::Path::new("/b.scrawl"),
+            std::path::Path::new("/b.parley"),
             false,
         );
         assert!(
@@ -664,7 +664,7 @@ mod tests {
                 pts: vec![9_800, 8_500, 0, 5_500, 4_500, 100],
             },
         ];
-        let out = summary_xml(&b, std::path::Path::new("/b.scrawl"), true);
+        let out = summary_xml(&b, std::path::Path::new("/b.parley"), true);
         // Moment 3 has the same time as the box's own moment 2; the place stays beside the box.
         let moment = out
             .split("<moment n=\"2\"")
@@ -683,7 +683,7 @@ mod tests {
     }
 
     #[test]
-    fn places_are_typed_fields_in_scrawl_json_and_the_paste() {
+    fn places_are_typed_fields_in_parley_json_and_the_paste() {
         let mut b = bundle(
             serde_json::json!([]),
             serde_json::json!([{
@@ -748,7 +748,7 @@ mod tests {
             json["strokes"][2]["place"],
             serde_json::json!({"source": "none"})
         );
-        let out = summary_xml(&b, std::path::Path::new("/b.scrawl"), true);
+        let out = summary_xml(&b, std::path::Path::new("/b.parley"), true);
         let expected = concat!(
             "            <places>\n",
             "                <place for=\"click\" t=\"0:02\" source=\"accessibility\" id=\"opt:a\" block=\"block:html\" page=\"doc:p1\" route=\"https://docs.dev/docs/page-1\" app=\"com.example.docs\" selected=\"true\" />\n",
@@ -759,23 +759,23 @@ mod tests {
         assert!(out.contains(expected), "{out}");
         assert!(!out.contains("source=\"none\""), "{out}");
         assert!(
-            !summary_xml(&b, std::path::Path::new("/b.scrawl"), false).contains("<places>"),
+            !summary_xml(&b, std::path::Path::new("/b.parley"), false).contains("<places>"),
             "only with app state on"
         );
         // A capture with no keyframes lists them too.
         b.keyframes.clear();
-        let out = summary_xml(&b, std::path::Path::new("/b.scrawl"), true);
+        let out = summary_xml(&b, std::path::Path::new("/b.parley"), true);
         let expected = concat!(
             "    <places>\n",
             "        <place for=\"click\" t=\"0:02\" source=\"accessibility\" id=\"opt:a\" block=\"block:html\" page=\"doc:p1\" route=\"https://docs.dev/docs/page-1\" app=\"com.example.docs\" selected=\"true\" />\n",
             "        <place for=\"pin 1\" t=\"0:03\" source=\"accessibility\" id=\"opt:a\" block=\"block:html\" page=\"doc:p1\" route=\"https://docs.dev/docs/page-1\" app=\"com.example.docs\" selected=\"true\" />\n",
             "        <place for=\"mark\" t=\"0:04\" source=\"conflict\" />\n",
             "    </places>\n",
-            "</scrawl_capture>\n",
+            "</parley_capture>\n",
         );
         assert!(out.ends_with(expected), "{out}");
         assert!(
-            !summary_xml(&b, std::path::Path::new("/b.scrawl"), false).contains("<places>"),
+            !summary_xml(&b, std::path::Path::new("/b.parley"), false).contains("<places>"),
             "only with app state on"
         );
     }

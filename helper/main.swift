@@ -1,25 +1,25 @@
-// scrawl-helper: the parts of Scrawl that need Swift-only Apple frameworks.
+// parley-helper: the parts of Parley that need Swift-only Apple frameworks.
 //
-//   scrawl-helper devices                               cabled iPhones/iPads (USB registry) as JSON
-//   scrawl-helper mirror --out FILE.mov [--device ID] [--microphone UID --microphone-name NAME]
+//   parley-helper devices                               cabled iPhones/iPads (USB registry) as JSON
+//   parley-helper mirror --out FILE.mov [--device ID] [--microphone UID --microphone-name NAME]
 //                                                       live mirror window + native recording (JSON lines)
-//   scrawl-helper transcribe FILE [--locale ID]          SpeechAnalyzer transcript with word timings
-//   scrawl-helper transcribe-stream [--locale ID] [--volatile [--fast]]   the same while recording: PCM on stdin, JSON lines (LiveTranscribe.swift)
-//   scrawl-helper speech-model [--install] [--locale ID] the speech model's status; install it (JSON lines)
-//   scrawl-helper frames MOVIE --out-dir DIR (--every MS | --at MS,MS…) [--max-edge PX]
-//   scrawl-helper audio MOVIE OUT.wav                   16 kHz mono PCM of every audio track, mixed
-//   scrawl-helper probe MOVIE                           duration and video size
-//   scrawl-helper shrink MOVIE --out FILE.mov [--max-edge PX] [--bitrate BPS]   HEVC copy, same timeline
-//   scrawl-helper cut MOVIE --out FILE --keep FROM-TO[,FROM-TO…]   a copy with only those ranges (ms): a recording without its pauses
-//   scrawl-helper export PLAN.json                      shareable .mp4: crop/camera, burned-in ink, audio (Export.swift)
-//   scrawl-helper permissions                           what Scrawl has been granted, as JSON
-//   scrawl-helper sck-probe [--watch SECONDS]           can this process capture with ScreenCaptureKit (ScreenProbe.swift)
-//   scrawl-helper permission-panel --permission P [--from X,Y,W,H]   drag-to-allow card (PermissionPanel.swift)
-//   scrawl-helper onboarding [--shortcut L] [--render DIR]   the welcome window (Onboarding.swift)
-//   scrawl-helper settings [--pane P] [--render DIR]         the Settings window (Settings.swift)
-//   scrawl-helper play MOVIE [--title T] [--frame X,Y,W,H]   a capture's video in the system player (Player.swift)
+//   parley-helper transcribe FILE [--locale ID]          SpeechAnalyzer transcript with word timings
+//   parley-helper transcribe-stream [--locale ID] [--volatile [--fast]]   the same while recording: PCM on stdin, JSON lines (LiveTranscribe.swift)
+//   parley-helper speech-model [--install] [--locale ID] the speech model's status; install it (JSON lines)
+//   parley-helper frames MOVIE --out-dir DIR (--every MS | --at MS,MS…) [--max-edge PX]
+//   parley-helper audio MOVIE OUT.wav                   16 kHz mono PCM of every audio track, mixed
+//   parley-helper probe MOVIE                           duration and video size
+//   parley-helper shrink MOVIE --out FILE.mov [--max-edge PX] [--bitrate BPS]   HEVC copy, same timeline
+//   parley-helper cut MOVIE --out FILE --keep FROM-TO[,FROM-TO…]   a copy with only those ranges (ms): a recording without its pauses
+//   parley-helper export PLAN.json                      shareable .mp4: crop/camera, burned-in ink, audio (Export.swift)
+//   parley-helper permissions                           what Parley has been granted, as JSON
+//   parley-helper sck-probe [--watch SECONDS]           can this process capture with ScreenCaptureKit (ScreenProbe.swift)
+//   parley-helper permission-panel --permission P [--from X,Y,W,H]   drag-to-allow card (PermissionPanel.swift)
+//   parley-helper onboarding [--shortcut L] [--render DIR]   the welcome window (Onboarding.swift)
+//   parley-helper settings [--pane P] [--render DIR]         the Settings window (Settings.swift)
+//   parley-helper play MOVIE [--title T] [--frame X,Y,W,H]   a capture's video in the system player (Player.swift)
 //
-// Every timestamp in the output is integer milliseconds. Scrawl drives the long-running
+// Every timestamp in the output is integer milliseconds. Parley drives the long-running
 // `mirror` command over stdin (`stop`, `cancel`) and reads its events from stdout.
 
 import AppKit
@@ -78,7 +78,7 @@ func emit(_ object: Any) {
 }
 
 func fail(_ message: String) -> Never {
-  FileHandle.standardError.write(Data("scrawl-helper: \(message)\n".utf8))
+  FileHandle.standardError.write(Data("parley-helper: \(message)\n".utf8))
   exit(1)
 }
 
@@ -185,5 +185,5 @@ case "qr":
   }
   emit(["qr": qr])
 default:
-  fail("usage: scrawl-helper devices|mirror|transcribe|transcribe-stream|speech-model|frames|audio|probe|export|shrink|cut|permission-panel|permissions|sck-probe|onboarding|settings|play|qr …")
+  fail("usage: parley-helper devices|mirror|transcribe|transcribe-stream|speech-model|frames|audio|probe|export|shrink|cut|permission-panel|permissions|sck-probe|onboarding|settings|play|qr …")
 }

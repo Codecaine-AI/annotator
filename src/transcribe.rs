@@ -1,5 +1,5 @@
 //! Transcription: Deepgram nova-3 by default on macOS (`crate::deepgram`; measured word times and
-//! punctuation), Apple's SpeechAnalyzer through `scrawl-helper` (measured word and segment
+//! punctuation), Apple's SpeechAnalyzer through `parley-helper` (measured word and segment
 //! timings), Hex when `"transcriber": "hex"` is set and Hex is connected (`crate::hex`; word
 //! times estimated), or a program of the user's when `"transcriber": "command"`
 //! (`crate::command_transcriber`). Any Deepgram, Hex or command trouble falls back to Apple for
@@ -139,7 +139,7 @@ pub fn menu_state(
     }
 }
 
-/// Pins the engine for this process (`scrawl reprocess --transcriber`).
+/// Pins the engine for this process (`parley reprocess --transcriber`).
 pub fn set_override(engine: Engine) {
     OVERRIDE.store(
         match engine {
@@ -214,7 +214,7 @@ fn run(
         }
         Ok(None) => {}
         Err(error) => {
-            crate::capture::scrawl_log(format!(
+            crate::capture::parley_log(format!(
                 "{name} transcription failed, using {LOCAL_ENGINE_TITLE}: {error:#}"
             ));
             if deepgram {
@@ -232,7 +232,7 @@ fn try_command(wav: &Path, audio: &RecordedAudio) -> Result<Option<TranscriptDat
         Ok(program) => program,
         Err(unusable) => {
             LOGGED_NO_COMMAND.call_once(|| {
-                crate::capture::scrawl_log(format!(
+                crate::capture::parley_log(format!(
                     "Command transcriber preferred but {unusable}; using {LOCAL_ENGINE_TITLE}"
                 ));
             });
@@ -241,7 +241,7 @@ fn try_command(wav: &Path, audio: &RecordedAudio) -> Result<Option<TranscriptDat
     };
     let transcript =
         crate::command_transcriber::transcribe(&program, wav, audio.sample_count, &mut |line| {
-            crate::capture::scrawl_log(line)
+            crate::capture::parley_log(line)
         })?;
     Ok(Some(transcript))
 }
@@ -249,7 +249,7 @@ fn try_command(wav: &Path, audio: &RecordedAudio) -> Result<Option<TranscriptDat
 fn try_hex(audio: &RecordedAudio) -> Result<Option<TranscriptData>> {
     let not_connected = |reason: String| {
         LOGGED_NOT_CONNECTED.call_once(|| {
-            crate::capture::scrawl_log(format!(
+            crate::capture::parley_log(format!(
                 "Hex preferred but unavailable ({reason}); using {LOCAL_ENGINE_TITLE}"
             ));
         });
@@ -269,7 +269,7 @@ fn try_hex(audio: &RecordedAudio) -> Result<Option<TranscriptData>> {
 
 fn apple(wav: &Path) -> TranscriptData {
     let transcript = crate::helper::transcribe(wav).unwrap_or_else(|error| {
-        crate::capture::scrawl_log(format!("{LOCAL_ENGINE_TITLE} failed: {error:#}"));
+        crate::capture::parley_log(format!("{LOCAL_ENGINE_TITLE} failed: {error:#}"));
         TranscriptData {
             source: "offline".into(),
             missing: Some(crate::model::MissingTranscript {
@@ -280,7 +280,7 @@ fn apple(wav: &Path) -> TranscriptData {
         }
     });
     if let Some(missing) = &transcript.missing {
-        crate::capture::scrawl_log(format!("No transcript: {}", missing.reason));
+        crate::capture::parley_log(format!("No transcript: {}", missing.reason));
         if missing.retry {
             crate::speech_model::ensure();
         }
@@ -349,7 +349,7 @@ mod tests {
         for (engine, source) in [
             (Engine::Apple, "speech-analyzer"),
             (Engine::Hex, "hex:parakeet_v3"),
-            (Engine::Command, "command:whisper-scrawl"),
+            (Engine::Command, "command:whisper-parley"),
             (Engine::Deepgram, "deepgram:nova-3"),
         ] {
             let transcript = heard(
@@ -424,7 +424,7 @@ mod tests {
     fn the_preferred_engine_is_used_when_it_answers() {
         for (engine, source) in [
             (Engine::Hex, "hex:parakeet_v3"),
-            (Engine::Command, "command:whisper-scrawl"),
+            (Engine::Command, "command:whisper-parley"),
         ] {
             let result = run(
                 engine,

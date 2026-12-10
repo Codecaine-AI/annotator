@@ -5,7 +5,7 @@ import CoreGraphics
 import Speech
 import SwiftUI
 
-// `scrawl-helper onboarding`: the welcome window. Scrawl decides what it shows
+// `parley-helper onboarding`: the welcome window. Parley decides what it shows
 // (`src/onboarding.rs`) and sends it as JSON lines on stdin:
 //   {"type":"state","step":"permissions","index":2,"count":4,"rows":[{"permission":"microphone",
 //     "status":"not-determined","requested":false,"required":true,"reopening":false,
@@ -17,8 +17,8 @@ import SwiftUI
 // {"action":"grant","permission":"microphone"} for a row's button; the how-it-works demo also
 // sends {"action":"watched"} after one play-through and {"action":"practiced"} after a mark.
 //
-// `scrawl-helper permissions` prints what Scrawl has been granted, and
-// `scrawl-helper onboarding --render DIR` writes every step as a PNG.
+// `parley-helper permissions` prints what Parley has been granted, and
+// `parley-helper onboarding --render DIR` writes every step as a PNG.
 
 // MARK: Permissions
 
@@ -101,7 +101,7 @@ struct PermissionRow: Decodable, Equatable, Identifiable {
   var granted: Bool { status == "granted" }
 }
 
-/// Apple's speech model, which Scrawl installs in the background (`src/speech_model.rs`).
+/// Apple's speech model, which Parley installs in the background (`src/speech_model.rs`).
 struct SpeechStatus: Decodable, Equatable {
   var state = "unknown"
   var engine: String?
@@ -127,7 +127,7 @@ struct SpeechStatus: Decodable, Equatable {
     // macOS 15: the error says what to turn on (Speech Recognition, or Dictation's model).
     case "needsPermission": return error ?? "Speech Recognition isn't allowed yet, so captures have no transcript."
     case "failed" where engine == "SFSpeechRecognizer" && error != nil: return error
-    case "failed": return "The speech model didn't download. Annotator will try again."
+    case "failed": return "The speech model didn't download. Parley will try again."
     default: return nil
     }
   }
@@ -496,11 +496,11 @@ struct PermissionRowView: View {
       if row.granted && row.reopening {
         HStack(spacing: 6) {
           Spinner()
-          Text("Reopening Annotator")
+          Text("Reopening Parley")
         }
         .transition(Motion.swap)
       } else if row.granted && row.relaunch {
-        RowButton(title: "Reopen Annotator", prominent: true, action: grant)
+        RowButton(title: "Reopen Parley", prominent: true, action: grant)
           .transition(Motion.swap)
       } else if row.granted {
         HStack(spacing: 5) {
@@ -509,8 +509,8 @@ struct PermissionRowView: View {
         }
         .transition(Motion.swap)
       } else {
-        // A list Scrawl can be dragged into gets the drag card either way, so it says Allow
-        // until it has been pressed, even when macOS already lists Scrawl as switched off.
+        // A list Parley can be dragged into gets the drag card either way, so it says Allow
+        // until it has been pressed, even when macOS already lists Parley as switched off.
         let draggable = PermissionPanel.Kind(rawValue: row.permission) != nil
         let settings = row.requested || (row.status == "denied" && !draggable)
         HStack(spacing: 8) {
@@ -569,9 +569,9 @@ struct OnboardingView: View {
   private var centered: some View {
     let s = model.shortcut
     let (title, body): (String, String) = switch state.step {
-    case "try-it": ("Make your first Annotator", "Tap \(s) now. Talk, point at something, then tap \(s) again.")
-    case "done": ("It's on your clipboard", "Press ⌘V in your agent. Annotator stays in the menu bar; tap \(s) whenever you want to show something.")
-    default: ("Welcome to Annotator", "Record your screen and your voice, draw on what matters, and paste it all into your agent.")
+    case "try-it": ("Make your first Parley", "Tap \(s) now. Talk, point at something, then tap \(s) again.")
+    case "done": ("It's on your clipboard", "Press ⌘V in your agent. Parley stays in the menu bar; tap \(s) whenever you want to show something.")
+    default: ("Welcome to Parley", "Record your screen and your voice, draw on what matters, and paste it all into your agent.")
     }
     return VStack(spacing: 0) {
       Spacer().frame(height: 34)
@@ -602,7 +602,7 @@ struct OnboardingView: View {
         }
         if state.speech?.notReady == true, let line = state.speech?.line {
           note((state.speech?.state == "downloading" || state.speech?.state == "checking") && state.speech?.engine != "SFSpeechRecognizer"
-            ? "The speech model is still downloading\(state.speech?.percentInParens ?? ""). If it isn't done when you finish, Annotator adds the transcript to your capture afterwards."
+            ? "The speech model is still downloading\(state.speech?.percentInParens ?? ""). If it isn't done when you finish, Parley adds the transcript to your capture afterwards."
             : line)
             .padding(.top, 12)
         }
@@ -642,7 +642,7 @@ struct OnboardingView: View {
 
   private var howItWorks: some View {
     VStack(spacing: 0) {
-      Text("How Annotator works")
+      Text("How Parley works")
         .font(.system(size: 22, weight: .semibold))
         .foregroundStyle(Palette.text)
         .padding(.top, 34)
@@ -654,13 +654,13 @@ struct OnboardingView: View {
   private var permissionsCopy: (title: String, body: String?) {
     let required = state.rows.filter(\.required).count
     if state.fix, state.rows.count == 1, state.rows.first?.permission == "camera" {
-      return ("Camera, for your iPhone", "macOS treats a cabled iPhone's screen as a camera, so Annotator needs Camera access to show and record it. Pick iPhone again once it's on.")
+      return ("Camera, for your iPhone", "macOS treats a cabled iPhone's screen as a camera, so Parley needs Camera access to show and record it. Pick iPhone again once it's on.")
     }
     if state.fix {
-      return ("Annotator can't record yet", "Turn these on, then press \(model.shortcut) again.")
+      return ("Parley can't record yet", "Turn these on, then press \(model.shortcut) again.")
     }
     let count = ["zero", "one", "two", "three", "four", "five"][min(required, 5)]
-    return ("Annotator needs \(count) permissions", nil)
+    return ("Parley needs \(count) permissions", nil)
   }
 
   private var permissions: some View {
@@ -695,7 +695,7 @@ struct OnboardingView: View {
   }
 
   private var pickerNoteText: String {
-    "macOS may also ask whether Annotator can bypass its private window picker. Choose Allow, so Annotator can record the screen you're showing."
+    "macOS may also ask whether Parley can bypass its private window picker. Choose Allow, so Parley can record the screen you're showing."
   }
 
   private func note(_ text: String) -> some View {
@@ -766,7 +766,7 @@ struct OnboardingView: View {
 
 // MARK: Window
 
-/// Takes the first click while Scrawl isn't the active app, so a button works on the first try.
+/// Takes the first click while Parley isn't the active app, so a button works on the first try.
 final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
   override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
 }
@@ -774,7 +774,7 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
 /// The keyboard for a helper window (onboarding, Settings). These helpers are menu bar
 /// (accessory) apps with no main menu, so ⌘W would do nothing, and when one exits macOS picks
 /// some app to come forward. This closes on ⌘W and gives the keyboard back to the app that was
-/// in front when the window came up: Scrawl if its review window opened Settings, else the app
+/// in front when the window came up: Parley if its review window opened Settings, else the app
 /// the user was in.
 final class HelperWindowKeys {
   private var monitor: Any?
@@ -794,7 +794,7 @@ final class HelperWindowKeys {
   }
 
   /// Brings the window forward with the keys. The cooperative `NSApp.activate()` is refused
-  /// when Scrawl isn't the active app (opened from its status menu, say), which left the window
+  /// when Parley isn't the active app (opened from its status menu, say), which left the window
   /// behind the app in front, taking that app's keys; gpui's `cx.activate(true)` uses the same
   /// call as here. The app in front is remembered on every show, so a Settings window shown
   /// again from the review window returns there.
@@ -843,7 +843,7 @@ final class Onboarding: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
   static func loadIcon(_ path: String?) -> NSImage? {
     if let path, let image = NSImage(contentsOfFile: path) { return image }
-    // Inside Scrawl.app: Contents/MacOS/scrawl-helper.
+    // Inside Parley.app: Contents/MacOS/parley-helper.
     let bundle = URL(filePath: CommandLine.arguments[0]).standardizedFileURL
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     return bundle.pathExtension == "app" ? NSWorkspace.shared.icon(forFile: bundle.path) : nil
@@ -866,7 +866,7 @@ final class Onboarding: NSObject, NSApplicationDelegate, NSWindowDelegate {
     )
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
-    window.title = "Welcome to Annotator"
+    window.title = "Welcome to Parley"
     window.isMovableByWindowBackground = true
     window.appearance = NSAppearance(named: .darkAqua)
     window.backgroundColor = NSColor(calibratedWhite: 0x16 / 255, alpha: 1)
@@ -990,7 +990,7 @@ final class Onboarding: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
   /// A macOS question is in view: a privacy alert or password sheet, or an alert in System
   /// Settings (a second window of its own) while System Settings is in front
-  /// (`windows::macos_is_asking` in Scrawl).
+  /// (`windows::macos_is_asking` in Parley).
   static func macOSIsAsking() -> Bool {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
     var settingsWindows = 0

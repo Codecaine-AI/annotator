@@ -1,11 +1,11 @@
 /target
 /dist
-/site/public/releases
 /.DS_Store
 /.build
 /.swiftpm
 /artifacts
 /*.scrawl
+/*.parley
 
 # Docs System edit journals
 .changesets/

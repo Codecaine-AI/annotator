@@ -1,6 +1,6 @@
 //! The words shown as they're said (`live_audio`, `"liveWords": true`, Apple Speech only).
 //!
-//! A long-lived `scrawl-helper transcribe-stream --volatile --fast` gets the microphone's 16 kHz
+//! A long-lived `parley-helper transcribe-stream --volatile --fast` gets the microphone's 16 kHz
 //! samples, quantized exactly as `audio.wav` will store them, about every 160 ms. It reports its
 //! guesses at the words in progress and its finalized words, and the reader keeps a `Caption` up
 //! to date with them. The stream only shows the words: it is dropped when the recording stops,
@@ -81,7 +81,7 @@ impl Live {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         let feeder = std::thread::Builder::new()
-            .name("scrawl-live-transcribe".into())
+            .name("parley-live-transcribe".into())
             .spawn(move || feed(command, &samples, &feeder_stop, caption))
             .context("Could not spawn the live transcription thread")?;
         Ok(Self {
@@ -119,13 +119,13 @@ fn feed(
         Ok(child) => Feeding { child, stdin: None },
         Err(error) => {
             show(&caption, &Caption::failed);
-            return Err(error).context("Could not start scrawl-helper transcribe-stream");
+            return Err(error).context("Could not start parley-helper transcribe-stream");
         }
     };
     let stdout = feeding.child.stdout.take().context("No helper stdout")?;
     let stdin = feeding.stdin.insert(feeding.child.stdin.take().context("No helper stdin")?);
     std::thread::Builder::new()
-        .name("scrawl-live-transcribe-out".into())
+        .name("parley-live-transcribe-out".into())
         .spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
@@ -138,7 +138,7 @@ fn feed(
                         show(&caption, &|c: &mut Caption| c.volatile(&volatile.text));
                     }
                     Ok(Event::Done { .. }) => {}
-                    Err(error) => crate::capture::scrawl_log(format!(
+                    Err(error) => crate::capture::parley_log(format!(
                         "Live transcription: unreadable line ({error})"
                     )),
                 }
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn streams_the_samples_as_the_wav_stores_them() {
-        let out = std::env::temp_dir().join(format!("scrawl-live-pcm-{}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("parley-live-pcm-{}", std::process::id()));
         let script = format!(r#"{READY}; exec cat > '{}'"#, out.display());
         let samples = [0.5_f32, -0.25, 1.5];
         let buffer = Arc::new(Mutex::new(samples.to_vec()));
@@ -252,7 +252,7 @@ mod tests {
     fn a_helper_that_cant_start_fails_the_caption() {
         let shown = caption();
         let live = Live::start_with(
-            Command::new("/nonexistent/scrawl-helper"),
+            Command::new("/nonexistent/parley-helper"),
             Arc::new(Mutex::new(Vec::new())),
             Arc::clone(&shown),
         )
@@ -265,13 +265,13 @@ mod tests {
     }
 
     /// The words of a real recording showing as it plays, through the real helper (needs macOS
-    /// 26 with the speech model installed): `SCRAWL_LIVE_WAV=audio.wav cargo test
+    /// 26 with the speech model installed): `PARLEY_LIVE_WAV=audio.wav cargo test
     /// live_words_from_the_real_helper -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn live_words_from_the_real_helper() {
         let wav =
-            std::fs::read(std::env::var_os("SCRAWL_LIVE_WAV").expect("SCRAWL_LIVE_WAV")).unwrap();
+            std::fs::read(crate::app_identity::env_os("PARLEY_LIVE_WAV").expect("PARLEY_LIVE_WAV")).unwrap();
         let mut samples = crate::audio::decode_wav_16k(&wav).unwrap();
         // A microphone goes on sending silence after the words, which lets the last ones settle.
         samples.extend([0.0; 16_000 * 3]);
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn a_helper_that_quits_mid_stream_is_reaped() {
         let pid_file = std::env::temp_dir().join(format!(
-            "scrawl-live-pid-{}-{:?}",
+            "parley-live-pid-{}-{:?}",
             std::process::id(),
             Instant::now()
         ));

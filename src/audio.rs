@@ -66,7 +66,7 @@ impl AudioRecorder {
             return None;
         }
         Self::open(false, Instant::now())
-            .inspect_err(|error| crate::capture::scrawl_log(format!("Live audio: {error:#}")))
+            .inspect_err(|error| crate::capture::parley_log(format!("Live audio: {error:#}")))
             .ok()
     }
 
@@ -81,11 +81,11 @@ impl AudioRecorder {
         let worker_heard_at = Arc::clone(&heard_at);
         let worker_error = Arc::clone(&error);
         let worker = std::thread::Builder::new()
-            .name("scrawl-audio".into())
+            .name("parley-audio".into())
             .spawn(move || {
                 let stream = Self::open_stream(worker_samples, worker_heard_at, worker_error)
                     .inspect_err(|error| {
-                        crate::capture::scrawl_log(format!("Microphone startup failed: {error:#}"));
+                        crate::capture::parley_log(format!("Microphone startup failed: {error:#}"));
                     })?;
                 if recording {
                     crate::ui::start_metric("audio_ready_ms", started);
@@ -103,7 +103,7 @@ impl AudioRecorder {
         let preview = caption.clone().and_then(|caption| {
             crate::live_transcribe::Live::preview(Arc::clone(&samples), caption)
                 .inspect_err(|error| {
-                    crate::capture::scrawl_log(format!("Live transcription: {error:#}"));
+                    crate::capture::parley_log(format!("Live transcription: {error:#}"));
                 })
                 .ok()
         });
@@ -137,10 +137,10 @@ impl AudioRecorder {
                 crate::mic::note_pick(&crate::mic::Pick::Chosen(&input));
                 match Self::open_device(&device, samples.clone(), heard_at.clone(), error.clone()) {
                     Ok(stream) => {
-                        crate::capture::scrawl_log(format!("Microphone: {}", input.name));
+                        crate::capture::parley_log(format!("Microphone: {}", input.name));
                         return Ok(stream);
                     }
-                    Err(e) => crate::capture::scrawl_log(format!(
+                    Err(e) => crate::capture::parley_log(format!(
                         "Microphone: could not open {} ({e:#}); using the default",
                         input.name
                     )),
@@ -165,7 +165,7 @@ impl AudioRecorder {
             .default_input_device()
             .context("No microphone is available")?;
         let stream = Self::open_device(&device, samples, heard_at, error)?;
-        crate::capture::scrawl_log(format!(
+        crate::capture::parley_log(format!(
             "Microphone: {} (default)",
             device_name(&device).unwrap_or_default()
         ));
@@ -180,7 +180,7 @@ impl AudioRecorder {
     ) -> Result<cpal::Stream> {
         let supported = device.default_input_config()?;
         let config = supported.config();
-        crate::capture::scrawl_log(format!(
+        crate::capture::parley_log(format!(
             "Microphone: {} Hz, {} ch, {:?}",
             config.sample_rate,
             config.channels,
@@ -251,7 +251,7 @@ impl AudioRecorder {
             if samples_16k.is_empty() {
                 bail!("Microphone capture failed: {error}");
             }
-            crate::capture::scrawl_log(format!("Microphone: {error}; keeping what it heard"));
+            crate::capture::parley_log(format!("Microphone: {error}; keeping what it heard"));
         }
         let sample_count = samples_16k.len();
         let duration_ms = sample_count as u64 * 1_000 / SAMPLE_RATE as u64;
@@ -360,7 +360,7 @@ fn first_heard(delivered: Instant, stamp: cpal::InputStreamTimestamp) -> Instant
     delivered.checked_sub(since_capture).unwrap_or(delivered)
 }
 
-/// Reads a 16 kHz mono WAV (as written by `scrawl-helper audio`) back into a recording.
+/// Reads a 16 kHz mono WAV (as written by `parley-helper audio`) back into a recording.
 pub fn recorded_audio_from_wav(wav_bytes: Vec<u8>) -> Result<RecordedAudio> {
     let sample_count = wav_16k_reader(&wav_bytes)?.duration() as usize;
     Ok(RecordedAudio {

@@ -1,5 +1,5 @@
-//! Keeps `site/src/features.json` (the feature map) in step with the code. Every top-level key
-//! of `~/.config/scrawl/config.json` the app reads needs a feature entry; every entry with a
+//! Keeps `features.json` (the feature map) in step with the code. Every top-level key
+//! of `~/.config/parley/config.json` the app reads needs a feature entry; every entry with a
 //! stable or main status must name keys that still exist; and every doc it links must be in the
 //! repo.
 //!
@@ -116,9 +116,9 @@ struct Map {
 }
 
 fn feature_map() -> Map {
-    let path = repo().join("site/src/features.json");
+    let path = repo().join("features.json");
     let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap())
-        .expect("site/src/features.json is valid JSON");
+        .expect("features.json is valid JSON");
     let mut map = Map {
         keys: BTreeSet::new(),
         docs: Vec::new(),
@@ -186,7 +186,7 @@ fn the_feature_map_covers_every_config_key() {
     }
     assert!(
         problems.is_empty(),
-        "site/src/features.json is out of date (see the feature map rule in AGENTS.md):\n- {}",
+        "features.json is out of date (see the feature map rule in AGENTS.md):\n- {}",
         problems.join("\n- ")
     );
 }

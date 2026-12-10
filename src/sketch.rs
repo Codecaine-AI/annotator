@@ -678,7 +678,7 @@ pub fn describe_event(event: &InteractionEvent) -> String {
     }
 }
 
-pub fn timeline(bundle: &ScrawlBundle) -> Vec<String> {
+pub fn timeline(bundle: &ParleyBundle) -> Vec<String> {
     let mut items: Vec<(u64, String)> = bundle
         .transcript
         .segments
@@ -727,7 +727,7 @@ pub(crate) fn context_value(raw: &str) -> String {
     }
 }
 
-pub fn summary_markdown(bundle: &ScrawlBundle, bundle_dir: &std::path::Path) -> String {
+pub fn summary_markdown(bundle: &ParleyBundle, bundle_dir: &std::path::Path) -> String {
     summary_markdown_with(bundle, bundle_dir, crate::handoff::app_state())
 }
 
@@ -735,7 +735,7 @@ pub fn summary_markdown(bundle: &ScrawlBundle, bundle_dir: &std::path::Path) -> 
 /// is on (`handoff::app_state`): clicks and marks then name what they landed on, and each
 /// moment's events add clicks, keys, drags and windows.
 pub fn summary_markdown_with(
-    bundle: &ScrawlBundle,
+    bundle: &ParleyBundle,
     bundle_dir: &std::path::Path,
     agent_context: bool,
 ) -> String {
@@ -1418,7 +1418,7 @@ mod tests {
             .collect()
     }
 
-    /// The two ⇧ strokes of a real capture (`scrawl-1792536608591-641c-2`), drawn with a mouse on
+    /// The two ⇧ strokes of a real capture (`parley-1792536608591-641c-2`), drawn with a mouse on
     /// a 1728×1117 screen: a flat loop round a table cell that ends just past where it began,
     /// and an arrow drawn in one go, shaft left to right, then a barb back above it, back to the
     /// tip and a barb below.
@@ -1912,9 +1912,9 @@ mod tests {
 
     #[test]
     fn appshot_summary_names_the_command_with_the_captures_own_id() {
-        let bundle = |appshot: Option<&str>| -> ScrawlBundle {
+        let bundle = |appshot: Option<&str>| -> ParleyBundle {
             serde_json::from_value(serde_json::json!({
-                "version": 1, "id": "scrawl-1794586221550-4f2a", "createdAtMs": 0,
+                "version": 1, "id": "parley-1794586221550-4f2a", "createdAtMs": 0,
                 "durationMs": 14000,
                 "target": {
                     "mode": "display", "app": "Safari", "displayId": 1,
@@ -1933,10 +1933,10 @@ mod tests {
             }))
             .unwrap()
         };
-        let dir = std::path::Path::new("/recordings/scrawl-1794586221550-4f2a.scrawl");
+        let dir = std::path::Path::new("/recordings/parley-1794586221550-4f2a.parley");
         let command = crate::app_identity::Variant::current().command_name();
         let line = format!(
-            "    <app_shots command=\"{command} appshot scrawl-1794586221550-4f2a --frame N\" />\n"
+            "    <app_shots command=\"{command} appshot parley-1794586221550-4f2a --frame N\" />\n"
         );
         for agent_context in [false, true] {
             let with = summary_markdown_with(&bundle(Some("shot-01.json")), dir, agent_context);
@@ -1953,9 +1953,9 @@ mod tests {
 
     #[test]
     fn privacy_the_summary_prints_no_url_query_from_the_window_title() {
-        let bundle = |bundle_id: &str| -> ScrawlBundle {
+        let bundle = |bundle_id: &str| -> ParleyBundle {
             serde_json::from_value(serde_json::json!({
-                "version": 1, "id": "scrawl-1-test", "createdAtMs": 0, "durationMs": 14000,
+                "version": 1, "id": "parley-1-test", "createdAtMs": 0, "durationMs": 14000,
                 "target": {
                     "mode": "window", "app": "Safari", "bundleId": bundle_id,
                     "windowTitle": "Fixture file:///f/appshot-secret.html?token=SECRET-MARKER-URL",
@@ -1986,7 +1986,7 @@ mod tests {
         let strokes = vec![stroke(&[[0.5, 0.5]], 5000)];
         let mut marks = marks_of(&strokes);
         marks[0].frame = Some("frames/frame-01.png".into());
-        let bundle = ScrawlBundle {
+        let bundle = ParleyBundle {
             version: 1,
             id: "test".into(),
             created_at_ms: 0,
@@ -2053,7 +2053,7 @@ mod tests {
         assert!(tl.contains("— frame #1"));
 
         let summary = summary_markdown(&bundle, std::path::Path::new("/recordings/test"));
-        assert!(summary.starts_with("<scrawl_capture id=\"test\" duration=\"0:14\">\n"));
+        assert!(summary.starts_with("<parley_capture id=\"test\" duration=\"0:14\">\n"));
         assert!(summary.contains("    <source app=\"App\" window=\"Window\" />\n"));
         assert!(summary.contains("    <bundle path=\"/recordings/test\" />\n"));
         assert!(summary.contains("    <note>\n        Simplify it.\n    </note>\n"));
@@ -2081,7 +2081,7 @@ mod tests {
         phone.note = None;
         phone.device = Some(DeviceInfo {
             name: "iPhone".into(),
-            capture: "scrawlkit".into(),
+            capture: "parleykit".into(),
             app: Some("dev.example.App".into()),
             app_version: Some("42".into()),
             ..Default::default()
@@ -2165,7 +2165,7 @@ mod tests {
              \x20           </events>\n\
              \x20       </moment>\n\
              \x20   </moments>\n\
-             </scrawl_capture>\n"
+             </parley_capture>\n"
         );
         assert!(
             timeline(&phone)
@@ -2209,7 +2209,7 @@ mod tests {
 
     #[test]
     fn summary_shows_app_version_context_and_screen_changes() {
-        let mut bundle: ScrawlBundle = serde_json::from_value(serde_json::json!({
+        let mut bundle: ParleyBundle = serde_json::from_value(serde_json::json!({
             "version": 1, "id": "t", "createdAtMs": 0, "durationMs": 25_000,
             "target": {"mode": "device", "app": "OpenCode", "bundleId": "ai.opencode.mobilecode",
                 "displayId": 0,
@@ -2217,7 +2217,7 @@ mod tests {
             "transcript": {"source": "test", "text": "", "segments": []},
             "strokes": [], "marks": [], "events": [], "keyframes": [], "contactSheet": "c.png",
             "source": "iphone",
-            "device": {"name": "iPhone", "capture": "scrawlkit", "width": 10, "height": 20,
+            "device": {"name": "iPhone", "capture": "parleykit", "width": 10, "height": 20,
                 "app": "OpenCode", "appVersion": "354", "appShortVersion": "1.4"}
         }))
         .unwrap();
@@ -2326,7 +2326,7 @@ mod tests {
              \x20           </said>\n\
              \x20       </moment>\n\
              \x20   </moments>\n\
-             </scrawl_capture>\n"
+             </parley_capture>\n"
         );
 
         // No screens or values: header only; a build without a marketing version stays as before.

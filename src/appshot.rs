@@ -8,7 +8,7 @@
 //! Shots are written to `appshots/.spool/` in the bundle folder as they are taken. When the
 //! capture finishes they become `appshots/shot-NN.json` and `appshots/timeline.json`, and each
 //! keyframe gets the shot of its own window nearest its time (`match_keyframes`).
-//! `scrawl appshot <id> --frame N` prints one.
+//! `parley appshot <id> --frame N` prints one.
 //!
 //! macOS only: other systems take nothing.
 
@@ -432,7 +432,7 @@ pub struct Shots {
 }
 
 impl Shots {
-    /// The shots of a finished bundle (`scrawl reprocess`, `scrawl appshot`).
+    /// The shots of a finished bundle (`parley reprocess`, `parley appshot`).
     pub fn load(bundle_dir: &Path) -> Option<Self> {
         let dir = bundle_dir.join(DIR);
         let timeline = serde_json::from_slice(&std::fs::read(dir.join(TIMELINE)).ok()?).ok()?;
@@ -461,7 +461,7 @@ impl Shots {
     pub fn store(
         mut self,
         bundle_dir: &Path,
-        bundle: &mut crate::model::ScrawlBundle,
+        bundle: &mut crate::model::ParleyBundle,
     ) -> Result<()> {
         let dest = bundle_dir.join(DIR);
         let mut names: HashMap<String, String> = HashMap::new();
@@ -507,7 +507,7 @@ impl Shots {
             .iter()
             .map(|seen| seen.took_ms)
             .max();
-        crate::capture::scrawl_log(format!(
+        crate::capture::parley_log(format!(
             "App shots: {} taken, {} states, {} of {} keyframes have one, slowest {} ms{}",
             self.timeline.observations.len(),
             files.len(),
@@ -540,7 +540,7 @@ pub struct Expected {
 /// The window the capture was on at `t`: for a Screen or Area capture the top window
 /// (`windows::top_window`) of the last window-log snapshot at or before `t` (the first one for
 /// an earlier `t`), for a Window capture its window. `None` when no app window was on top.
-pub fn expected_window(bundle: &crate::model::ScrawlBundle, t: u64) -> Option<Expected> {
+pub fn expected_window(bundle: &crate::model::ParleyBundle, t: u64) -> Option<Expected> {
     let mode = bundle.target.mode;
     match mode {
         CaptureMode::Device => None,
@@ -595,7 +595,7 @@ impl Expected {
 
 /// When the window last changed under the user's hand or eye: clicks, the ends of drags and
 /// marks, and picture changes, sorted.
-fn triggers(bundle: &crate::model::ScrawlBundle, timeline: &Timeline) -> Vec<u64> {
+fn triggers(bundle: &crate::model::ParleyBundle, timeline: &Timeline) -> Vec<u64> {
     use crate::model::InteractionEvent;
     let mut out: Vec<u64> = bundle
         .events
@@ -619,7 +619,7 @@ fn triggers(bundle: &crate::model::ScrawlBundle, timeline: &Timeline) -> Vec<u64
 /// the nearest one in time. But a shot from before the last click, mark or picture change
 /// before the keyframe shows the window as it was, so it loses to any shot from after that.
 pub fn match_keyframes(
-    bundle: &crate::model::ScrawlBundle,
+    bundle: &crate::model::ParleyBundle,
     timeline: &Timeline,
 ) -> Vec<Option<usize>> {
     let triggers = triggers(bundle, timeline);
@@ -671,7 +671,7 @@ fn thousands(n: usize) -> String {
     out
 }
 
-/// One keyframe's row of `scrawl appshot`.
+/// One keyframe's row of `parley appshot`.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Row {
@@ -700,7 +700,7 @@ struct Row {
 
 /// A keyframe's row and its shot. A keyframe without a shot names the window it expected.
 fn row(
-    bundle: &crate::model::ScrawlBundle,
+    bundle: &crate::model::ParleyBundle,
     shots: &Shots,
     keyframe: &Keyframe,
 ) -> (Row, Option<Shot>) {
@@ -738,8 +738,8 @@ fn row(
     (row, shot)
 }
 
-/// What `--frame n` out of range says, for a capture with `total` keyframes (`scrawl appshot`,
-/// `scrawl measure`).
+/// What `--frame n` out of range says, for a capture with `total` keyframes (`parley appshot`,
+/// `parley measure`).
 pub fn frame_out_of_range(n: usize, total: usize) -> String {
     let range = match total {
         0 => "this capture has no keyframes".to_owned(),
@@ -749,7 +749,7 @@ pub fn frame_out_of_range(n: usize, total: usize) -> String {
     format!("--frame {n} is out of range: {range}\n")
 }
 
-/// `scrawl appshot [BUNDLE] [--frame N] [--json]`: what to print, and the exit code.
+/// `parley appshot [BUNDLE] [--frame N] [--json]`: what to print, and the exit code.
 ///
 /// Without `frame` it lists each keyframe's app, window, URL, how far from the keyframe its shot
 /// was taken, and the size of its tree: never the tree, also with `json`. With `frame` (the
@@ -757,7 +757,7 @@ pub fn frame_out_of_range(n: usize, total: usize) -> String {
 /// shots says so and exits 0; a frame out of range names the range and exits 2.
 pub fn report(
     bundle_dir: &Path,
-    bundle: &crate::model::ScrawlBundle,
+    bundle: &crate::model::ParleyBundle,
     frame: Option<usize>,
     json: bool,
 ) -> (String, i32) {
@@ -892,13 +892,13 @@ pub fn report(
 }
 
 /// Deletes the spools of captures that never finished: at launch, when nothing records, every
-/// bundle folder in `captures` without a `scrawl.json` loses its `appshots/.spool`.
+/// bundle folder in `captures` without a `parley.json` loses its `appshots/.spool`.
 pub fn sweep_spools(captures: &Path) {
     let Ok(entries) = std::fs::read_dir(captures) else {
         return;
     };
     for dir in entries.flatten().map(|entry| entry.path()) {
-        if dir.join("scrawl.json").exists() {
+        if crate::app_identity::manifest_path(&dir).exists() {
             continue;
         }
         drop_spool(&dir);
@@ -1001,7 +1001,7 @@ impl Walker {
         });
         let worker = Arc::clone(&shared);
         let _ = std::thread::Builder::new()
-            .name("scrawl-appshot".into())
+            .name("parley-appshot".into())
             .spawn(move || {
                 // The one request that waits: `(generation, due)`.
                 let mut waiting: Option<(u64, Instant)> = None;
@@ -1384,12 +1384,12 @@ mod mac {
         fn _AXUIElementGetWindow(element: AxElement, id: *mut u32) -> i32;
     }
 
-    /// Whether Annotator turned an Electron app's accessibility tree on.
+    /// Whether Parley turned an Electron app's accessibility tree on.
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Electron {
         /// Not an Electron app, its tree was on already, or it doesn't say.
         Leave,
-        /// `AXManualAccessibility` read false and Annotator set it: reset it when the capture
+        /// `AXManualAccessibility` read false and Parley set it: reset it when the capture
         /// ends.
         SetByUs,
     }
@@ -1589,7 +1589,7 @@ mod mac {
                     // a capture that dropped the shot needs no reason.
                     if !woken && !dropped() && self.missed != Some((window.id, miss)) {
                         self.missed = Some((window.id, miss));
-                        crate::capture::scrawl_log(format!(
+                        crate::capture::parley_log(format!(
                             "App shot skipped: {} window {}: {}",
                             crate::privacy::text(&window.owner).unwrap_or_default(),
                             window.id,
@@ -1653,7 +1653,7 @@ mod mac {
     }
 
     /// `cargo test appshot_live -- --ignored --nocapture` prints the app shot of the frontmost
-    /// app's focused window (or of `SCRAWL_APPSHOT_PID`'s), read through the real Accessibility
+    /// app's focused window (or of `PARLEY_APPSHOT_PID`'s), read through the real Accessibility
     /// API, and what a Screen capture of the main display would take right now. The terminal
     /// needs Accessibility. It only reads: it never turns an Electron app's tree on.
     #[cfg(test)]
@@ -1727,8 +1727,8 @@ mod mac {
         #[ignore = "reads the frontmost app through the Accessibility API"]
         fn appshot_live_reads_the_frontmost_window() {
             use objc2_app_kit::{NSRunningApplication, NSWorkspace};
-            // `SCRAWL_APPSHOT_PID=<pid>` reads that app instead of the frontmost one.
-            let front = std::env::var("SCRAWL_APPSHOT_PID")
+            // `PARLEY_APPSHOT_PID=<pid>` reads that app instead of the frontmost one.
+            let front = crate::app_identity::env_var("PARLEY_APPSHOT_PID")
                 .ok()
                 .and_then(|pid| pid.parse().ok())
                 .and_then(NSRunningApplication::runningApplicationWithProcessIdentifier)
@@ -1816,7 +1816,7 @@ mod mac {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ScrawlBundle;
+    use crate::model::ParleyBundle;
     use crate::privacy::fake::FakeTree;
 
     const MARKER: &str = "SECRET-MARKER";
@@ -2293,9 +2293,9 @@ mod tests {
         keyframes: &[u64],
         clicks: &[u64],
         windows: serde_json::Value,
-    ) -> ScrawlBundle {
+    ) -> ParleyBundle {
         serde_json::from_value(serde_json::json!({
-            "version": 1, "id": "scrawl-1-test", "createdAtMs": 0, "durationMs": 10_000,
+            "version": 1, "id": "parley-1-test", "createdAtMs": 0, "durationMs": 10_000,
             "target": {
                 "mode": mode, "app": "Safari", "bundleId": "dev.safari", "windowId": 1,
                 "displayId": 1,
@@ -2316,7 +2316,7 @@ mod tests {
         .unwrap()
     }
 
-    fn picks(bundle: &ScrawlBundle, observations: Vec<Observation>) -> Vec<Option<String>> {
+    fn picks(bundle: &ParleyBundle, observations: Vec<Observation>) -> Vec<Option<String>> {
         let timeline = Timeline {
             observations,
             ..Timeline::default()
@@ -2524,7 +2524,7 @@ mod tests {
     fn temp(name: &str) -> PathBuf {
         static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "scrawl-appshot-{name}-{}-{}-{}",
+            "parley-appshot-{name}-{}-{}-{}",
             std::process::id(),
             crate::now_epoch_ms(),
             COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -2999,7 +2999,7 @@ mod tests {
         names.sort();
         assert_eq!(names, ["shot-01.json", "shot-02.json", "timeline.json"]);
 
-        // Stored shots go into another bundle unchanged (`scrawl reprocess`).
+        // Stored shots go into another bundle unchanged (`parley reprocess`).
         let copy = temp("store-copy");
         let mut again = b.clone();
         for keyframe in &mut again.keyframes {
@@ -3023,7 +3023,7 @@ mod tests {
 
     /// A stored capture: Safari on the fixture for keyframe 1, T3 Code for keyframe 2 (its tree
     /// cut at the node cap), and a keyframe 3 on Xcode with no shot.
-    fn stored() -> (PathBuf, ScrawlBundle) {
+    fn stored() -> (PathBuf, ParleyBundle) {
         let dir = temp("cli");
         let mut spool = Spool::new(&dir);
         let (tree, window) = fixture();
@@ -3033,7 +3033,7 @@ mod tests {
             Some(1),
             "Fixture",
             Some(
-                "file:///Users/kit/annotator/tests/fixtures/appshot-secret.html?token=SECRET-MARKER-URL",
+                "file:///Users/kit/parley/tests/fixtures/appshot-secret.html?token=SECRET-MARKER-URL",
             ),
             walk(&tree, &window, &LIMITS, &never),
         );
@@ -3095,12 +3095,12 @@ mod tests {
         let (out, code) = report(&dir, &b, None, true);
         assert_eq!(code, 0);
         let json: serde_json::Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(json["capture"], "scrawl-1-test");
+        assert_eq!(json["capture"], "parley-1-test");
         let rows = json["keyframes"].as_array().unwrap();
         assert_eq!(rows.len(), 3);
         assert_eq!(
             rows[0]["url"],
-            "file:///Users/kit/annotator/tests/fixtures/appshot-secret.html"
+            "file:///Users/kit/parley/tests/fixtures/appshot-secret.html"
         );
         assert_eq!(rows[0]["ageMs"], 300);
         assert_eq!(rows[0]["tookMs"], 12);
@@ -3192,9 +3192,9 @@ window \"Fixture\"
             std::fs::write(dir.join(DIR).join(SPOOL).join("a.json"), "{}").unwrap();
             dir
         };
-        let crashed = spool_of("crashed.scrawl");
-        let finished = spool_of("finished.scrawl");
-        std::fs::write(finished.join("scrawl.json"), "{}").unwrap();
+        let crashed = spool_of("crashed.parley");
+        let finished = spool_of("finished.parley");
+        std::fs::write(crate::app_identity::manifest_path(&finished), "{}").unwrap();
         std::fs::write(finished.join(DIR).join(TIMELINE), "{}").unwrap();
         sweep_spools(&captures);
         assert!(!crashed.join(DIR).exists());

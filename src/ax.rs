@@ -282,7 +282,7 @@ fn element_at(root: AxElement, x: f64, y: f64) -> Option<Owned> {
     (status == 0 && !out.is_null()).then_some(Owned(out))
 }
 
-/// The topmost element at a global top-left point, looking past Scrawl's own windows.
+/// The topmost element at a global top-left point, looking past Parley's own windows.
 fn element_under(x: f64, y: f64) -> Option<Owned> {
     let own = std::process::id() as i32;
     let system = Owned(unsafe { AXUIElementCreateSystemWide() });
@@ -303,7 +303,7 @@ fn element_under(x: f64, y: f64) -> Option<Owned> {
     element_at(app.0, x, y)
 }
 
-/// The element at a global top-left point, looking past Scrawl's own windows, and with
+/// The element at a global top-left point, looking past Parley's own windows, and with
 /// `places` its place. Stops reading at `deadline`. Blocking; call it off the main thread.
 pub fn hit_test(x: f64, y: f64, places: bool, deadline: Instant) -> Option<Hit> {
     let tree = MacTree {
@@ -682,7 +682,7 @@ impl Prober {
             Arc::clone(&hits),
         );
         let _ = std::thread::Builder::new()
-            .name("scrawl-ax".into())
+            .name("parley-ax".into())
             .spawn(move || {
                 for (job_session, target, points) in queue {
                     // The results of the job's capture, or `None`: a capture that began

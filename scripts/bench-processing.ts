@@ -2,13 +2,13 @@ import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Config, Console, Data, Effect, FileSystem, Option, Path, Runtime, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-// Times bundle processing: one warmup and seven `scrawl demo` runs (synthetic frames, no recording,
-// transcription or clipboard), plus the per-stage `BENCH` timings `SCRAWL_BENCH=1` prints.
+// Times bundle processing: one warmup and seven `parley demo` runs (synthetic frames, no recording,
+// transcription or clipboard), plus the per-stage `BENCH` timings `PARLEY_BENCH=1` prints.
 //   CARGO_TARGET_DIR=<target> nice -n 10 bun scripts/bench-processing.ts
-// Build separately: timing must never include cargo or depend on its cache state. `SCRAWL_BIN`
+// Build separately: timing must never include cargo or depend on its cache state. `PARLEY_BIN`
 // picks a saved control binary to compare against.
 
-/** A `scrawl demo` run that exited non-zero. The runner prints the message and exits 1. */
+/** A `parley demo` run that exited non-zero. The runner prints the message and exits 1. */
 class DemoFailed extends Data.TaggedError("DemoFailed")<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
   override readonly [Runtime.errorReported] = false;
   override get message() {
@@ -28,17 +28,22 @@ const program = Effect.gen(function* () {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const scrawlBin = yield* Config.option(Config.String("SCRAWL_BIN"));
+  // SCRAWL_BIN is the name from before the rename.
+  const parleyBin = Option.orElse(
+    yield* Config.option(Config.String("PARLEY_BIN")),
+    () => scrawlBin,
+  );
   const targetDir = yield* Config.String("CARGO_TARGET_DIR").pipe(Config.withDefault("target"));
-  const binary = path.resolve(Option.getOrElse(scrawlBin, () => path.join(targetDir, "debug/scrawl")));
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "scrawl-processing-" });
+  const binary = path.resolve(Option.getOrElse(parleyBin, () => path.join(targetDir, "debug/parley")));
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "parley-processing-" });
   const samples: number[] = [];
   const stages: Record<string, number[]> = {};
   let pngBytes = 0;
   for (let run = 0; run < 8; run++) {
-    const out = path.join(root, `${run}.scrawl`);
+    const out = path.join(root, `${run}.parley`);
     const start = performance.now();
     const [code, stdout, stderr] = yield* Effect.scoped(Effect.gen(function* () {
-      const child = yield* spawner.spawn(ChildProcess.make(binary, ["demo", "--out", out], { env: { SCRAWL_BENCH: "1" }, extendEnv: true }));
+      const child = yield* spawner.spawn(ChildProcess.make(binary, ["demo", "--out", out], { env: { PARLEY_BENCH: "1" }, extendEnv: true }));
       return yield* Effect.all([child.exitCode, text(child.stdout), text(child.stderr)], { concurrency: "unbounded" });
     }));
     const ms = performance.now() - start;

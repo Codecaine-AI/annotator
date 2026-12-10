@@ -150,7 +150,7 @@ impl ScreenRecording {
             match cuts.on_clock_from(self.video_offset_ms).cut_movie(&movie) {
                 Ok(()) => self.video = Some(movie),
                 Err(error) => {
-                    scrawl_log(format!(
+                    parley_log(format!(
                         "The paused recording's movie could not be cut and is left out: {error:#}"
                     ));
                     let _ = std::fs::remove_file(&movie);
@@ -162,7 +162,7 @@ impl ScreenRecording {
     }
 }
 
-/// Live UI events emitted by the global input monitor to drive Scrawl's HUD & Review windows.
+/// Live UI events emitted by the global input monitor to drive Parley's HUD & Review windows.
 #[derive(Clone, Debug)]
 pub enum LiveOverlayEvent {
     /// ⌥⇧S (or the configured shortcut) went down; `shortcut::Shortcut` decides what it means.
@@ -175,10 +175,10 @@ pub enum LiveOverlayEvent {
     Onboarding(crate::onboarding::Event),
     /// The Settings window: an action, fresh permission states, or the helper exiting.
     Settings(crate::settings::Event),
-    /// A ScrawlKit recording was ingested from an iPhone and compiled into a `.scrawl` bundle.
+    /// A ParleyKit recording was ingested from an iPhone and compiled into a `.parley` bundle.
     IngestedBundle {
         dir: PathBuf,
-        bundle: Box<crate::model::ScrawlBundle>,
+        bundle: Box<crate::model::ParleyBundle>,
         status: Option<String>,
     },
 }
@@ -202,7 +202,7 @@ impl Default for ShortcutConfig {
     }
 }
 
-/// Annotator's key combinations. Record is a global hotkey (Carbon, `RegisterHotKey`); Undo is
+/// Parley's key combinations. Record is a global hotkey (Carbon, `RegisterHotKey`); Undo is
 /// matched only by the key tap or hook while a recording runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -280,7 +280,7 @@ impl Trigger {
         }
     }
 
-    /// Whether a key press that the key tap, hook or an Annotator window saw starts a Record.
+    /// Whether a key press that the key tap, hook or an Parley window saw starts a Record.
     pub fn matches_key(&self, keycode: u16, cmd: bool, ctrl: bool, alt: bool, shift: bool) -> bool {
         match self {
             Self::Chord(cfg) => {
@@ -291,7 +291,7 @@ impl Trigger {
 }
 
 impl ShortcutConfig {
-    /// ⌥⇧S, or ⌃⌥S in Annotator Dev (`app_identity`).
+    /// ⌥⇧S, or ⌃⌥S in Parley Dev (`app_identity`).
     pub fn default_record() -> Self {
         let modifiers = Variant::current().shortcut_modifiers();
         Self {
@@ -366,7 +366,7 @@ pub fn system_paste_label() -> &'static str {
     "⌘V"
 }
 
-pub fn scrawl_log(msg: impl AsRef<str>) {
+pub fn parley_log(msg: impl AsRef<str>) {
     use std::io::Write;
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -385,7 +385,7 @@ pub fn scrawl_log(msg: impl AsRef<str>) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(dir.join("scrawl.log"))
+        .open(dir.join("parley.log"))
     {
         let _ = f.write_all(line.as_bytes());
     }
@@ -430,7 +430,7 @@ pub fn is_capture_shortcut(
     )
 }
 
-/// `is_capture_shortcut` for any of Scrawl's shortcuts; `layout_code` is the default key on the
+/// `is_capture_shortcut` for any of Parley's shortcuts; `layout_code` is the default key on the
 /// active layout.
 #[allow(clippy::too_many_arguments)]
 pub fn shortcut_matches(
@@ -505,9 +505,9 @@ pub struct DrawPress {
     pub inside: bool,
 }
 
-/// Whether a left press stops at Annotator: it is one that drops a pin or draws ink, so the app
+/// Whether a left press stops at Parley: it is one that drops a pin or draws ink, so the app
 /// under the pointer never gets it. `elsewhere` (a window list, so asked last) says the press
-/// lands on something that is not being recorded, and it then goes there: one of Annotator's own
+/// lands on something that is not being recorded, and it then goes there: one of Parley's own
 /// windows such as the capsule, a macOS prompt, or a window in front of the recorded one
 /// (`SharedCaptureTelemetry::press_misses_target`).
 pub fn blocks_draw_press(press: DrawPress, elsewhere: impl FnOnce() -> bool) -> bool {
@@ -570,8 +570,8 @@ struct PinPress {
 /// What is under a global point, from one read of the window list (`window_hit_in`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct WindowHit {
-    /// One of Annotator's own windows (`scrawl_window_in`).
-    scrawl: bool,
+    /// One of Parley's own windows (`parley_window_in`).
+    parley: bool,
     /// A macOS prompt (`windows::system_prompt_at`): a press there answers macOS.
     prompt: bool,
     /// A press there goes to what is being recorded. Always so for a Screen or Area capture;
@@ -582,7 +582,7 @@ struct WindowHit {
 impl WindowHit {
     /// A press there lands on something that is not being recorded, so it is no draw-press.
     fn misses_target(self) -> bool {
-        self.scrawl || self.prompt || !self.target
+        self.parley || self.prompt || !self.target
     }
 }
 
@@ -759,7 +759,7 @@ pub fn capture_size(target: &TargetInfo, long_edge: f64) -> (u32, u32) {
 pub(crate) struct Sampler {
     pub target: TargetInfo,
     pub video_output_path: Option<PathBuf>,
-    /// Scrawl's own windows to leave out of the recording.
+    /// Parley's own windows to leave out of the recording.
     pub excluded_window_ids: Arc<Mutex<Vec<u32>>>,
     pub started_at: Instant,
     pub stopping: Arc<AtomicBool>,
@@ -798,7 +798,7 @@ impl ScreenCaptureSession {
         let thread_offset = Arc::clone(&video_offset_ms);
         let sampler_target = target;
         let sampler_thread = thread::Builder::new()
-            .name("scrawl-frame-sampler".into())
+            .name("parley-frame-sampler".into())
             .spawn(move || {
                 platform::run_sampler(Sampler {
                     target: sampler_target,
@@ -903,7 +903,7 @@ pub struct SharedCaptureTelemetry {
     undo_combo: AtomicU64,
     draw_mask: AtomicU32,
     cancel_key: AtomicU32,
-    /// Settings is recording a new shortcut: none of Scrawl's fire (`pause_shortcuts`).
+    /// Settings is recording a new shortcut: none of Parley's fire (`pause_shortcuts`).
     pub shortcuts_paused: AtomicBool,
     pub started_at: Mutex<Instant>,
     pub picker_started_at: Mutex<Instant>,
@@ -919,18 +919,18 @@ pub struct SharedCaptureTelemetry {
     /// a snapshot right away.
     pub window_log_request: Arc<AtomicBool>,
     pub ui_sender: flume::Sender<LiveOverlayEvent>,
-    /// Scrawl's windows that let clicks through (the ink overlay), skipped when deciding whether
-    /// a click landed on Scrawl itself.
+    /// Parley's windows that let clicks through (the ink overlay), skipped when deciding whether
+    /// a click landed on Parley itself.
     pub passthrough_window_ids: Mutex<Vec<u32>>,
-    /// The `scrawl-helper` whose window is what's being recorded (the iPhone mirror): its clicks
+    /// The `parley-helper` whose window is what's being recorded (the iPhone mirror): its clicks
     /// count, unlike those on other helper windows (Settings, onboarding). 0 when none.
     capture_source_pid: AtomicI32,
     /// The window a Window capture records (`TargetInfo::window_id`), 0 when there is none.
     target_window_id: AtomicU32,
-    /// The last `on_scrawl_window` answer (when, where, what), reused for a burst of scrolls.
+    /// The last `on_parley_window` answer (when, where, what), reused for a burst of scrolls.
     /// The mouse monitor, the polled buttons and scrolls ask it. The key tap never reads or
     /// writes it: each press it judges gets an answer of its own (`press_misses_target`).
-    scrawl_hit: Mutex<Option<(Instant, f64, f64, bool)>>,
+    parley_hit: Mutex<Option<(Instant, f64, f64, bool)>>,
     /// macOS's key event tap (`CFMachPortRef`), made once Accessibility is on (`check_key_tap`).
     tap_port: AtomicU64,
     /// The key event tap thread's run loop (retained), so `check_key_tap` can stop it.
@@ -1057,7 +1057,7 @@ impl SharedCaptureTelemetry {
             passthrough_window_ids: Mutex::new(Vec::new()),
             capture_source_pid: AtomicI32::new(0),
             target_window_id: AtomicU32::new(0),
-            scrawl_hit: Mutex::new(None),
+            parley_hit: Mutex::new(None),
             tap_port: AtomicU64::new(0),
             tap_run_loop: AtomicU64::new(0),
             tap_starting: AtomicBool::new(false),
@@ -1104,7 +1104,7 @@ impl SharedCaptureTelemetry {
                 .compare_exchange(prev, now_ms, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
         {
-            scrawl_log("emit_capture_shortcut");
+            parley_log("emit_capture_shortcut");
             let _ = self.ui_sender.try_send(LiveOverlayEvent::CaptureShortcut);
         }
     }
@@ -1309,7 +1309,7 @@ impl SharedCaptureTelemetry {
         } else {
             platform::NO_KEY_SOURCE
         };
-        scrawl_log(format!("session clicks from {clicks}, keys from {keys}"));
+        parley_log(format!("session clicks from {clicks}, keys from {keys}"));
     }
 
     /// Whether the cancel key went down since the last call (a pending shortcut and an open
@@ -1341,7 +1341,7 @@ impl SharedCaptureTelemetry {
             .collect()
     }
 
-    /// Whether key presses reach Annotator from every app (the key tap or hook is on).
+    /// Whether key presses reach Parley from every app (the key tap or hook is on).
     pub fn keys_live(&self) -> bool {
         self.tap_live.load(Ordering::Acquire)
     }
@@ -1724,7 +1724,7 @@ impl SharedCaptureTelemetry {
             && self.start_press(self.elapsed_ms(), screen_x, screen_y, true)
     }
 
-    /// A kept press whose release the tap may not see is over: a press Annotator posted itself,
+    /// A kept press whose release the tap may not see is over: a press Parley posted itself,
     /// or the tap was disabled, stopped or made again. Its drags and release pass, since a
     /// release the app never pressed for does no harm and a press it never sees released does.
     /// Its pin goes with it, so no later release is taken for it. A press the mouse monitor or
@@ -2099,18 +2099,18 @@ impl SharedCaptureTelemetry {
             .store(i32::try_from(pid).unwrap_or(0), Ordering::Release);
     }
 
-    /// Whether the topmost window at a global point is Scrawl's own or a `scrawl-helper`'s other
+    /// Whether the topmost window at a global point is Parley's own or a `parley-helper`'s other
     /// than the capture source (ignoring the click-through ink overlay). The mouse monitor and
     /// the polled buttons ask once per press, and for scrolls, which come in bursts at one
     /// point, at most every 250 ms.
-    fn on_scrawl_window(&self, x: f64, y: f64) -> bool {
-        self.on_scrawl_window_in(x, y, platform::raw_windows_now, platform::is_helper_process)
+    fn on_parley_window(&self, x: f64, y: f64) -> bool {
+        self.on_parley_window_in(x, y, platform::raw_windows_now, platform::is_helper_process)
     }
 
-    /// `on_scrawl_window` with `windows` to read the window list (front to back). The answer
+    /// `on_parley_window` with `windows` to read the window list (front to back). The answer
     /// is kept for 250 ms for the same point. Nothing but this reads it: it decides what is
     /// recorded, never what is kept from an app.
-    fn on_scrawl_window_in(
+    fn on_parley_window_in(
         &self,
         x: f64,
         y: f64,
@@ -2118,7 +2118,7 @@ impl SharedCaptureTelemetry {
         is_helper: impl Fn(i32) -> bool,
     ) -> bool {
         let last = *self
-            .scrawl_hit
+            .parley_hit
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some((at, hx, hy, on)) = last
@@ -2129,16 +2129,16 @@ impl SharedCaptureTelemetry {
             return on;
         }
         // The window list is read with no lock held: the main thread and the poller both ask.
-        let on = self.scrawl_window_in(&windows(), x, y, is_helper);
+        let on = self.parley_window_in(&windows(), x, y, is_helper);
         *self
-            .scrawl_hit
+            .parley_hit
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((Instant::now(), x, y, on));
         on
     }
 
     /// Whether a press at a global point inside the target's rectangle lands on something that
-    /// is not being recorded, so it goes there and is no draw-press: one of Annotator's own
+    /// is not being recorded, so it goes there and is no draw-press: one of Parley's own
     /// windows, a macOS prompt, or for a Window or iPhone capture any window but the recorded
     /// one. The key tap asks only for a press that is otherwise a draw-press, and reads the
     /// window list for each one: an answer for another press, however near in time and place,
@@ -2201,13 +2201,13 @@ impl SharedCaptureTelemetry {
             _ => true,
         };
         WindowHit {
-            scrawl: self.scrawl_window_in(windows, x, y, is_helper),
+            parley: self.parley_window_in(windows, x, y, is_helper),
             prompt: crate::windows::system_prompt_at(windows, x, y),
             target,
         }
     }
 
-    fn scrawl_window_in(
+    fn parley_window_in(
         &self,
         windows: &[crate::windows::RawWindow],
         x: f64,
@@ -2303,7 +2303,7 @@ impl SharedCaptureTelemetry {
 }
 
 /// Clicks from the mouse buttons' polled state, while the mouse monitor (or hook) is missing: a
-/// press starts a click (unless it lands on Scrawl's own window), a release ends it. A ⇧-press may
+/// press starts a click (unless it lands on Parley's own window), a release ends it. A ⇧-press may
 /// be a pin, as in the mouse monitor's handler.
 fn poll_clicks(
     telemetry: &SharedCaptureTelemetry,
@@ -2311,7 +2311,7 @@ fn poll_clicks(
     now: [bool; 2],
     (x, y): (f64, f64),
     pure_shift: bool,
-    on_scrawl: impl Fn(f64, f64) -> bool,
+    on_parley: impl Fn(f64, f64) -> bool,
 ) {
     let was = std::mem::replace(prev, now);
     if telemetry.mouse_live.load(Ordering::Acquire) {
@@ -2319,7 +2319,7 @@ fn poll_clicks(
     }
     for (button, (&down, &before)) in now.iter().zip(&was).enumerate() {
         let left = button == 0;
-        if down && !before && !on_scrawl(x, y) {
+        if down && !before && !on_parley(x, y) {
             if !pure_shift {
                 telemetry.pointer_down(telemetry.elapsed_ms(), x, y);
             } else if left {
@@ -2482,11 +2482,11 @@ fn track_shift_ink(
     }
 }
 
-/// Writes all bundle artifacts (`scrawl.json`, `summary.md`, `contact-sheet.png`, `frames/frame-XX.png`)
-/// into a new or specified `.scrawl` bundle directory.
+/// Writes all bundle artifacts (`parley.json`, `summary.md`, `contact-sheet.png`, `frames/frame-XX.png`)
+/// into a new or specified `.parley` bundle directory.
 pub fn write_bundle_artifacts(
     out_dir: &Path,
-    bundle: &crate::model::ScrawlBundle,
+    bundle: &crate::model::ParleyBundle,
     annotated_frames: &[(crate::model::Keyframe, RgbaFrame)],
     contact_sheet: &RgbaFrame,
     summary_md: &str,
@@ -2517,7 +2517,7 @@ pub fn write_bundle_artifacts(
     })?;
 
     let manifest_bytes = serde_json::to_vec_pretty(bundle)?;
-    std::fs::write(out_dir.join("scrawl.json"), manifest_bytes)?;
+    std::fs::write(crate::app_identity::manifest_path(&out_dir), manifest_bytes)?;
     std::fs::write(out_dir.join("summary.md"), summary_md.as_bytes())?;
 
     Ok(())
@@ -2567,10 +2567,10 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
-    /// Clicks on `scrawl-helper`'s windows (the SwiftUI capsule, Settings, onboarding) are
-    /// Scrawl's own, except on the iPhone mirror, which is what's being recorded.
+    /// Clicks on `parley-helper`'s windows (the SwiftUI capsule, Settings, onboarding) are
+    /// Parley's own, except on the iPhone mirror, which is what's being recorded.
     #[test]
-    fn helper_windows_are_scrawl_s_except_the_capture_source() {
+    fn helper_windows_are_parley_s_except_the_capture_source() {
         let (sender, _receiver) = flume::unbounded();
         let telemetry = SharedCaptureTelemetry::new(sender);
         let window = |id, pid, bounds| crate::windows::RawWindow {
@@ -2593,7 +2593,7 @@ mod tests {
         telemetry.passthrough_window_ids.lock().unwrap().push(1);
         telemetry.set_capture_source_pid(mirror as u32);
         let helper = |pid| pid == settings || pid == mirror;
-        let at = |x, y| telemetry.scrawl_window_in(&windows, x, y, helper);
+        let at = |x, y| telemetry.parley_window_in(&windows, x, y, helper);
         assert!(at(300.0, 300.0), "Settings");
         assert!(!at(1400.0, 400.0), "the iPhone mirror");
         assert!(!at(1000.0, 900.0), "the app under the ink overlay");
@@ -2617,7 +2617,7 @@ mod tests {
         });
         assert!(!telemetry.mouse_live.load(Ordering::Acquire));
         let mut prev = [false; 2];
-        let not_scrawl = |_: f64, _: f64| false;
+        let not_parley = |_: f64, _: f64| false;
         let composer = (778.0, 1050.0);
         // A ⇧-click is a pin, not a click.
         poll_clicks(
@@ -2626,7 +2626,7 @@ mod tests {
             [true, false],
             composer,
             true,
-            not_scrawl,
+            not_parley,
         );
         poll_clicks(
             &telemetry,
@@ -2634,7 +2634,7 @@ mod tests {
             [false, false],
             composer,
             true,
-            not_scrawl,
+            not_parley,
         );
         // A click on the composer.
         poll_clicks(
@@ -2643,7 +2643,7 @@ mod tests {
             [true, false],
             composer,
             false,
-            not_scrawl,
+            not_parley,
         );
         poll_clicks(
             &telemetry,
@@ -2651,7 +2651,7 @@ mod tests {
             [true, false],
             composer,
             false,
-            not_scrawl,
+            not_parley,
         );
         poll_clicks(
             &telemetry,
@@ -2659,9 +2659,9 @@ mod tests {
             [false, false],
             composer,
             false,
-            not_scrawl,
+            not_parley,
         );
-        // Then the stop button, which is Scrawl's own.
+        // Then the stop button, which is Parley's own.
         let stop = (860.0, 20.0);
         poll_clicks(&telemetry, &mut prev, [true, false], stop, false, |_, _| {
             true
@@ -2682,7 +2682,7 @@ mod tests {
             [true, false],
             composer,
             false,
-            not_scrawl,
+            not_parley,
         );
         poll_clicks(
             &telemetry,
@@ -2690,7 +2690,7 @@ mod tests {
             [false, false],
             composer,
             false,
-            not_scrawl,
+            not_parley,
         );
 
         let (events, _) = telemetry.finish_session();
@@ -3181,9 +3181,9 @@ mod tests {
         );
     }
 
-    /// A left press stops at Annotator only when it would drop a pin or draw ink: the setting
+    /// A left press stops at Parley only when it would drop a pin or draw ink: the setting
     /// is on, the recording takes input, the draw modifier alone is held and not left over from
-    /// a chord, the press is inside the target and not on Annotator's own window.
+    /// a chord, the press is inside the target and not on Parley's own window.
     #[test]
     fn only_a_draw_press_inside_the_target_is_kept_from_the_app() {
         let yes = DrawPress {
@@ -3245,7 +3245,7 @@ mod tests {
             "a release passes after"
         );
 
-        // Not the draw modifier alone, outside the target, or on Annotator: passes.
+        // Not the draw modifier alone, outside the target, or on Parley: passes.
         assert!(!telemetry.block_press(200.0, 300.0, 0, || false));
         assert!(!telemetry.block_press(2000.0, 300.0, draw, || false));
         assert!(!telemetry.block_press(200.0, 300.0, draw, || true));
@@ -3773,7 +3773,7 @@ mod tests {
         let own = std::process::id() as i32;
         let (safari, slack, mirror) = (own + 1, own + 2, own + 3);
         let windows = [
-            window(1, own, "Annotator", [0.0, 0.0, 1000.0, 1000.0], 30), // the ink overlay
+            window(1, own, "Parley", [0.0, 0.0, 1000.0, 1000.0], 30), // the ink overlay
             window(
                 2,
                 own + 4,
@@ -3783,7 +3783,7 @@ mod tests {
             ),
             window(3, own + 5, "Wispr Flow", [0.0, 800.0, 300.0, 200.0], 1000), // lets presses through
             window(4, slack, "Slack", [600.0, 0.0, 400.0, 300.0], 0),
-            window(6, mirror, "scrawl-helper", [700.0, 500.0, 300.0, 500.0], 0),
+            window(6, mirror, "parley-helper", [700.0, 500.0, 300.0, 500.0], 0),
             window(5, safari, "Safari", [0.0, 0.0, 1000.0, 1000.0], 0),
         ];
         telemetry.passthrough_window_ids.lock().unwrap().push(1);
@@ -3915,7 +3915,7 @@ mod tests {
             "answering macOS"
         );
         // A plain click reaches the mouse monitor and opens a menu under the pointer.
-        assert!(!telemetry.on_scrawl_window_in(150.0, 750.0, || vec![safari.clone()], |_| false));
+        assert!(!telemetry.on_parley_window_in(150.0, 750.0, || vec![safari.clone()], |_| false));
         assert!(!kept(&[menu, safari.clone()], 150.0, 750.0), "on the menu");
 
         assert_eq!(reads.get(), 5, "one read of the windows for each press");
@@ -4177,10 +4177,10 @@ mod tests {
     fn shift_clicks_drop_pins_from_polled_buttons_too() {
         let telemetry = session(1000.0, 1000.0);
         let mut prev = [false; 2];
-        // ⇧-clicks at a point, the second on Scrawl's own window.
-        for (at, on_scrawl) in [((250.0, 750.0), false), ((400.0, 400.0), true)] {
+        // ⇧-clicks at a point, the second on Parley's own window.
+        for (at, on_parley) in [((250.0, 750.0), false), ((400.0, 400.0), true)] {
             for buttons in [[true, false], [false, false]] {
-                poll_clicks(&telemetry, &mut prev, buttons, at, true, |_, _| on_scrawl);
+                poll_clicks(&telemetry, &mut prev, buttons, at, true, |_, _| on_parley);
             }
         }
         let (events, strokes) = telemetry.finish_session();

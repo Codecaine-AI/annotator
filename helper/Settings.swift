@@ -4,8 +4,8 @@ import Carbon.HIToolbox
 import Combine
 import SwiftUI
 
-// `scrawl-helper settings [--pane P] [--icon PNG] [--render DIR]`: the Settings window.
-// Scrawl decides everything (`src/settings.rs`) and sends what to show as JSON lines on stdin:
+// `parley-helper settings [--pane P] [--icon PNG] [--render DIR]`: the Settings window.
+// Parley decides everything (`src/settings.rs`) and sends what to show as JSON lines on stdin:
 //   {"type":"state","version":"0.3.2","login":{"on":false,"available":true,"needsApproval":false},
 //    "autoSend":true,"shortcuts":[{"kind":"record","title":"Record","label":"⌥⇧S","key":"S",
 //    "shift":true,"control":false,"option":true,"command":false,"isDefault":true,
@@ -15,8 +15,7 @@ import SwiftUI
 //    "options":[{"id":"default","title":"System default (…)","enabled":true},{"id":"-",…},…],
 //    "note":null,"meter":"BuiltInMicrophoneDevice"},"transcriber":{…},"videoExport":false,
 //    "retention":{"preset":"week","options":[{"id":"week","label":"…"}],"note":"…"},
-//    "capturesSize":"1.2 GB","capturesDir":{"path":"~/Captures","custom":true},"permissions":[{"permission":"microphone","status":"granted",…}],
-//    "updates":true}
+//    "capturesSize":"1.2 GB","capturesDir":{"path":"~/Captures","custom":true},"permissions":[{"permission":"microphone","status":"granted",…}]}
 //   {"type":"show","pane":"permissions"}  {"type":"request"|"open-settings","permission":"…"}
 //   {"type":"close"}
 // Clicks and key presses go back on stdout, e.g. {"action":"set","key":"autoSend","value":false},
@@ -25,7 +24,7 @@ import SwiftUI
 // {"action":"reset-shortcut","kind":"undo"},
 // {"action":"set-draw","modifier":"option"}, {"action":"set-cancel","key":"f5"},
 // {"action":"grant","permission":"camera"},
-// {"action":"reopen"}, {"action":"show-captures"}, {"action":"check-for-updates"},
+// {"action":"reopen"}, {"action":"show-captures"},
 // {"action":"set","key":"capturesDir","value":"/Users/me/Captures"} ("" resets),
 // {"action":"tour"}, {"action":"install-cli"}, {"action":"uninstall-cli"}, {"action":"close"}.
 
@@ -47,7 +46,7 @@ struct SettingsShortcut: Decodable, Equatable, Identifiable {
   var option = true
   var command = false
   var isDefault = true
-  /// The running variant's default, for Reset (`⌃⌥S` in Annotator Dev).
+  /// The running variant's default, for Reset (`⌃⌥S` in Parley Dev).
   var defaultLabel = "⌥⇧S"
   var recording = false
   var error: String?
@@ -159,7 +158,7 @@ struct SettingsPermission: Decodable, Equatable, Identifiable {
 
 /// Where new captures go: `~`-relative, and whether it was chosen here (Reset shows).
 struct SettingsCapturesDir: Decodable, Equatable {
-  var path = "~/Library/Application Support/scrawl/captures"
+  var path = "~/Library/Application Support/parley/captures"
   var custom = false
 }
 
@@ -168,7 +167,7 @@ struct SettingsCommandLine: Decodable, Equatable {
   /// "install", "uninstall", or none.
   var button: String? = "install"
   var enabled = true
-  var caption = "Links scrawl into /opt/homebrew/bin, so agents and your terminal can run it."
+  var caption = "Links parley into /opt/homebrew/bin, so agents and your terminal can run it."
   var error = false
 }
 
@@ -196,9 +195,8 @@ struct SettingsState: Decodable, Equatable {
   var capturesDir = SettingsCapturesDir()
   var permissions: [SettingsPermission] = ["screen-recording", "microphone", "accessibility", "camera"]
     .map { SettingsPermission(permission: $0, required: ["screen-recording", "microphone", "accessibility"].contains($0)) }
-  var updates = true
   var commandLine = SettingsCommandLine()
-  var skillCommand = "bunx skills add kitlangton/scrawl"
+  var skillCommand = "bunx skills add Codecaine-AI/annotator"
 
 
   var recording: String? { shortcuts.first(where: \.recording)?.kind }
@@ -371,7 +369,7 @@ extension EnvironmentValues {
 
 enum SettingsMotion {
   static let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-  /// Switch knobs and captions answering Scrawl (bounce 0).
+  /// Switch knobs and captions answering Parley (bounce 0).
   static let state: Animation = reduce ? .easeOut(duration: 0.15) : .spring(duration: 0.25, bounce: 0)
   /// A caption replaced in place: a little blur with the fade, the old one leaving sooner.
   static let replace: AnyTransition = {
@@ -642,7 +640,7 @@ struct SettingsCaption: View {
 // MARK: Input level
 
 /// The level of the microphone recordings will use, only while the Recording pane is on screen
-/// and only once Microphone is allowed (Scrawl sends `meter` then). Its own object, so the level
+/// and only once Microphone is allowed (Parley sends `meter` then). Its own object, so the level
 /// redraws the meter and nothing else.
 final class MicMeter: NSObject, ObservableObject, AVCaptureAudioDataOutputSampleBufferDelegate {
   /// 0…1, rising at once and falling at `release` a tick, like a level meter.
@@ -651,7 +649,7 @@ final class MicMeter: NSObject, ObservableObject, AVCaptureAudioDataOutputSample
   private var session: AVCaptureSession?
   private var output: AVCaptureAudioDataOutput?
   private var timer: Timer?
-  private let queue = DispatchQueue(label: "dev.kitlangton.scrawl.helper.meter")
+  private let queue = DispatchQueue(label: "ai.codecaine.parley.helper.meter")
   private static let floor: Float = -50
   private static let release: Float = 0.035
 
@@ -906,7 +904,7 @@ struct SettingsView: View {
         item(.permissions)
         item(.agents)
       }
-      section("Annotator")
+      section("Parley")
       item(.about)
       Spacer()
     }
@@ -1008,9 +1006,9 @@ struct SettingsView: View {
         }
       }
       if state.login.needsApproval {
-        SettingsCaption(text: "Allow Annotator in System Settings › General › Login Items.")
+        SettingsCaption(text: "Allow Parley in System Settings › General › Login Items.")
       } else if !state.login.available {
-        SettingsCaption(text: "Launch at login works in the installed Annotator.app.")
+        SettingsCaption(text: "Launch at login works in the installed Parley.app.")
       }
     }
   }
@@ -1188,7 +1186,7 @@ struct SettingsView: View {
     let optional = state.permissions.filter { !$0.required }
     return VStack(spacing: 0) {
       SettingsGroup { permissionRows(required) }
-      SettingsCaption(text: "Annotator needs these three to record.")
+      SettingsCaption(text: "Parley needs these three to record.")
       SettingsHeader("When you use them")
       SettingsGroup { permissionRows(optional) }
     }
@@ -1231,7 +1229,7 @@ struct SettingsView: View {
         .animation(SettingsMotion.state, value: cli)
       SettingsHeader("Agent skill")
       SettingsGroup { CopyLine(text: state.skillCommand) }
-      SettingsCaption(text: "Run it in a terminal. It teaches Claude Code, OpenCode, Codex and other agents to read your captures and use scrawl.")
+      SettingsCaption(text: "Run it in a terminal. It teaches Claude Code, OpenCode, Codex and other agents to read your captures and use parley.")
     }
   }
 
@@ -1244,23 +1242,17 @@ struct SettingsView: View {
             Image(nsImage: icon).resizable().interpolation(.high).frame(width: 40, height: 40)
           }
           VStack(alignment: .leading, spacing: 1) {
-            Text("Annotator").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.text)
+            Text("Parley").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.text)
             Text("Version \(state.version)").font(.system(size: 12).monospacedDigit()).foregroundStyle(theme.secondary)
           }
           Spacer()
-          // Annotator.app ships without Sparkle, so the button shows only where updates work.
-          if state.updates {
-            SettingsButton(title: "Check for Updates…") { model.act("check-for-updates") }
-          }
         }
         .padding(.horizontal, 12)
         .frame(height: 64)
       }
       SettingsHeader("Links")
       SettingsGroup {
-        link("Website", "scrawl.kitlangton.com", "https://scrawl.kitlangton.com")
-        SettingsSeparator()
-        link("Source", "github.com/kitlangton/scrawl", "https://github.com/kitlangton/scrawl")
+        link("Source", "github.com/Codecaine-AI/annotator", "https://github.com/Codecaine-AI/annotator")
         SettingsSeparator()
         SettingsRow(title: "Welcome tour") {
           SettingsButton(title: "Show") { model.act("tour") }
@@ -1330,7 +1322,7 @@ struct PermissionLine: View {
       Spacer(minLength: 8)
       ZStack(alignment: .trailing) {
         if row.granted && row.relaunch {
-          SettingsButton(title: "Reopen Annotator") { model.act("reopen") }
+          SettingsButton(title: "Reopen Parley") { model.act("reopen") }
         } else if row.granted {
           HStack(spacing: 5) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.positive)
@@ -1473,13 +1465,13 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       defer: false
     )
     // A toolbar makes the title bar as tall as the pane titles, so the traffic lights share their line.
-    let toolbar = NSToolbar(identifier: "scrawl-settings")
+    let toolbar = NSToolbar(identifier: "parley-settings")
     toolbar.showsBaselineSeparator = false
     window.toolbar = toolbar
     window.toolbarStyle = .unified
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
-    window.title = "Annotator Settings"
+    window.title = "Parley Settings"
     window.isMovableByWindowBackground = true
     window.isReleasedWhenClosed = false
     window.delegate = self
@@ -1738,7 +1730,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var languageUnsupported = ready
     languageUnsupported.transcriber.appleLocale = "xx-XX"
     var command = base
-    command.transcriber = SettingsTranscriber(engine: "command", command: "whisper-scrawl")
+    command.transcriber = SettingsTranscriber(engine: "command", command: "whisper-parley")
     var deepgram = base
     deepgram.transcriber = SettingsTranscriber(engine: "deepgram")
     var deepgramFallback = base
@@ -1748,28 +1740,26 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     missing.permissions[0].relaunch = true
     missing.permissions[2].status = "not-determined"
     missing.permissions[2].requested = true
-    var noUpdates = base
-    noUpdates.updates = false
     var storageCustom = base
-    storageCustom.capturesDir = SettingsCapturesDir(path: "~/Documents/Annotator Captures", custom: true)
+    storageCustom.capturesDir = SettingsCapturesDir(path: "~/Documents/Parley Captures", custom: true)
     var cliInstalled = base
     cliInstalled.commandLine = SettingsCommandLine(
-      path: "/opt/homebrew/bin/scrawl", button: "uninstall",
-      caption: "Agents and your terminal can run scrawl to read captures, zoom into a moment and export video.")
+      path: "/opt/homebrew/bin/parley", button: "uninstall",
+      caption: "Agents and your terminal can run parley to read captures, zoom into a moment and export video.")
     var cliLocal = base
     cliLocal.commandLine = SettingsCommandLine(
-      path: "~/.local/bin/scrawl", button: "uninstall",
-      caption: "If your shell can't find scrawl, add ~/.local/bin to your PATH.")
+      path: "~/.local/bin/parley", button: "uninstall",
+      caption: "If your shell can't find parley, add ~/.local/bin to your PATH.")
     var cliHomebrew = base
     cliHomebrew.commandLine = SettingsCommandLine(
-      path: "/opt/homebrew/bin/scrawl", button: nil,
-      caption: "Installed with Homebrew. Agents and your terminal can run scrawl to read captures, zoom into a moment and export video.")
+      path: "/opt/homebrew/bin/parley", button: nil,
+      caption: "Installed with Homebrew. Agents and your terminal can run parley to read captures, zoom into a moment and export video.")
     var cliTaken = base
     cliTaken.commandLine = SettingsCommandLine(
-      button: nil, caption: "/usr/local/bin/scrawl is another program, so Annotator leaves it alone.", error: true)
+      button: nil, caption: "/usr/local/bin/parley is another program, so Parley leaves it alone.", error: true)
     var cliDev = base
     cliDev.commandLine = SettingsCommandLine(
-      enabled: false, caption: "The command-line tool works in the installed Annotator.app.")
+      enabled: false, caption: "The command-line tool works in the installed Parley.app.")
     var micChosen = base
     micChosen.microphone = SettingsMicrophone(selected: devices[1].id, value: "Shure MV7", options: micOptions, note: nil, meter: devices[1].id)
     var micMissing = base
@@ -1827,7 +1817,6 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       ("agents-taken", .agents, cliTaken),
       ("agents-dev", .agents, cliDev),
       ("about", .about, base),
-      ("about-dev", .about, noUpdates),
     ]
     var index = 0
     for scheme in [ColorScheme.dark, .light] {

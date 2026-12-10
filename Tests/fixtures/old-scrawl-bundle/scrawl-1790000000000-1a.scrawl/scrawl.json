@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "scrawl-1790000000000-1a",
+  "createdAtMs": 1790000000000,
+  "durationMs": 7000,
+  "target": {
+    "mode": "display",
+    "displayId": 1,
+    "frame": { "x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0, "scale": 1.0 }
+  },
+  "transcript": { "source": "none", "text": "", "segments": [] },
+  "strokes": [],
+  "marks": [],
+  "events": [],
+  "keyframes": [
+    { "index": 0, "t": 0, "reason": "initial", "file": "frames/frame-000.png", "event": "" }
+  ],
+  "contactSheet": "contact-sheet.png",
+  "destination": { "session": "ses_madebeforetherename", "title": "Old", "via": "sdk" }
+}
