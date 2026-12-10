@@ -7,6 +7,8 @@
 //! - `screen`: one PNG of one window, by ScreenCaptureKit.
 //! - `hotkeys`: the one registry of Parley's Carbon chords (Annotate's Record, Capture).
 //! - `log`: the log file.
+//! - `t3code`: T3 Code in front with the focus in a thread's composer, the seam where Capture
+//!   hands a new thread to a dictation.
 
 pub mod ax;
 pub mod hotkeys;
@@ -14,3 +16,4 @@ pub mod log;
 pub mod privacy;
 pub mod screen;
 pub mod speech;
+pub mod t3code;

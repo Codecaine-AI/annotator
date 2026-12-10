@@ -106,3 +106,33 @@ pub(crate) fn manual_accessibility(app: &Owned) -> Option<bool> {
         .downcast::<CFBoolean>()
         .map(bool::from)
 }
+
+/// How long an Electron app gets to build its tree once it is turned on.
+const ELECTRON_WAKE: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// Turns an Electron app's tree on for one read when it was off, and off again when dropped, so
+/// the app is left as it was found. Any other app is not touched.
+pub(crate) struct ElectronSwitch<'a> {
+    app: &'a Owned,
+    set: bool,
+}
+
+impl<'a> ElectronSwitch<'a> {
+    pub(crate) fn on(pid: i32, app: &'a Owned) -> Self {
+        let set = objc2::rc::autoreleasepool(|_| is_electron(pid))
+            && manual_accessibility(app) == Some(false);
+        if set {
+            set_manual_accessibility(app.0, true);
+            std::thread::sleep(ELECTRON_WAKE);
+        }
+        Self { app, set }
+    }
+}
+
+impl Drop for ElectronSwitch<'_> {
+    fn drop(&mut self) {
+        if self.set {
+            set_manual_accessibility(self.app.0, false);
+        }
+    }
+}

@@ -160,49 +160,17 @@ pub use mac::read;
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use super::{WindowRead, candidates, choose, may_hold_sheet, not_a_window, selected_text};
     use crate::shared::ax::tree::{AXUIElementCreateApplication, MacTree, Owned};
     use crate::shared::ax::walk::{LIMITS, find_window, walk};
-    use crate::shared::ax::window::{
-        AppWindows, is_electron, manual_accessibility, set_manual_accessibility, window_id,
-    };
+    use crate::shared::ax::window::{AppWindows, ElectronSwitch, window_id};
     use crate::shared::privacy::Tree;
     use crate::shared::screen::RawWindow;
 
     /// Each Accessibility message gives up after this.
     const MESSAGE_TIMEOUT_S: f32 = 0.25;
-    /// How long an Electron app gets to build its tree once it is turned on.
-    const ELECTRON_WAKE: Duration = Duration::from_millis(400);
-
-    /// Turns an Electron app's tree on for one read when it was off, and off again when
-    /// dropped, so the app is left as it was found. Any other app is not touched.
-    struct ElectronSwitch<'a> {
-        app: &'a Owned,
-        set: bool,
-    }
-
-    impl<'a> ElectronSwitch<'a> {
-        fn on(pid: i32, app: &'a Owned) -> Self {
-            let set = objc2::rc::autoreleasepool(|_| is_electron(pid))
-                && manual_accessibility(app) == Some(false);
-            if set {
-                set_manual_accessibility(app.0, true);
-                std::thread::sleep(ELECTRON_WAKE);
-            }
-            Self { app, set }
-        }
-    }
-
-    impl Drop for ElectronSwitch<'_> {
-        fn drop(&mut self) {
-            if self.set {
-                set_manual_accessibility(self.app.0, false);
-            }
-        }
-    }
-
     /// Reads the front window of the app `pid` from the window list `raw` (front to back):
     /// title, document, outline and selection, within `LIMITS.deadline` after the Electron
     /// wait.
