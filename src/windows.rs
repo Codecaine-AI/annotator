@@ -126,25 +126,7 @@ fn round4(v: f64) -> f32 {
     ((v * 10_000.0).round() / 10_000.0) as f32
 }
 
-/// One window as the window server reported it, in global points.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RawWindow {
-    pub id: u32,
-    pub pid: i32,
-    pub owner: String,
-    pub title: String,
-    pub bounds: [f64; 4],
-    pub layer: i32,
-    pub alpha: f64,
-}
-
-/// What the log needs to know about a window's app.
-#[derive(Clone, Debug, PartialEq)]
-pub struct AppMeta {
-    pub bundle_id: Option<String>,
-    /// A Dock app (`NSApplicationActivationPolicyRegular`), not an agent or overlay.
-    pub regular: bool,
-}
+pub use crate::shared::screen::{AppMeta, RawWindow, app_meta_of, raw_windows};
 
 /// Keeps normal windows (plus regular apps' panels and menus), the menu bar and the Dock that
 /// overlap the capture, converts them to capture points and marks the frontmost app's first
@@ -192,7 +174,7 @@ pub fn filter_windows(
             id: w.id,
             app: w.owner.clone(),
             // Titles go through the privacy policy: no URL query, none for a password manager.
-            title: crate::privacy::window_title(meta.bundle_id.as_deref(), &w.title),
+            title: crate::shared::privacy::window_title(meta.bundle_id.as_deref(), &w.title),
             bundle_id: meta.bundle_id,
             regular: meta.regular,
             bounds: [
@@ -336,91 +318,6 @@ pub fn press_goes_to(
         None => false,
         Some(front) if recorded(front) => true,
         Some(_) => pressed().is_some_and(|id| raw.iter().any(|w| w.id == id && recorded(w))),
-    }
-}
-
-/// Reads the on-screen window list (front to back) from the window server.
-pub fn raw_windows() -> Vec<RawWindow> {
-    use core_foundation::base::{CFType, TCFType};
-    use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
-    use core_foundation::number::CFNumber;
-    use core_foundation::string::CFString;
-    use core_graphics::window::{
-        copy_window_info, kCGNullWindowID, kCGWindowListExcludeDesktopElements,
-        kCGWindowListOptionOnScreenOnly,
-    };
-
-    let Some(list) = copy_window_info(
-        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
-        kCGNullWindowID,
-    ) else {
-        return Vec::new();
-    };
-    let key = CFString::from_static_string;
-    let (k_number, k_pid, k_owner, k_name, k_layer, k_alpha, k_bounds) = (
-        key("kCGWindowNumber"),
-        key("kCGWindowOwnerPID"),
-        key("kCGWindowOwnerName"),
-        key("kCGWindowName"),
-        key("kCGWindowLayer"),
-        key("kCGWindowAlpha"),
-        key("kCGWindowBounds"),
-    );
-    let (k_x, k_y, k_w, k_h) = (key("X"), key("Y"), key("Width"), key("Height"));
-    let number = |dict: &CFDictionary<CFString, CFType>, k: &CFString| -> Option<f64> {
-        dict.find(k)?.downcast::<CFNumber>()?.to_f64()
-    };
-    let string = |dict: &CFDictionary<CFString, CFType>, k: &CFString| -> String {
-        dict.find(k)
-            .and_then(|v| v.downcast::<CFString>())
-            .map(|s| s.to_string())
-            .unwrap_or_default()
-    };
-    let mut out = Vec::new();
-    for item in list.iter() {
-        let ptr = *item as CFDictionaryRef;
-        if ptr.is_null() {
-            continue;
-        }
-        let dict: CFDictionary<CFString, CFType> =
-            unsafe { CFDictionary::wrap_under_get_rule(ptr) };
-        let Some(bounds) = dict
-            .find(&k_bounds)
-            .and_then(|v| v.downcast::<CFDictionary>())
-        else {
-            continue;
-        };
-        let bounds: CFDictionary<CFString, CFType> =
-            unsafe { CFDictionary::wrap_under_get_rule(bounds.as_concrete_TypeRef()) };
-        out.push(RawWindow {
-            id: number(&dict, &k_number).unwrap_or(0.0) as u32,
-            pid: number(&dict, &k_pid).unwrap_or(0.0) as i32,
-            owner: string(&dict, &k_owner),
-            title: string(&dict, &k_name),
-            bounds: [
-                number(&bounds, &k_x).unwrap_or(0.0),
-                number(&bounds, &k_y).unwrap_or(0.0),
-                number(&bounds, &k_w).unwrap_or(0.0),
-                number(&bounds, &k_h).unwrap_or(0.0),
-            ],
-            layer: number(&dict, &k_layer).unwrap_or(0.0) as i32,
-            alpha: number(&dict, &k_alpha).unwrap_or(1.0),
-        });
-    }
-    out
-}
-
-pub(crate) fn app_meta_of(pid: i32) -> AppMeta {
-    use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication};
-    match NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
-        Some(app) => AppMeta {
-            bundle_id: app.bundleIdentifier().map(|b| b.to_string()),
-            regular: app.activationPolicy() == NSApplicationActivationPolicy::Regular,
-        },
-        None => AppMeta {
-            bundle_id: None,
-            regular: false,
-        },
     }
 }
 

@@ -500,6 +500,21 @@ pub enum Pres {
     Completed {
         label: String,
     },
+    /// A mode's short message with no capture to act on (Capture's "Sent to Intake"): the
+    /// mode's name and the text in the Completed lead, and ✕.
+    Message {
+        mode: BarMode,
+        label: String,
+        /// The mode failed: a red ✕ leads instead of the green check.
+        failed: bool,
+    },
+}
+
+impl Pres {
+    /// The text a `Message` lead shows: `Capture · Sent to Intake`.
+    pub fn message_text(mode: BarMode, label: &str) -> String {
+        format!("{} · {label}", mode.label())
+    }
 }
 
 impl Pres {
@@ -537,6 +552,7 @@ impl Pres {
                 },
             ) => ia == ib && ma.shows_record() == mb.shows_record(),
             (Self::Completed { label: a }, Self::Completed { label: b }) => a == b,
+            (Self::Message { .. }, Self::Message { .. }) => self == other,
             _ => false,
         }
     }
@@ -558,6 +574,7 @@ pub struct Metrics {
     pub paused: f32,
     /// The lead's mode names (`BarMode::label`).
     pub annotate: f32,
+    pub capture: f32,
     pub processing: f32,
     pub copy_image: f32,
     pub inspect: f32,
@@ -579,6 +596,7 @@ impl Default for Metrics {
             resume: 51.0,
             paused: 46.0,
             annotate: 58.0,
+            capture: 52.0,
             processing: 78.0,
             copy_image: 66.0,
             inspect: 47.0,
@@ -602,6 +620,7 @@ impl Metrics {
     pub fn bar_mode(&self, mode: BarMode) -> f32 {
         match mode {
             BarMode::Annotate => self.annotate,
+            BarMode::Capture => self.capture,
         }
     }
 
@@ -785,6 +804,11 @@ pub fn layout_of(
         Pres::Processing => {
             let w = CHIP_H + 6.0 + m.processing + CHIP_PX;
             raw.push((ElemId::Processing, w, CHIP_CORE_ROUND, 0.0, false));
+        }
+        Pres::Message { .. } => {
+            let lead_w = CHIP_H + 8.0 + labels.completed + LEAD_TRAIL;
+            raw.push((ElemId::DoneLead, lead_w, CHIP_CORE_ROUND, 0.0, true));
+            raw.push((ElemId::Close, CHIP_H, CHIP_CORE_ROUND, 0.0, true));
         }
         Pres::Completed { .. } => {
             let lead_w = CHIP_H + 8.0 + labels.completed + LEAD_TRAIL;
@@ -1220,7 +1244,10 @@ impl PillModel {
         self.labels = labels;
         if changed
             && self.pres == *next
-            && matches!(next, Pres::Completed { .. } | Pres::Recording { .. })
+            && matches!(
+                next,
+                Pres::Completed { .. } | Pres::Message { .. } | Pres::Recording { .. }
+            )
         {
             self.apply_geometry();
         }
@@ -1697,7 +1724,10 @@ impl PillModel {
             t: self.t,
             shape,
             ghost,
-            is_completed: matches!(self.geo_pres, Pres::Completed { .. }),
+            is_completed: matches!(
+                self.geo_pres,
+                Pres::Completed { .. } | Pres::Message { failed: false, .. }
+            ),
             content_blur: max_blur,
             content_alpha: max_alpha,
             elems,

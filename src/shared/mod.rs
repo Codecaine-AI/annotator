@@ -1,0 +1,15 @@
+//! What more than one Parley mode uses. Annotate (`crate::capture`, `crate::appshot`,
+//! `crate::ax`) and Capture (`crate::features::capture`) both build on these, and nothing here
+//! reaches into a mode.
+//!
+//! - `ax`: the Accessibility tree, a window's outline, the selected text and a browser's URL.
+//! - `privacy`: what may be read and kept: sensitive apps, field rules, key masks, URLs.
+//! - `screen`: one PNG of one window, by ScreenCaptureKit.
+//! - `hotkeys`: the one registry of Parley's Carbon chords (Annotate's Record, Capture).
+//! - `log`: the log file.
+
+pub mod ax;
+pub mod hotkeys;
+pub mod log;
+pub mod privacy;
+pub mod screen;

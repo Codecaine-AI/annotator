@@ -3,7 +3,7 @@
 //! walker reads the captured window's Accessibility tree at the start, when the top window or
 //! its title changes, 300 ms after a click or a mark, and when the picture changes. Each shot
 //! holds the app, the window title, the URL without its query, and a capped text outline of the
-//! window (`button "Save"`). What may be read and kept is `crate::privacy`'s to say.
+//! window (`button "Save"`). What may be read and kept is `crate::shared::privacy`'s to say.
 //!
 //! Shots are written to `appshots/.spool/` in the bundle folder as they are taken. When the
 //! capture finishes they become `appshots/shot-NN.json` and `appshots/timeline.json`, and each
@@ -22,7 +22,9 @@ use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{CaptureMode, Keyframe, TargetFrame};
-use crate::privacy::Tree;
+use crate::shared::ax::walk::{LIMITS, Miss, Outline, find_window, walk, window_url};
+#[cfg(test)]
+use crate::shared::ax::walk::{Limits, Windows};
 use crate::windows::WindowSnapshot;
 
 /// The folder of a bundle that holds its shots.
@@ -41,273 +43,6 @@ const SCENE_GAP: Duration = Duration::from_secs(2);
 const SPOOL_CAP: u64 = 32 * 1024 * 1024;
 /// A keyframe takes a shot at most this far from it.
 const MATCH_MS: u64 = 3_000;
-
-/// How far one walk goes.
-#[derive(Clone, Copy, Debug)]
-pub struct Limits {
-    pub depth: usize,
-    pub nodes: usize,
-    pub bytes: usize,
-    pub deadline: Duration,
-}
-
-pub const LIMITS: Limits = Limits {
-    depth: 12,
-    nodes: 1_500,
-    bytes: 64 * 1024,
-    deadline: Duration::from_millis(1_500),
-};
-
-/// A window's text outline.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Outline {
-    /// One element per line, indented two spaces per level.
-    pub lines: Vec<String>,
-    pub nodes: usize,
-    /// The cap that cut the walk (`depth`, `nodes`, `bytes`) or `timeout`.
-    pub truncated: Option<&'static str>,
-    /// The `AXURL` of each web area met, in order.
-    pub urls: Vec<String>,
-}
-
-/// `AXStaticText` → `static text`.
-pub fn role_name(role: &str) -> String {
-    let mut name = String::new();
-    for c in role.strip_prefix("AX").unwrap_or(role).chars() {
-        if c.is_uppercase() && !name.is_empty() {
-            name.push(' ');
-        }
-        name.extend(c.to_lowercase());
-    }
-    if name.is_empty() {
-        "element".into()
-    } else {
-        name
-    }
-}
-
-/// `button "Save" #save`: one element as a line of the outline.
-fn line(node: &crate::privacy::Node, depth: usize) -> String {
-    let role = if node.subrole == "AXSecureTextField" {
-        "secure text field".to_owned()
-    } else {
-        role_name(&node.role)
-    };
-    let mut out = format!("{}{role}", "  ".repeat(depth));
-    let label = node
-        .value
-        .as_ref()
-        .or(node.title.as_ref())
-        .or(node.description.as_ref());
-    if let Some(label) = label {
-        out.push_str(&format!(" \"{label}\""));
-    }
-    if let Some(id) = &node.identifier {
-        out.push_str(&format!(" #{id}"));
-    }
-    out
-}
-
-/// Walks the tree under `root` in document order. It reads each element's role and subrole
-/// first, then its names, and its value only where `crate::privacy` allows (`privacy::read`);
-/// nothing under an input is read. `stop` is checked before every read: when it fires the
-/// outline keeps what it has and says `timeout`.
-pub fn walk<T: Tree>(
-    tree: &T,
-    root: &T::Element,
-    limits: &Limits,
-    stop: &dyn Fn() -> bool,
-) -> Outline {
-    let mut out = Outline::default();
-    let mut bytes = 0;
-    let mut visited = HashSet::new();
-    let mut stack = vec![(root.clone(), 0_usize)];
-    while let Some((element, depth)) = stack.pop() {
-        if !visited.insert(tree.key(&element)) {
-            continue;
-        }
-        if out.nodes >= limits.nodes {
-            out.truncated = Some("nodes");
-            break;
-        }
-        if stop() {
-            out.truncated = Some("timeout");
-            break;
-        }
-        let role = tree.string(&element, "AXRole").unwrap_or_default();
-        if stop() {
-            out.truncated = Some("timeout");
-            break;
-        }
-        let subrole = tree.string(&element, "AXSubrole").unwrap_or_default();
-        let Some((node, descend)) = crate::privacy::read(tree, &element, &role, &subrole, stop)
-        else {
-            out.truncated = Some("timeout");
-            break;
-        };
-        let text = line(&node, depth);
-        if bytes + text.len() + 1 > limits.bytes {
-            out.truncated = Some("bytes");
-            break;
-        }
-        bytes += text.len() + 1;
-        out.lines.push(text);
-        out.nodes += 1;
-        if role == "AXWebArea" {
-            if stop() {
-                out.truncated = Some("timeout");
-                break;
-            }
-            out.urls.extend(tree.url(&element, "AXURL"));
-        }
-        if !descend {
-            continue;
-        }
-        if stop() {
-            out.truncated = Some("timeout");
-            break;
-        }
-        let children = tree.children(&element);
-        if depth >= limits.depth {
-            if !children.is_empty() {
-                out.truncated = Some("depth");
-            }
-            continue;
-        }
-        stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
-    }
-    out
-}
-
-/// The URL a window shows: the web area's `AXURL` that is the window's `AXDocument`, else
-/// `AXDocument`, else the first web area's URL (a browser that names no document).
-pub fn window_url(document: Option<&str>, web_areas: &[String]) -> Option<String> {
-    let bare = |url: &str| url.split('#').next().unwrap_or(url).to_owned();
-    document
-        .and_then(|document| web_areas.iter().find(|url| bare(url) == bare(document)))
-        .map(String::as_str)
-        .or(document)
-        .or(web_areas.first().map(String::as_str))
-        .map(str::to_owned)
-}
-
-/// An app's Accessibility windows, as finding the captured one asks for them. The real one
-/// talks to the Accessibility API (`mac::AppWindows`); tests use a fake.
-pub trait Windows {
-    type Window;
-    /// The app's `AXWindows`.
-    fn windows(&self) -> Vec<Self::Window>;
-    /// The window server's id of a window, when the app's element gives it.
-    fn id(&self, window: &Self::Window) -> Option<u32>;
-    /// `AXPosition` or `AXSize` of a window.
-    fn pair(&self, window: &Self::Window, attribute: &'static str) -> Option<[f64; 2]>;
-    /// A window's `AXTitle`.
-    fn title(&self, window: &Self::Window) -> Option<String>;
-}
-
-/// Without its id, an app's only window is the captured one when its position and size are
-/// this close to the window server's.
-const WINDOW_SLOP_PT: f64 = 2.0;
-
-/// Why a window has no shot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Miss {
-    /// None of the app's Accessibility windows has the captured window's id.
-    NoWindow,
-    /// The app's windows do not give their ids, and it has more than one: nothing proves
-    /// which of them is the captured one.
-    NoId,
-    /// The app's only window gives no id and is not where the captured one is.
-    OtherPlace,
-    /// The app's only window gives no id and has another title.
-    OtherTitle,
-    /// The walk's time ran out, or the capture no longer wants the shot.
-    Stopped,
-}
-
-impl Miss {
-    /// For the log.
-    pub fn reason(self) -> &'static str {
-        match self {
-            Self::NoWindow => "none of the app's Accessibility windows has its id",
-            Self::NoId => "the app's Accessibility windows give no window id",
-            Self::OtherPlace => "the app's one window gives no id and is at another place",
-            Self::OtherTitle => "the app's one window gives no id and has another title",
-            Self::Stopped => "the app did not show its windows in time",
-        }
-    }
-}
-
-/// The Accessibility window of the captured window: the one of the app's windows that gives
-/// the window server's `id`. Nothing else proves it. A window's place and title do not: the
-/// captured window may have moved or closed since the window server was asked, and another
-/// window of the app may be at its old place with a title that begins the same.
-///
-/// When a window gives no id, the place and title are taken as proof only if it is the app's
-/// one window: it must be at `bounds` (global points, within `WINDOW_SLOP_PT`), and its
-/// `AXTitle` must be `title`, begin with it or the other way round (a browser's Accessibility
-/// title is the window's title and more), or be missing on either side.
-///
-/// There is no second guess. Any other case is a `Miss` and no shot is taken: the app's
-/// focused window may be another window than the captured one, and a shot must never carry a
-/// window id that its tree is not of.
-///
-/// `stop` is checked before every question to the app, as `walk` does: an app that hangs
-/// costs the walk's one deadline, not a timeout per window.
-pub fn find_window<W: Windows>(
-    app: &W,
-    id: u32,
-    bounds: [f64; 4],
-    title: &str,
-    stop: &dyn Fn() -> bool,
-) -> Result<W::Window, Miss> {
-    let ask = || if stop() { Err(Miss::Stopped) } else { Ok(()) };
-    ask()?;
-    let mut windows = app.windows();
-    let mut without_id = 0;
-    for at in 0..windows.len() {
-        ask()?;
-        match app.id(&windows[at]) {
-            Some(own) if own == id => return Ok(windows.swap_remove(at)),
-            Some(_) => {}
-            None => without_id += 1,
-        }
-    }
-    if without_id == 0 {
-        return Err(Miss::NoWindow);
-    }
-    if windows.len() != 1 {
-        return Err(Miss::NoId);
-    }
-    let window = windows.remove(0);
-    let near = |a: f64, b: f64| (a - b).abs() <= WINDOW_SLOP_PT;
-    ask()?;
-    let at_place = app
-        .pair(&window, "AXPosition")
-        .is_some_and(|[x, y]| near(x, bounds[0]) && near(y, bounds[1]));
-    if !at_place {
-        return Err(Miss::OtherPlace);
-    }
-    ask()?;
-    let sized = app
-        .pair(&window, "AXSize")
-        .is_some_and(|[w, h]| near(w, bounds[2]) && near(h, bounds[3]));
-    if !sized {
-        return Err(Miss::OtherPlace);
-    }
-    let title = title.trim();
-    if !title.is_empty() {
-        ask()?;
-        let other = app.title(&window).is_some_and(|own| {
-            let own = own.trim();
-            !own.starts_with(title) && !title.starts_with(own)
-        });
-        if other {
-            return Err(Miss::OtherTitle);
-        }
-    }
-    Ok(window)
-}
 
 /// One state of one window, as stored in `appshots/shot-NN.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -364,22 +99,22 @@ pub fn shot_of(
     outline: Outline,
 ) -> Shot {
     let mut shot = Shot {
-        app: crate::privacy::text(app).unwrap_or_default(),
+        app: crate::shared::privacy::text(app).unwrap_or_default(),
         bundle_id: bundle_id.map(str::to_owned),
         window_id,
         ..Shot::default()
     };
-    if crate::privacy::is_sensitive_app(bundle_id) {
+    if crate::shared::privacy::is_sensitive_app(bundle_id) {
         shot.withheld = Some("sensitive app".into());
         return shot;
     }
-    shot.title = crate::privacy::window_title(bundle_id, title);
+    shot.title = crate::shared::privacy::window_title(bundle_id, title);
     let url = window_url(document, &outline.urls);
-    shot.url = url.as_deref().and_then(crate::privacy::url);
+    shot.url = url.as_deref().and_then(crate::shared::privacy::url);
     let internal = document
         .into_iter()
         .chain(outline.urls.iter().map(String::as_str))
-        .any(crate::privacy::is_internal_url);
+        .any(crate::shared::privacy::is_internal_url);
     if internal {
         shot.withheld = Some("browser page".into());
         return shot;
@@ -1351,38 +1086,23 @@ mod mac {
     use std::collections::HashMap;
     use std::time::Instant;
 
-    use core_foundation::base::{CFType, CFTypeRef, TCFType};
-    use core_foundation::boolean::CFBoolean;
-    use core_foundation::string::{CFString, CFStringRef};
-
-    use super::{LIMITS, Miss, Session, Taken, Taker, Windows, find_window, shot_of, walk};
-    use crate::ax::{AXUIElementCreateApplication, AxElement, MacTree, Owned};
+    use super::{LIMITS, Miss, Session, Taken, Taker, find_window, shot_of, walk};
+    #[cfg(test)]
+    use super::Windows;
+    use crate::shared::privacy::Tree;
+    use crate::shared::ax::tree::{AXUIElementCreateApplication, MacTree, Owned};
+    use crate::shared::ax::window::{
+        AppWindows, is_electron, manual_accessibility, set_manual_accessibility,
+    };
+    #[cfg(test)]
+    use crate::shared::ax::window::{AX_VALUE_CG_POINT, AX_VALUE_CG_SIZE, pair};
     use crate::model::CaptureMode;
-    use crate::privacy::Tree;
     use crate::windows::{AppMeta, RawWindow};
 
     /// Each Accessibility message of a walk gives up after this.
     const MESSAGE_TIMEOUT_S: f32 = 0.25;
     /// A tree this small right after Electron's accessibility was turned on isn't built yet.
     const EMPTY_TREE_NODES: usize = 3;
-
-    const AX_VALUE_CG_POINT: u32 = 1;
-    const AX_VALUE_CG_SIZE: u32 = 2;
-
-    #[link(name = "ApplicationServices", kind = "framework")]
-    unsafe extern "C" {
-        fn AXUIElementSetAttributeValue(
-            element: AxElement,
-            attribute: CFStringRef,
-            value: CFTypeRef,
-        ) -> i32;
-        fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut std::ffi::c_void) -> bool;
-        fn AXValueGetTypeID() -> usize;
-        /// Private, and what window managers use: the window server's id (`CGWindowID`) of an
-        /// Accessibility window. An error for an element that is no window, and for the apps
-        /// that give none.
-        fn _AXUIElementGetWindow(element: AxElement, id: *mut u32) -> i32;
-    }
 
     /// Whether Parley turned an Electron app's accessibility tree on.
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1402,74 +1122,6 @@ mod mac {
         missed: Option<(u32, Miss)>,
     }
 
-    /// A point or size attribute (`AXPosition`, `AXSize`) as two numbers.
-    fn pair(element: &Owned, name: &'static str, kind: u32) -> Option<[f64; 2]> {
-        let value = crate::ax::attribute(element.0, name)?;
-        if unsafe { core_foundation::base::CFGetTypeID(value.0) } != unsafe { AXValueGetTypeID() } {
-            return None;
-        }
-        let mut out = [0.0_f64; 2];
-        unsafe { AXValueGetValue(value.0, kind, out.as_mut_ptr().cast()) }.then_some(out)
-    }
-
-    /// An app's Accessibility windows (`find_window`): each gives the window server's id it
-    /// is known by, which is how a captured window finds its Accessibility element.
-    struct AppWindows<'a> {
-        tree: &'a MacTree,
-        app: &'a Owned,
-    }
-
-    impl Windows for AppWindows<'_> {
-        type Window = Owned;
-
-        fn windows(&self) -> Vec<Owned> {
-            self.tree.elements(self.app, "AXWindows")
-        }
-
-        fn id(&self, window: &Owned) -> Option<u32> {
-            let mut id = 0_u32;
-            let error = unsafe { _AXUIElementGetWindow(window.0, &mut id) };
-            (error == 0 && id != 0).then_some(id)
-        }
-
-        fn pair(&self, window: &Owned, attribute: &'static str) -> Option<[f64; 2]> {
-            let kind = if attribute == "AXPosition" {
-                AX_VALUE_CG_POINT
-            } else {
-                AX_VALUE_CG_SIZE
-            };
-            pair(window, attribute, kind)
-        }
-
-        fn title(&self, window: &Owned) -> Option<String> {
-            self.tree.string(window, "AXTitle")
-        }
-    }
-
-    fn is_electron(pid: i32) -> bool {
-        use objc2_app_kit::NSRunningApplication;
-        NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
-            .and_then(|app| app.bundleURL())
-            .and_then(|url| url.path())
-            .is_some_and(|path| {
-                std::path::Path::new(&path.to_string())
-                    .join("Contents/Frameworks/Electron Framework.framework")
-                    .exists()
-            })
-    }
-
-    fn set_manual_accessibility(app: AxElement, on: bool) {
-        let key = CFString::from_static_string("AXManualAccessibility");
-        let value = if on {
-            CFBoolean::true_value()
-        } else {
-            CFBoolean::false_value()
-        };
-        unsafe {
-            AXUIElementSetAttributeValue(app, key.as_concrete_TypeRef(), value.as_CFTypeRef())
-        };
-    }
-
     impl MacTaker {
         /// An Electron app builds no Accessibility tree until asked. When its
         /// `AXManualAccessibility` reads false, sets it and returns true: the tree isn't there
@@ -1480,13 +1132,7 @@ mod mac {
                 return false;
             }
             let mut state = Electron::Leave;
-            if is_electron(pid)
-                && let Some(value) = crate::ax::attribute(app.0, "AXManualAccessibility")
-                && let Some(on) = unsafe { CFType::wrap_under_get_rule(value.0) }
-                    .downcast::<CFBoolean>()
-                    .map(bool::from)
-                && !on
-            {
+            if is_electron(pid) && manual_accessibility(app) == Some(false) {
                 set_manual_accessibility(app.0, true);
                 state = Electron::SetByUs;
             }
@@ -1557,7 +1203,7 @@ mod mac {
             ];
             let taken = |shot| Some(Taken { shot, pid, frame });
             // A password manager is never asked anything.
-            if crate::privacy::is_sensitive_app(bundle_id.as_deref()) {
+            if crate::shared::privacy::is_sensitive_app(bundle_id.as_deref()) {
                 return taken(shot_of(
                     &window.owner,
                     bundle_id.as_deref(),
@@ -1591,7 +1237,7 @@ mod mac {
                         self.missed = Some((window.id, miss));
                         crate::capture::parley_log(format!(
                             "App shot skipped: {} window {}: {}",
-                            crate::privacy::text(&window.owner).unwrap_or_default(),
+                            crate::shared::privacy::text(&window.owner).unwrap_or_default(),
                             window.id,
                             miss.reason()
                         ));
@@ -1614,7 +1260,7 @@ mod mac {
             };
             let outline = if document
                 .as_deref()
-                .is_some_and(crate::privacy::is_internal_url)
+                .is_some_and(crate::shared::privacy::is_internal_url)
             {
                 Default::default()
             } else {
@@ -1642,7 +1288,7 @@ mod mac {
                 if state == Electron::SetByUs {
                     let app = Owned(unsafe { AXUIElementCreateApplication(pid) });
                     unsafe {
-                        crate::ax::AXUIElementSetMessagingTimeout(app.0, MESSAGE_TIMEOUT_S);
+                        crate::shared::ax::tree::AXUIElementSetMessagingTimeout(app.0, MESSAGE_TIMEOUT_S);
                     }
                     set_manual_accessibility(app.0, false);
                 }
@@ -1817,7 +1463,7 @@ mod mac {
 mod tests {
     use super::*;
     use crate::model::ParleyBundle;
-    use crate::privacy::fake::FakeTree;
+    use crate::shared::privacy::fake::FakeTree;
 
     const MARKER: &str = "SECRET-MARKER";
 
@@ -1942,6 +1588,33 @@ mod tests {
             under_a_field || a_fields_value || a_links_value
         });
         assert!(!asked_for_a_secret, "{:?}", tree.reads.borrow());
+    }
+
+    #[test]
+    fn privacy_an_outline_skips_autofill_panels_and_popovers_and_keeps_the_rest_as_before() {
+        let (plain_tree, plain_window) = fixture();
+        let plain = walk(&plain_tree, &plain_window, &LIMITS, &never);
+        let (mut tree, window) = fixture();
+        let autofill = tree.add(
+            Some(window),
+            &[("AXRole", "AXGroup"), ("AXSubrole", "AXAutoFillPanel")],
+        );
+        let saved = tree.add(
+            Some(autofill),
+            &[("AXRole", "AXStaticText"), ("AXValue", "SECRET-MARKER-SAVED-LOGIN")],
+        );
+        let popover = tree.add(Some(window), &[("AXRole", "AXPopover")]);
+        let inner = tree.add(
+            Some(popover),
+            &[("AXRole", "AXStaticText"), ("AXValue", "SECRET-MARKER-CARD")],
+        );
+        let child_window = tree.add(Some(window), &[("AXRole", "AXWindow")]);
+        let outline = walk(&tree, &window, &LIMITS, &never);
+        assert_eq!(outline, plain);
+        for element in [autofill, saved, popover, inner, child_window] {
+            assert!(!tree.was_read(element, "AXValue"), "{element}");
+            assert!(!tree.was_read(element, "AXTitle"), "{element}");
+        }
     }
 
     #[test]

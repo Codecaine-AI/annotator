@@ -55,7 +55,13 @@ fn measure_labels(atlas: &mut GlyphAtlas, model: &mut PillModel, pres: &Pres) {
     let mut labels = model.labels;
     match pres {
         Pres::Completed { label } => {
+            atlas.lead_failed = false;
             labels.completed = atlas.update_completed(label).size_pt[0];
+        }
+        Pres::Message { mode, label, failed } => {
+            atlas.lead_failed = *failed;
+            let text = Pres::message_text(*mode, label);
+            labels.completed = atlas.update_completed(&text).size_pt[0];
         }
         Pres::Recording { keys, mode, .. } => {
             atlas.bar_mode = *mode;
@@ -929,7 +935,7 @@ impl PillRuntimeState {
             ElemId::Pause => PillAction::TogglePause,
             ElemId::Finish => PillAction::Finish,
             ElemId::Close => {
-                if matches!(self.model.pres, Pres::Completed { .. }) {
+                if matches!(self.model.pres, Pres::Completed { .. } | Pres::Message { .. }) {
                     PillAction::DismissCompleted
                 } else {
                     PillAction::Cancel
@@ -1627,13 +1633,13 @@ fn emit_elem_prims(
             );
         }
         ElemId::DoneLead => {
-            push_shape(
-                out,
-                [ox + 5.0, oy + 5.0, 22.0, 22.0],
-                11.0,
-                [0.412, 0.847, 0.624, 0.22],
-            );
-            let ic = atlas.icon(IconKind::Check);
+            let (icon, [r, g, b]) = if atlas.lead_failed {
+                (IconKind::Close, [1.0, 0.420, 0.408])
+            } else {
+                (IconKind::Check, [0.412, 0.847, 0.624])
+            };
+            push_shape(out, [ox + 5.0, oy + 5.0, 22.0, 22.0], 11.0, [r, g, b, 0.22]);
+            let ic = atlas.icon(icon);
             push_sprite(
                 out,
                 [
@@ -1643,7 +1649,7 @@ fn emit_elem_prims(
                     13.0,
                 ],
                 ic.uv,
-                [0.412, 0.847, 0.624, 1.0],
+                [r, g, b, 1.0],
             );
             let tx = atlas.completed_sprite;
             push_sprite(

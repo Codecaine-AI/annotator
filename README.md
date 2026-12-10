@@ -333,7 +333,7 @@ parley appshot [BUNDLE] [--frame N] [--json]
 - With `--frame N` it prints that keyframe's window as a text outline.
 - BUNDLE is a capture id, a path or `latest` (the default).
 
-Everything app state saves goes through one privacy policy (`src/privacy.rs`). It never stores:
+Everything app state saves goes through one privacy policy (`src/shared/privacy.rs`). It never stores:
 
 - what is typed in a text field, text area, search field or password field;
 - a URL's query, fragment or `user:password@` login;
@@ -361,6 +361,30 @@ Details are in `docs/10-system-design/40-app-state-and-privacy`.
 ![App shot CLI mockup](design/mockups/images/60-appshot.png)
 
 *`parley appshot` output and the App shots line (approved design mockup).*
+
+## Capture
+
+Press `⌥⇧C` (`⌃⌥C` in Parley Dev), or pick **Capture App Shot** in the menu bar menu, and
+Parley takes one app shot of the front window and sends it to the Knowledge server's Intake.
+T3 Code then comes to the front on the new intake thread. The bar says "Capture · Sent to
+Intake", or why it was not sent.
+
+- The app shot holds the app, bundle id, window title, the selected text (at most 8,000
+  characters), the browser tab's URL or the document's path, a text outline and a PNG of the
+  front window alone. Popovers and AutoFill panels are never in it.
+- A password manager (1Password, Bitwarden, Keychain Access, Passwords, LastPass) gives only
+  its app name: no title, selection, URL, outline or image.
+- Selected text in a text field, a search field or a secure field is left out. Keys and URL
+  queries are masked as everywhere else in app state.
+- A browser's URL needs the Automation grant for that browser. Without it the app shot has the
+  page's own address or none, and is still sent.
+- `shot.json` and `window.png` stay in `~/Library/Caches/<bundle id>/capture/` for 7 days,
+  also when the post fails.
+- The server is `"captureServer"` in the config, else `KS_API_URL` from the environment or
+  `~/.config/codecaine/env`, else `http://127.0.0.1:4870`. It is posted to
+  `POST /api/intakes` with trigger `appshot`. A server that does not answer is a message in the
+  bar, never an error at start.
+- The chord is stored as `shortcuts.capture` next to the Record shortcut.
 
 ## Sending captures of a dev site to its session
 

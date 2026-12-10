@@ -1,7 +1,7 @@
 //! What app state may keep. Every collector goes through here before it stores a string: the
 //! click and mark lookups (`crate::ax`), the window log and the capture's window title
 //! (`crate::windows`, `crate::capture`), dev-page events (`crate::page`) and app shots
-//! (`crate::appshot`).
+//! (`crate::appshot`), and Capture's app shot (`crate::features::capture`).
 //!
 //! The rules:
 //! - A value is kept only for static text. A text field, text area, combo box, search field or
@@ -20,6 +20,12 @@
 //!   the input's role and name. A secure field, or an element under one, gives no place
 //!   (`gives_place`), nor does a path where a failed read hides whether it has one
 //!   (`unsure_secure`).
+//!
+//! - Popovers and AutoFill panels are not part of a window (`is_popover`): an outline skips
+//!   them, and Capture reads no selection in one.
+//! - Capture's selection (`AXSelectedText`) is left out in a text field, a search field and a
+//!   secure field, or under one (`selection_allowed`). What is kept goes through the key masks
+//!   and the URL rule line by line, and is cut at `SELECTION_MAX_CHARS` (`selection`).
 //!
 //! Text an app shows as static text (a code in a message, say) is kept: it is on the keyframe
 //! image too.
@@ -602,6 +608,67 @@ impl UrlKey {
         hasher.write(whole.trim().as_bytes());
         Self(hasher.finish())
     }
+}
+
+/// The longest selection an app shot keeps.
+pub const SELECTION_MAX_CHARS: usize = 8_000;
+
+/// Whether an element is a popover, a menu, a help tag, a window inside another window, or an
+/// AutoFill panel: something that floats over a window and is not part of it. Safari shows its
+/// AutoFill list (saved logins, cards) as one; an outline or a selection never reads it.
+pub fn is_popover(role: &str, subrole: &str) -> bool {
+    matches!(role, "AXPopover" | "AXMenu" | "AXHelpTag" | "AXWindow")
+        || subrole.to_ascii_lowercase().contains("autofill")
+}
+
+/// The fields whose selection is left out: a text field (a combo box is one), a search field
+/// and a secure field, by role or subrole. What is selected in them is what was typed.
+fn hides_selection(role: &str, subrole: &str) -> bool {
+    is_secure(role, subrole)
+        || matches!(role, "AXTextField" | "AXSearchField" | "AXComboBox")
+        || subrole == "AXSearchField"
+}
+
+/// Whether the selected text of the element first in `chain` may be read: `chain` holds its
+/// `(role, subrole)`, then each ancestor's up to its window. Not in or under a text field, a
+/// search field or a secure field, nor in a popover or an AutoFill panel. Ask before the read,
+/// so a typed value never leaves its app.
+pub fn selection_allowed(chain: &[(String, String)]) -> bool {
+    !chain.is_empty()
+        && !chain.iter().enumerate().any(|(at, (role, subrole))| {
+            hides_selection(role, subrole)
+                || (at + 1 < chain.len() && is_popover(role, subrole))
+                || (at + 1 == chain.len() && role != "AXWindow")
+        })
+}
+
+/// A selection as an app shot may keep it: each line without the query, fragment and login of
+/// a URL in it (`bare_token`), keys of a listed shape masked (`mask_keys`), at most
+/// `SELECTION_MAX_CHARS`. Line breaks stay; runs of spaces become one. `None` when nothing is
+/// left.
+pub fn selection(raw: &str) -> Option<String> {
+    let lines: Vec<String> = raw
+        .lines()
+        .map(|line| {
+            line.split_whitespace()
+                .map(bare_token)
+                .filter(|token| !token.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    let joined = lines.join("\n");
+    let joined = joined.trim_matches('\n');
+    if joined.trim().is_empty() {
+        return None;
+    }
+    let masked = mask_keys(joined);
+    Some(if masked.chars().count() <= SELECTION_MAX_CHARS {
+        masked
+    } else {
+        let cut: String = masked.chars().take(SELECTION_MAX_CHARS - 1).collect();
+        format!("{}…", cut.trim_end())
+    })
 }
 
 /// A window's title as the window log and the capture's target may keep it: empty for a

@@ -34,6 +34,9 @@ use crate::onboarding::{Grants, Permission, Status};
 pub struct Shortcuts {
     pub record: ShortcutConfig,
     pub undo: ShortcutConfig,
+    /// Capture's chord (`shortcuts.capture`). Not a Settings row yet: nothing checks it
+    /// against the others, and a chord another app holds is only logged.
+    pub capture: ShortcutConfig,
     pub draw: DrawModifier,
     pub cancel: CancelKey,
 }
@@ -43,6 +46,7 @@ impl Default for Shortcuts {
         Self {
             record: ShortcutConfig::default_record(),
             undo: ShortcutConfig::default_undo(),
+            capture: ShortcutConfig::default_capture(),
             draw: DrawModifier::default(),
             cancel: CancelKey::default(),
         }
@@ -259,6 +263,7 @@ impl Shortcuts {
         match kind {
             ShortcutKind::Record => &self.record,
             ShortcutKind::Undo => &self.undo,
+            ShortcutKind::Capture => &self.capture,
         }
     }
 
@@ -266,6 +271,7 @@ impl Shortcuts {
         match kind {
             ShortcutKind::Record => self.record = cfg,
             ShortcutKind::Undo => self.undo = cfg,
+            ShortcutKind::Capture => self.capture = cfg,
         }
     }
 
@@ -363,7 +369,7 @@ impl Shortcuts {
         let config = read_json(path);
         let mut shortcuts = Self::default();
         let stored = config.get("shortcuts");
-        for kind in ShortcutKind::ALL {
+        for kind in ShortcutKind::STORED {
             let value = stored.and_then(|s| s.get(kind_key(kind)));
             if let Some(cfg) = value
                 .and_then(|v| serde_json::from_value::<Stored>(v.clone()).ok())
@@ -458,6 +464,7 @@ fn kind_key(kind: ShortcutKind) -> &'static str {
     match kind {
         ShortcutKind::Record => "record",
         ShortcutKind::Undo => "undo",
+        ShortcutKind::Capture => "capture",
     }
 }
 
