@@ -69,6 +69,7 @@ const PILL_WINDOW_W: f32 = 520.0;
 const PILL_WINDOW_H: f32 = 84.0;
 
 mod lab;
+mod tap_inputs;
 pub(crate) mod motion;
 
 pub use lab::{Options as LabOptions, Scene as LabScene, run as run_lab};
@@ -477,21 +478,6 @@ fn capture_presses() -> &'static (flume::Sender<()>, flume::Receiver<()>) {
     CAPTURE_PRESSES.get_or_init(flume::unbounded)
 }
 
-type DictateEdge = (
-    crate::shared::hotkeys::modifier::Edge,
-    crate::shared::hotkeys::modifier::PressMode,
-);
-
-/// Presses of the Dictate key, from the key tap's thread to the UI loop.
-static DICTATE_EDGES: std::sync::OnceLock<(
-    flume::Sender<DictateEdge>,
-    flume::Receiver<DictateEdge>,
-)> = std::sync::OnceLock::new();
-
-fn dictate_edges() -> &'static (flume::Sender<DictateEdge>, flume::Receiver<DictateEdge>) {
-    DICTATE_EDGES.get_or_init(flume::unbounded)
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum MenuAction {
     ToggleCapture,
@@ -896,6 +882,9 @@ pub struct ParleyCoordinator {
     dictate: crate::features::dictate::control::Controller,
     /// The dictation's microphone while it listens or is paused.
     dictation: Option<crate::features::dictate::Recording>,
+    /// `sync_tap_inputs` is applying the queue: a call from inside it does nothing, so no input
+    /// overtakes one queued before it.
+    applying_tap_inputs: bool,
     /// A local capture copied while its route is still being worked out; ✕ clears it,
     /// keeping the capture on the clipboard whatever the route says.
     routing: Option<PathBuf>,
@@ -988,6 +977,7 @@ impl ParleyCoordinator {
             capture_waiting: CaptureMessages::default(),
             dictate: Default::default(),
             dictation: None,
+            applying_tap_inputs: false,
             routing: None,
             inbox: crate::inbox::Inbox::load_default(),
             last_mode: SelectionMode::load_last_used(),
@@ -1082,15 +1072,6 @@ impl ParleyCoordinator {
             self.cancel_recording(cx);
             return;
         }
-        if self.is_dictating() {
-            // The same rule on the dictation's own clock: pause, then cancel.
-            for _ in presses {
-                let now_ms = self.dictation_ms();
-                let command = self.dictate.cancel_key(now_ms);
-                self.apply_dictate(command, cx);
-            }
-            return;
-        }
         for &at_ms in presses {
             let Some(rec) = self.active_recording.as_mut() else {
                 return;
@@ -1100,17 +1081,23 @@ impl ParleyCoordinator {
         }
     }
 
-    /// The cancel key went down `count` times with the held Dictate key. It pauses, then
-    /// cancels, a dictation (`pause::Session`), and is nothing to Annotate.
-    pub fn press_dictate_cancel(&mut self, count: u32, cx: &mut Context<Self>) {
-        if !self.is_dictating() {
+    /// Applies the key tap's queued inputs (`capture::TapInput`: Dictate key edges, the cancel
+    /// key, the capture shortcut) strictly in the order they happened (`tap_inputs::apply`).
+    /// The UI loop calls it each tick, and every other way into a dictation or into Annotate
+    /// taking the bar calls it first, so what came before is applied before.
+    pub fn sync_tap_inputs(&mut self, cx: &mut Context<Self>) {
+        if self.applying_tap_inputs {
             return;
         }
-        for _ in 0..count {
-            let now_ms = self.dictation_ms();
-            let command = self.dictate.cancel_key(now_ms);
-            self.apply_dictate(command, cx);
+        self.applying_tap_inputs = true;
+        loop {
+            let inputs = self.telemetry.take_inputs();
+            if inputs.is_empty() {
+                break;
+            }
+            tap_inputs::apply(inputs, &mut TapInputs { coord: self, cx });
         }
+        self.applying_tap_inputs = false;
     }
 
     /// Acts on what the recording's state machine decided.
@@ -2188,6 +2175,8 @@ impl ParleyCoordinator {
         cx: &mut Context<Self>,
     ) {
         use crate::native::pill::PillAction;
+        // A key pressed before the click is applied before it.
+        self.sync_tap_inputs(cx);
         if self.is_dictating() {
             use crate::features::dictate::control::Command;
             let now_ms = self.dictation_ms();
@@ -2741,6 +2730,7 @@ impl ParleyCoordinator {
 
     /// Opens the picker on `mode`, else on the mode the last recording used.
     fn open_picker(&mut self, mode: Option<SelectionMode>, cx: &mut Context<Self>) {
+        self.sync_tap_inputs(cx);
         if self.is_recording() || self.is_processing() {
             return;
         }
@@ -2886,6 +2876,7 @@ impl ParleyCoordinator {
     }
 
     pub fn start_recording_with_target(&mut self, target: TargetInfo, cx: &mut Context<Self>) {
+        self.sync_tap_inputs(cx);
         if self.is_recording() || self.is_processing() {
             return;
         }
@@ -3066,6 +3057,7 @@ impl ParleyCoordinator {
     /// window's on-screen rect is the capture target, so the laser, ink, pins and clicks over it
     /// normalize straight into phone-screen coordinates (kept current as the window moves).
     pub fn start_recording_iphone(&mut self, cx: &mut Context<Self>) {
+        self.sync_tap_inputs(cx);
         if self.is_recording() || self.is_processing() {
             return;
         }
@@ -6168,12 +6160,16 @@ pub fn run_app(
         crate::shared::hotkeys::set_handler(crate::shared::hotkeys::HotkeyKind::Capture, || {
             let _ = capture_presses().0.send(());
         });
-        crate::shared::hotkeys::set_edge_handler(
-            crate::shared::hotkeys::HotkeyKind::Dictate,
-            |edge, trigger| {
-                let _ = dictate_edges().0.send((edge, trigger.press));
-            },
-        );
+        {
+            // The Dictate key's edges join the key tap's one ordered queue (`TapInput`).
+            let queue = Arc::clone(&telemetry);
+            crate::shared::hotkeys::set_edge_handler(
+                crate::shared::hotkeys::HotkeyKind::Dictate,
+                move |edge, trigger| {
+                    queue.push_input(crate::capture::TapInput::DictateKey(edge, trigger.press));
+                },
+            );
+        }
         install_global_hotkeys(&telemetry);
         start_global_input_tap(Arc::clone(&telemetry));
         crate::retention::start();
@@ -6335,14 +6331,13 @@ pub fn run_app(
                         loop_coord.update(cx, |coord, cx| coord.capture_app_shot(cx));
                     }
 
-                    while let Ok((edge, press)) = dictate_edges().1.try_recv() {
-                        loop_coord.update(cx, |coord, cx| coord.dictate_key(edge, press, cx));
-                    }
+                    // Dictate key edges, the cancel key and the capture shortcut, in the order
+                    // the key tap saw them (`sync_tap_inputs`).
+                    loop_coord.update(cx, |coord, cx| coord.sync_tap_inputs(cx));
 
                     let mut should_open_pill = false;
                     while let Ok(ev) = ui_receiver.try_recv() {
                         loop_coord.update(cx, |coord, cx| match ev {
-                            LiveOverlayEvent::CaptureShortcut => coord.press_shortcut(cx),
                             LiveOverlayEvent::UndoStroke => {
                                 coord.undo_stroke(cx);
                             }
@@ -6383,20 +6378,10 @@ pub fn run_app(
                     motion::poll_tune();
                     if loop_coord.read(cx).shortcut.is_pending() {
                         loop_coord.update(cx, |coord, cx| coord.tick_shortcut(cx));
-                    } else {
-                        // The picker or the capsule may not have the keys (another app is
-                        // active), but the key tap sees the cancel key anyway: it closes the
-                        // picker, and pauses, resumes or cancels a recording.
-                        let presses = loop_coord.read(cx).telemetry.take_cancel_presses();
-                        if !presses.is_empty() {
-                            loop_coord.update(cx, |coord, cx| coord.press_cancel_key(&presses, cx));
-                        }
-                        // Esc with the held Dictate key (Right ⌃ + Esc): only a dictation takes it.
-                        let dictate = loop_coord.read(cx).telemetry.take_dictate_cancels();
-                        if dictate > 0 {
-                            loop_coord.update(cx, |coord, cx| coord.press_dictate_cancel(dictate, cx));
-                        }
                     }
+                    // The picker or the capsule may not have the keys (another app is active),
+                    // but the key tap sees the cancel key anyway: `sync_tap_inputs` closes the
+                    // picker, and pauses, resumes or cancels a recording or a dictation.
                     if loop_coord.read(cx).gate.is_pending() {
                         loop_coord.update(cx, |coord, _| coord.tick_gate());
                     }
@@ -6416,6 +6401,44 @@ pub fn run_app(
         })
         .detach();
     });
+}
+
+/// The coordinator as `tap_inputs::apply` drives it.
+struct TapInputs<'a, 'c> {
+    coord: &'a mut ParleyCoordinator,
+    cx: &'a mut Context<'c, ParleyCoordinator>,
+}
+
+impl tap_inputs::Target for TapInputs<'_, '_> {
+    fn dictating(&self) -> bool {
+        self.coord.is_dictating()
+    }
+
+    fn shortcut_pending(&self) -> bool {
+        self.coord.shortcut.is_pending()
+    }
+
+    fn dictate_key(
+        &mut self,
+        edge: crate::shared::hotkeys::modifier::Edge,
+        press: crate::shared::hotkeys::modifier::PressMode,
+    ) {
+        self.coord.dictate_key(edge, press, self.cx);
+    }
+
+    fn dictate_cancel(&mut self) {
+        let now_ms = self.coord.dictation_ms();
+        let command = self.coord.dictate.cancel_key(now_ms);
+        self.coord.apply_dictate(command, self.cx);
+    }
+
+    fn annotate_cancel(&mut self, at_ms: u64) {
+        self.coord.press_cancel_key(&[at_ms], self.cx);
+    }
+
+    fn capture_shortcut(&mut self) {
+        self.coord.press_shortcut(self.cx);
+    }
 }
 
 #[cfg(test)]
