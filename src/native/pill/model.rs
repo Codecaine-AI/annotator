@@ -14,17 +14,21 @@
 //!   across `Recording (chips) -> Selecting`) travel on a `0.24 s` zero-bounce spring with up to
 //!   `4 pt` blur in transit that clears before landing.
 
+pub use super::types::BarMode;
 pub use crate::live_audio::Rows;
 use crate::ui::SelectionMode;
 
-// ─── Geometry (pt in the fixed 640 × 84 panel) ──────────────────────────────────────────────
+// ─── Geometry (pt in the fixed `PANEL_W` × `PANEL_H` panel) ─────────────────────────────────
 
-pub const PANEL_W: f32 = 640.0;
+/// Wide enough for the recording bar with its mode name, waveform and four target chips.
+pub const PANEL_W: f32 = 720.0;
 /// Room for the capsule with the live words' row under it (`CAPTION_H`) and its shadow.
 pub const PANEL_H: f32 = 132.0;
+/// At the top position (`BarPosition::Top`): the panel's top this far below the screen's top.
 pub const PANEL_Y: f32 = 34.0;
 pub const CX: f32 = PANEL_W * 0.5;
-/// Top edge of the resting 40 pt capsule inside the 84 pt panel (vertical centre y = 42, screen y = 76).
+/// Top edge of the resting 40 pt capsule inside the panel (vertical centre y = 42). The capsule
+/// only grows down from here (the live words' row), at either bar position.
 pub const TOP: f32 = 22.0;
 pub const ISLAND_H: f32 = 40.0;
 pub const ISLAND_RADIUS: f32 = ISLAND_H * 0.5;
@@ -60,6 +64,16 @@ pub const CAPTION_INSET: f32 = 2.0;
 pub const CAPTION_PX: f32 = 14.0;
 pub const CAPTION_LINE: f32 = 17.0;
 pub const CAPTION_LINES: usize = 2;
+
+/// How far down the panel the capsule reaches without the live words' row, and with it.
+pub const REACH: f32 = TOP + ISLAND_H;
+pub const REACH_WORDS: f32 = TOP + ISLAND_H + CAPTION_H - ISLAND_INSET;
+/// At the bottom position (`BarPosition::Bottom`): the capsule's lowest edge sits this far
+/// above the Dock (the screen's visible frame).
+pub const BOTTOM_GAP: f32 = 12.0;
+
+/// The gap between the mode's name and the timer in the lead.
+pub const MODE_GAP: f32 = 7.0;
 
 /// Core cap radius of a 32 pt chip for clearance checks (3 pt inside the 16 pt chip pill and 7 pt
 /// inside the 20 pt outer capsule wall at rest, so at rest `d = 7 pt >= CLEAR + EDGE_BAND = 5 pt`).
@@ -450,14 +464,16 @@ impl ElemId {
     }
 }
 
-/// The keys the recording capsule shows after Pause or Resume, Cancel and Finish (`esc`,
-/// `esc esc`, `⌥⇧S`), as Settings › Shortcuts has them; an empty one shows no key.
+/// The keys the recording bar shows after Pause or Resume, Cancel and Finish, as Settings ›
+/// Shortcuts has them; an empty one shows no key. While it records: Pause `esc`, Finish the
+/// mode's shortcut. While paused: Resume the mode's shortcut, Cancel `esc`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keys {
-    /// The cancel key: one press pauses or resumes.
+    /// After Pause (the cancel key) or Resume (the mode's shortcut).
     pub pause: String,
-    /// The cancel key twice.
+    /// After Cancel: the cancel key while paused.
     pub cancel: String,
+    /// After Finish: the mode's shortcut while it records.
     pub finish: String,
 }
 
@@ -465,6 +481,8 @@ pub struct Keys {
 pub enum Pres {
     Hidden,
     Recording {
+        /// The mode that runs, named in the lead beside the timer.
+        mode: BarMode,
         chips: bool,
         has_iphone: bool,
         /// The waveform and the words' row (`live_audio`).
@@ -492,6 +510,7 @@ impl Pres {
             (Self::Hidden, Self::Hidden) | (Self::Processing, Self::Processing) => true,
             (
                 Self::Recording {
+                    mode: ma,
                     chips: a,
                     has_iphone: ia,
                     live: la,
@@ -499,13 +518,14 @@ impl Pres {
                     paused: pa,
                 },
                 Self::Recording {
+                    mode: mb,
                     chips: b,
                     has_iphone: ib,
                     live: lb,
                     keys: kb,
                     paused: pb,
                 },
-            ) => a == b && (ia == ib || !*a) && la == lb && ka == kb && pa == pb,
+            ) => ma == mb && a == b && (ia == ib || !*a) && la == lb && ka == kb && pa == pb,
             (
                 Self::Selecting {
                     mode: ma,
@@ -536,6 +556,8 @@ pub struct Metrics {
     pub resume: f32,
     /// The lead's "Paused".
     pub paused: f32,
+    /// The lead's mode names (`BarMode::label`).
+    pub annotate: f32,
     pub processing: f32,
     pub copy_image: f32,
     pub inspect: f32,
@@ -556,6 +578,7 @@ impl Default for Metrics {
             pause: 39.0,
             resume: 51.0,
             paused: 46.0,
+            annotate: 58.0,
             processing: 78.0,
             copy_image: 66.0,
             inspect: 47.0,
@@ -572,6 +595,13 @@ impl Metrics {
             SelectionMode::Window => self.window,
             SelectionMode::Screen => self.screen,
             SelectionMode::Iphone => self.iphone,
+        }
+    }
+
+    /// The width of `mode`'s name in the lead.
+    pub fn bar_mode(&self, mode: BarMode) -> f32 {
+        match mode {
+            BarMode::Annotate => self.annotate,
         }
     }
 
@@ -696,6 +726,7 @@ pub fn layout_of(
             raw.push((ElemId::Close, CHIP_H, CHIP_CORE_ROUND, 0.0, true));
         }
         Pres::Recording {
+            mode,
             chips,
             has_iphone,
             live,
@@ -707,7 +738,8 @@ pub fn layout_of(
             let paused_level = f32::from(u8::from(*paused));
             let clock_w = m.clock_width(clock);
             let said = if *paused { PAUSED_GAP + m.paused } else { 0.0 };
-            let lead_w = CHIP_H + clock_w + said + LEAD_TRAIL;
+            let named = m.bar_mode(*mode) + MODE_GAP;
+            let lead_w = CHIP_H + named + clock_w + said + LEAD_TRAIL;
             raw.push((ElemId::Lead, lead_w, CHIP_CORE_ROUND, paused_level, true));
             if live.wave {
                 raw.push((ElemId::Wave, WAVE_W, CHIP_CORE_ROUND, 0.0, false));
@@ -1194,7 +1226,7 @@ impl PillModel {
         }
     }
 
-    /// Pointer hover/press updates in panel coordinates `(x, y)` (top-left origin `[0..640, 0..84]`).
+    /// Pointer hover/press updates in panel coordinates `(x, y)` (top-left origin `[0..PANEL_W, 0..PANEL_H]`).
     pub fn set_pointer(&mut self, pos: Option<[f32; 2]>, down: bool) {
         let hit = pos.and_then(|[x, y]| self.hit_element(x, y));
         self.hovered = hit;
@@ -1789,6 +1821,7 @@ mod tests {
                         live: Rows::default(),
                         keys: Default::default(),
                         paused: false,
+                        mode: BarMode::Annotate,
                     },
                 ),
                 (
@@ -1810,6 +1843,7 @@ mod tests {
                         live: Rows::default(),
                         keys: Default::default(),
                         paused: false,
+                        mode: BarMode::Annotate,
                     },
                 ),
                 (
@@ -1831,6 +1865,7 @@ mod tests {
                         live: Rows::default(),
                         keys: Default::default(),
                         paused: false,
+                        mode: BarMode::Annotate,
                     },
                 ),
                 (
@@ -1841,6 +1876,7 @@ mod tests {
                         live: Rows::default(),
                         keys: Default::default(),
                         paused: false,
+                        mode: BarMode::Annotate,
                     },
                 ),
                 (2.4, Pres::Hidden),
@@ -1876,6 +1912,7 @@ mod tests {
                         live: Rows::default(),
                         keys: Default::default(),
                         paused: false,
+                        mode: BarMode::Annotate,
                     },
                 ),
                 (3.9, Pres::Hidden),
@@ -1890,6 +1927,7 @@ mod tests {
                         live: Rows::default(),
                         keys: Default::default(),
                         paused: false,
+                        mode: BarMode::Annotate,
                     },
                 ),
                 (
@@ -1900,6 +1938,7 @@ mod tests {
                         live: Rows::default(),
                         keys: Default::default(),
                         paused: false,
+                        mode: BarMode::Annotate,
                     },
                 ),
                 (2.0, Pres::Processing),
@@ -1945,6 +1984,7 @@ mod tests {
             live: Rows::default(),
             keys: Default::default(),
             paused: false,
+            mode: BarMode::Annotate,
         });
         for _ in 0..8 {
             m.advance(FRAME_DT);
@@ -1979,6 +2019,7 @@ mod tests {
                 live: Rows::default(),
                 keys: Default::default(),
                 paused: false,
+                mode: BarMode::Annotate,
             },
             Pres::Recording {
                 chips: false,
@@ -1986,6 +2027,7 @@ mod tests {
                 live: Rows::default(),
                 keys: Default::default(),
                 paused: false,
+                mode: BarMode::Annotate,
             },
             Pres::Selecting {
                 mode: SelectionMode::Area,
@@ -2051,6 +2093,7 @@ mod tests {
             live: Rows::default(),
             keys: Default::default(),
             paused: false,
+            mode: BarMode::Annotate,
         });
         let mut saw_sharp_before_opaque = false;
         for _ in 0..120 {
@@ -2073,6 +2116,7 @@ mod tests {
             live: Rows::default(),
             keys: Default::default(),
             paused: false,
+            mode: BarMode::Annotate,
         });
         let mut peak_travel_blur = 0.0_f32;
         for _ in 0..120 {
@@ -2105,6 +2149,7 @@ mod tests {
             live: Rows::default(),
             keys: Default::default(),
             paused: false,
+            mode: BarMode::Annotate,
         });
         let target_w = m.r.target - m.l.target;
         m.advance(FRAME_DT);
@@ -2186,6 +2231,7 @@ mod tests {
             live: Rows::default(),
             keys: Default::default(),
             paused: false,
+            mode: BarMode::Annotate,
         });
         let target_w = m.r.target - m.l.target;
         let mut first: Vec<(ElemId, f32)> = Vec::new();
@@ -2222,6 +2268,7 @@ mod tests {
             live: Rows::default(),
             keys: Default::default(),
             paused: false,
+            mode: BarMode::Annotate,
         };
         let (layout, items) = layout_of(&pres, "0:00", LabelWidths::default(), &Metrics::default());
         let ids: Vec<ElemId> = items.iter().map(|i| i.id).collect();
@@ -2249,6 +2296,7 @@ mod tests {
             live: Rows::default(),
             keys: Default::default(),
             paused,
+            mode: BarMode::Annotate,
         };
         let m = Metrics::default();
         let (running, running_items) =
@@ -2282,6 +2330,7 @@ mod tests {
             live: Rows { wave, caption },
             keys: Default::default(),
             paused: false,
+            mode: BarMode::Annotate,
         };
         let m = Metrics::default();
         let (plain, plain_items) =
@@ -2333,6 +2382,7 @@ mod tests {
             },
             keys: Keys::default(),
             paused: false,
+            mode: BarMode::Annotate,
         };
         m.set_pres(live(false));
         for _ in 0..90 {
@@ -2382,6 +2432,7 @@ mod tests {
             live: Rows::default(),
             keys: Default::default(),
             paused: false,
+            mode: BarMode::Annotate,
         });
         for _ in 0..60 {
             m.advance(FRAME_DT);
@@ -2416,10 +2467,11 @@ mod tests {
             live: Rows::default(),
             keys: Keys {
                 pause: "esc".into(),
-                cancel: "esc esc".into(),
+                cancel: "esc".into(),
                 finish: "⌥⇧S".into(),
             },
             paused: false,
+            mode: BarMode::Annotate,
         };
         let m = Metrics::default();
         let width = |labels: LabelWidths, id: ElemId| {

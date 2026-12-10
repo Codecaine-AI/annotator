@@ -223,6 +223,29 @@ fn pill_key(key: crate::settings::CancelKey) -> String {
     }
 }
 
+/// The keys the recording bar shows. While it records: Pause takes the cancel key and Finish
+/// the mode's shortcut. While paused: Resume takes the shortcut and Cancel the cancel key.
+fn bar_keys(
+    paused: bool,
+    cancel_key: String,
+    shortcut: &str,
+) -> crate::native::pill::model::Keys {
+    use crate::native::pill::model::Keys;
+    if paused {
+        Keys {
+            pause: shortcut.to_owned(),
+            cancel: cancel_key,
+            finish: String::new(),
+        }
+    } else {
+        Keys {
+            pause: cancel_key,
+            cancel: String::new(),
+            finish: shortcut.to_owned(),
+        }
+    }
+}
+
 fn completed_label(inbox_count: usize, note: Option<&str>) -> String {
     match inbox_count {
         0 => note.unwrap_or("Copied").to_owned(),
@@ -693,6 +716,8 @@ struct ActiveRecording {
     /// Recording, paused, finishing or cancelled, and the pauses so far (`crate::pause`), on
     /// the capture clock (`SharedCaptureTelemetry::elapsed_ms`).
     pause: crate::pause::Session,
+    /// The Parley mode that runs, which the bar names.
+    mode: crate::native::pill::BarMode,
 }
 
 impl ActiveRecording {
@@ -977,8 +1002,8 @@ impl ParleyCoordinator {
     }
 
     /// The cancel key went down at each of `presses` (ms on the capture clock, oldest first),
-    /// in any app. The picker closes. A recording pauses or resumes on a single press and is
-    /// thrown away on the second of two within 400 ms (`pause::classify`).
+    /// in any app. The picker closes. A running recording pauses, and a paused one is thrown
+    /// away, at any delay; one press reported twice counts once (`pause::classify`).
     pub fn press_cancel_key(&mut self, presses: &[u64], cx: &mut Context<Self>) {
         if self.is_selecting() {
             self.cancel_recording(cx);
@@ -1236,6 +1261,7 @@ impl ParleyCoordinator {
         if let Some(rec) = &self.active_recording {
             Activity::Recording {
                 elapsed_ms: rec.started.elapsed().as_millis() as u64,
+                paused: rec.pause.is_paused(),
             }
         } else if self.is_processing() {
             Activity::Processing
@@ -1305,6 +1331,13 @@ impl ParleyCoordinator {
             Action::RecordScreen => self.record_screen_now(cx),
             Action::RecordSelected => self.record_selected_mode(cx),
             Action::Finish => self.finish_recording(cx),
+            Action::Resume => {
+                let now_ms = self.telemetry.elapsed_ms();
+                if let Some(rec) = self.active_recording.as_mut() {
+                    let change = rec.pause.resume(now_ms);
+                    self.apply_pause_change(change, cx);
+                }
+            }
         }
     }
 
@@ -1948,7 +1981,7 @@ impl ParleyCoordinator {
     fn pill_snapshot(&self) -> crate::native::pill::PillSnapshot {
         use crate::native::pill::{
             PillSnapshot, PillStyle,
-            model::{Keys, Pres},
+            model::Pres,
         };
         let controls = self.telemetry.controls();
         let now_ms = self.telemetry.elapsed_ms();
@@ -1961,11 +1994,17 @@ impl ParleyCoordinator {
         let has_iphone = self.iphone.is_some();
         let paused = self.is_paused();
         let cancel_key = pill_key(controls.cancel);
+        let mode = self
+            .active_recording
+            .as_ref()
+            .map(|rec| rec.mode)
+            .unwrap_or_default();
 
         let pres = match self.island_phase {
             IslandPhase::Hidden | IslandPhase::Dismissing => Pres::Hidden,
             IslandPhase::Selecting { mode } => Pres::Selecting { mode, has_iphone },
             IslandPhase::Recording => Pres::Recording {
+                mode,
                 chips: self.reveal.is_open(),
                 has_iphone,
                 // A pause is cut out of the audio, so the capsule doesn't show it being heard.
@@ -1974,11 +2013,7 @@ impl ParleyCoordinator {
                 } else {
                     crate::live_audio::rows()
                 },
-                keys: Keys {
-                    cancel: format!("{cancel_key} {cancel_key}"),
-                    pause: cancel_key,
-                    finish: controls.trigger().label().to_owned(),
-                },
+                keys: bar_keys(paused, cancel_key, controls.trigger().label()),
                 paused,
             },
             IslandPhase::Processing => Pres::Processing,
@@ -2616,6 +2651,7 @@ impl ParleyCoordinator {
             },
             _metal_overlay: metal_overlay,
             pause: Default::default(),
+            mode: crate::native::pill::BarMode::Annotate,
         });
         self.present_recording_island(cx);
         start_metric("recording_start_ms", started);
@@ -2659,6 +2695,7 @@ impl ParleyCoordinator {
             source: CaptureSource::Lab,
             _metal_overlay: None,
             pause: Default::default(),
+            mode: crate::native::pill::BarMode::Annotate,
         });
         self.present_recording_island(cx);
     }
@@ -2759,6 +2796,7 @@ impl ParleyCoordinator {
             source: CaptureSource::Phone(session),
             _metal_overlay: metal_overlay,
             pause: Default::default(),
+            mode: crate::native::pill::BarMode::Annotate,
         });
         self.present_recording_island(cx);
     }
@@ -5987,6 +6025,18 @@ mod tests {
         assert_eq!(ISLAND_PAD + 1.0, ISLAND_INSET);
         assert_eq!(CHIP_H + 2.0 * ISLAND_INSET, ISLAND_H);
         assert!(ISLAND_H <= PILL_WINDOW_H);
+    }
+
+    /// The bar's key hints follow the key rule: Esc pauses and the shortcut finishes while it
+    /// records; the shortcut resumes and Esc cancels while paused.
+    #[test]
+    fn the_bar_shows_the_keys_that_work_in_each_state() {
+        let hints = |paused| {
+            let keys = bar_keys(paused, "esc".to_owned(), "⌥⇧S");
+            [keys.pause, keys.cancel, keys.finish]
+        };
+        assert_eq!(hints(false), ["esc", "", "⌥⇧S"]);
+        assert_eq!(hints(true), ["⌥⇧S", "esc", ""]);
     }
 
     #[test]

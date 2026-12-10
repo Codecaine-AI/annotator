@@ -1,6 +1,7 @@
-//! Pausing a recording. One press of the cancel key (Esc unless Settings › Shortcuts set
-//! another) pauses a recording or resumes it; two presses within `DOUBLE_PRESS_MS` throw it
-//! away.
+//! Pausing a recording. The first press of the cancel key (Esc unless Settings › Shortcuts set
+//! another) pauses a recording; the next press, however long after, throws it away. The mode's
+//! shortcut resumes a paused recording (`crate::shortcut`), and the bar's buttons pause, resume
+//! and cancel too.
 //!
 //! Nothing stops while a recording is paused: the screen, the microphone and the window log go
 //! on recording on the one capture clock, and `Session` only notes when each pause began and
@@ -12,36 +13,26 @@
 
 use crate::model::{InteractionEvent, RgbaFrame, Stroke};
 
-pub use crate::shortcut::DOUBLE_PRESS_MS;
-
-/// Two reports this close are one press seen twice (the key tap and the capsule's own key
-/// handler, or Windows' hook and poller), never a double press: fingers aren't that fast.
+/// Two reports this close are one press seen twice (the key tap and the bar's own key handler,
+/// or Windows' hook and poller), never two presses: fingers aren't that fast.
 pub const SAME_PRESS_MS: u64 = 40;
 
 /// What a press of the cancel key is, given the press before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
-    /// On its own: pauses or resumes.
-    Single,
-    /// The second of two within `DOUBLE_PRESS_MS`: cancels.
-    Double,
+    /// A press of its own: pauses a running recording, cancels a paused one.
+    New,
     /// The press before, reported again: nothing.
     Echo,
 }
 
 /// The timing rule, on any clock that only moves forward: `previous_ms` is the last press that
-/// counted (not an echo), `now_ms` this one.
+/// counted (not an echo), `now_ms` this one. No other time window is left: what a new press
+/// does depends only on whether the recording is paused.
 pub fn classify(previous_ms: Option<u64>, now_ms: u64) -> Press {
-    let Some(previous) = previous_ms else {
-        return Press::Single;
-    };
-    let gap = now_ms.saturating_sub(previous);
-    if gap < SAME_PRESS_MS {
-        Press::Echo
-    } else if gap < DOUBLE_PRESS_MS {
-        Press::Double
-    } else {
-        Press::Single
+    match previous_ms {
+        Some(previous) if now_ms.saturating_sub(previous) < SAME_PRESS_MS => Press::Echo,
+        _ => Press::New,
     }
 }
 
@@ -98,43 +89,48 @@ impl Session {
         matches!(self.state, State::Paused { .. })
     }
 
-    /// The cancel key went down at `now_ms`: a single press pauses or resumes, the second of a
-    /// double press cancels (the first one's pause or resume has happened by then, which a
-    /// cancelled recording doesn't mind).
+    /// The cancel key went down at `now_ms`: it pauses a running recording and cancels a paused
+    /// one, at any delay. A second report of the same press (`SAME_PRESS_MS`) does nothing.
     pub fn press(&mut self, now_ms: u64) -> Change {
         if !matches!(self.state, State::Recording | State::Paused { .. }) {
             return Change::None;
         }
         match classify(self.last_press_ms, now_ms) {
             Press::Echo => Change::None,
-            Press::Double => {
+            Press::New => {
                 self.last_press_ms = Some(now_ms);
-                self.cancel()
-            }
-            Press::Single => {
-                self.last_press_ms = Some(now_ms);
-                self.toggle(now_ms)
+                match self.state {
+                    State::Recording => self.toggle(now_ms),
+                    _ => self.cancel(),
+                }
             }
         }
     }
 
-    /// The capsule's Pause or Resume button, or a single press.
+    /// The bar's Pause or Resume button.
     pub fn toggle(&mut self, now_ms: u64) -> Change {
         match self.state {
             State::Recording => {
                 self.state = State::Paused { since_ms: now_ms };
                 Change::Paused
             }
-            State::Paused { since_ms } => {
-                self.close(since_ms, now_ms);
-                self.state = State::Recording;
-                Change::Resumed
-            }
+            State::Paused { .. } => self.resume(now_ms),
             State::Finishing | State::Cancelled => Change::None,
         }
     }
 
-    /// The capsule's Cancel button, or a double press.
+    /// The mode's shortcut while paused (`crate::shortcut::Action::Resume`): the recording goes
+    /// on. Does nothing unless paused.
+    pub fn resume(&mut self, now_ms: u64) -> Change {
+        let State::Paused { since_ms } = self.state else {
+            return Change::None;
+        };
+        self.close(since_ms, now_ms);
+        self.state = State::Recording;
+        Change::Resumed
+    }
+
+    /// The bar's Cancel button, or the cancel key while paused.
     pub fn cancel(&mut self) -> Change {
         match self.state {
             State::Recording | State::Paused { .. } => {
@@ -464,21 +460,12 @@ mod tests {
     // ── The press-timing rule ───────────────────────────────────────────────────────────────
 
     #[test]
-    fn a_press_alone_is_single_and_a_second_within_400_ms_is_double() {
-        assert_eq!(classify(None, 0), Press::Single);
-        assert_eq!(classify(None, 90_000), Press::Single);
-        assert_eq!(classify(Some(1_000), 1_150), Press::Double);
-        assert_eq!(classify(Some(1_000), 1_399), Press::Double);
-        // 400 ms apart are two single presses.
-        assert_eq!(classify(Some(1_000), 1_400), Press::Single);
-        assert_eq!(classify(Some(1_000), 9_000), Press::Single);
-    }
-
-    #[test]
-    fn one_press_reported_by_two_sources_is_not_a_double_press() {
+    fn one_press_reported_by_two_sources_counts_once() {
+        assert_eq!(classify(None, 0), Press::New);
         assert_eq!(classify(Some(1_000), 1_000), Press::Echo);
         assert_eq!(classify(Some(1_000), 1_039), Press::Echo);
-        assert_eq!(classify(Some(1_000), 1_040), Press::Double);
+        assert_eq!(classify(Some(1_000), 1_040), Press::New);
+        assert_eq!(classify(Some(1_000), 90_000), Press::New);
         // A report that was stamped a little earlier than the one before it.
         assert_eq!(classify(Some(1_000), 998), Press::Echo);
     }
@@ -486,46 +473,50 @@ mod tests {
     // ── The state machine ───────────────────────────────────────────────────────────────────
 
     #[test]
-    fn a_single_press_pauses_and_the_next_single_press_resumes() {
+    fn the_first_press_pauses_and_the_second_cancels_at_any_delay() {
         let mut s = Session::default();
         assert_eq!(s.state(), State::Recording);
         assert_eq!(s.press(2_000), Change::Paused);
         assert_eq!(s.state(), State::Paused { since_ms: 2_000 });
         assert!(s.is_paused());
-        assert_eq!(s.press(5_000), Change::Resumed);
+        // A minute later the next press throws the recording away, it does not resume it.
+        assert_eq!(s.press(62_000), Change::Cancelled);
+        assert_eq!(s.state(), State::Cancelled);
+
+        // Two quick presses still cancel: the first pauses, the second cancels.
+        let mut quick = Session::default();
+        assert_eq!(quick.press(2_000), Change::Paused);
+        assert_eq!(quick.press(2_250), Change::Cancelled);
+
+        // A cancelled recording takes no more presses and has nothing to finish.
+        assert_eq!(s.press(63_000), Change::None);
+        assert_eq!(s.toggle(63_000), Change::None);
+        assert_eq!(s.resume(63_000), Change::None);
+        assert_eq!(s.finish(), None);
+        assert_eq!(s.state(), State::Cancelled);
+    }
+
+    #[test]
+    fn resume_continues_a_paused_recording_and_the_next_press_pauses_again() {
+        let mut s = Session::default();
+        assert_eq!(s.resume(1_000), Change::None, "nothing to resume");
+        assert_eq!(s.press(2_000), Change::Paused);
+        assert_eq!(s.resume(5_000), Change::Resumed);
         assert_eq!(s.state(), State::Recording);
-        assert_eq!(s.finish(), Some(cuts(&[(2_000, 5_000)])));
+        // After a resume the key pauses again rather than cancels.
+        assert_eq!(s.press(7_000), Change::Paused);
+        assert_eq!(s.resume(8_000), Change::Resumed);
+        assert_eq!(s.finish(), Some(cuts(&[(2_000, 5_000), (7_000, 8_000)])));
         assert_eq!(s.state(), State::Finishing);
     }
 
     #[test]
-    fn a_double_press_cancels_while_recording_and_while_paused() {
-        let mut recording = Session::default();
-        assert_eq!(recording.press(2_000), Change::Paused);
-        assert_eq!(recording.press(2_250), Change::Cancelled);
-        assert_eq!(recording.state(), State::Cancelled);
-
-        let mut paused = Session::default();
-        paused.press(2_000);
-        // Long after: the first press resumes, the second within 400 ms cancels.
-        assert_eq!(paused.press(60_000), Change::Resumed);
-        assert_eq!(paused.press(60_399), Change::Cancelled);
-        assert_eq!(paused.state(), State::Cancelled);
-
-        // A cancelled recording takes no more presses and has nothing to finish.
-        assert_eq!(paused.press(61_000), Change::None);
-        assert_eq!(paused.toggle(61_000), Change::None);
-        assert_eq!(paused.finish(), None);
-        assert_eq!(paused.state(), State::Cancelled);
-    }
-
-    #[test]
-    fn the_same_press_seen_twice_pauses_once() {
+    fn the_same_press_seen_twice_pauses_and_does_not_cancel() {
         let mut s = Session::default();
         assert_eq!(s.press(2_000), Change::Paused);
+        // The bar's keyDown reports the press the key tap already reported.
         assert_eq!(s.press(2_006), Change::None);
         assert!(s.is_paused());
-        // The echo doesn't restart the double-press window: 2 000 and 2 390 are a double press.
         assert_eq!(s.press(2_390), Change::Cancelled);
     }
 
@@ -566,7 +557,7 @@ mod tests {
         // Pauses that ended before it come out as they did.
         let mut s = Session::default();
         s.press(1_000);
-        s.press(2_000);
+        s.resume(2_000);
         s.press(7_000);
         let paused = s.finish().unwrap();
         assert_eq!(paused.kept(0, 9_900), [(0, 1_000), (2_000, 7_000)]);
@@ -583,7 +574,7 @@ mod tests {
     fn finish_while_recording_keeps_all_that_follows_the_last_pause() {
         let mut s = Session::default();
         s.press(2_000);
-        s.press(5_000);
+        s.resume(5_000);
         let paused = s.finish().unwrap();
         assert_eq!(paused, cuts(&[(2_000, 5_000)]));
         assert_eq!(paused.kept(0, 10_400), [(0, 2_000), (5_000, 10_400)]);
@@ -611,7 +602,7 @@ mod tests {
         s.press(2_000);
         assert_eq!(shown(&s, 2_000), 2_000);
         assert_eq!(shown(&s, 4_900), 2_000);
-        s.press(5_000);
+        s.resume(5_000);
         assert_eq!(shown(&s, 5_000), 2_000);
         assert_eq!(shown(&s, 6_000), 3_000);
         s.press(6_500);

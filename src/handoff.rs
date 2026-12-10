@@ -406,6 +406,10 @@ pub struct Config {
     /// Visual style of the native recording pill: `"black"` (default) or `"glass"` (`NSGlassEffectView`).
     #[serde(default)]
     pub pill_style: Option<String>,
+    /// Where the recording bar sits: `"bottom"` (default, above the Dock) or `"top"` (below
+    /// the menu bar).
+    #[serde(default)]
+    pub bar_position: Option<String>,
     /// Save app state with each capture (`app_state`): what clicks and marks land on, and on
     /// macOS an app shot of the window under each keyframe. Absent is off.
     #[serde(default)]
@@ -683,6 +687,14 @@ impl Config {
     pub fn blocks_draw_clicks(&self) -> bool {
         self.block_draw_clicks.unwrap_or(true)
     }
+
+    /// Where the recording bar sits; a missing or unknown value is the bottom.
+    pub fn bar_position_setting(&self) -> crate::native::pill::BarPosition {
+        self.bar_position
+            .as_deref()
+            .and_then(crate::native::pill::BarPosition::from_str_opt)
+            .unwrap_or_default()
+    }
 }
 
 /// Configured capsule style (`pillStyle` in `config.json`, default `"black"`).
@@ -692,6 +704,15 @@ pub fn pill_style() -> crate::native::pill::PillStyle {
         .as_deref()
         .and_then(crate::native::pill::PillStyle::from_str_opt)
         .unwrap_or(crate::native::pill::PillStyle::Black)
+}
+
+/// Configured bar position (`barPosition` in `config.json`, default `"bottom"`). Tests never
+/// read the config file.
+pub fn bar_position() -> crate::native::pill::BarPosition {
+    if cfg!(test) {
+        return crate::native::pill::BarPosition::default();
+    }
+    config().bar_position_setting()
 }
 
 /// Sets one top-level key in `path` (`null` removes it), keeping the rest (and its `0600` mode,
@@ -2006,6 +2027,31 @@ mod tests {
         let old: Config =
             serde_json::from_str(r#"{"blockDrawClicks": false, "routing": {"apps": {}}}"#).unwrap();
         assert!(!old.blocks_draw_clicks());
+    }
+
+    #[test]
+    fn the_bar_sits_at_the_bottom_unless_the_config_says_top() {
+        use crate::native::pill::BarPosition;
+        let config = |json: &str| config_from_value(serde_json::from_str(json).unwrap());
+        // A config from before the key existed loads with the bar at the bottom.
+        let old = config(r#"{"pillStyle": "black", "autoSend": true}"#);
+        assert_eq!(old.bar_position_setting(), BarPosition::Bottom);
+        assert_eq!(
+            config(r#"{"barPosition": "top"}"#).bar_position_setting(),
+            BarPosition::Top
+        );
+        assert_eq!(
+            config(r#"{"barPosition": " Bottom "}"#).bar_position_setting(),
+            BarPosition::Bottom
+        );
+        // An unknown or mistyped value falls back to the bottom and keeps the other keys.
+        assert_eq!(
+            config(r#"{"barPosition": "left"}"#).bar_position_setting(),
+            BarPosition::Bottom
+        );
+        let mistyped = config(r#"{"barPosition": 1, "pillStyle": "glass"}"#);
+        assert_eq!(mistyped.bar_position_setting(), BarPosition::Bottom);
+        assert_eq!(mistyped.pill_style.as_deref(), Some("glass"));
     }
 
     #[test]

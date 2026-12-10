@@ -1,7 +1,8 @@
 //! Native AppKit `NSPanel` + `CAMetalLayer` + Metal renderer for the Parley recording pill.
 //!
-//! Replaces the GPUI `HudPillWindow` with a single fixed-size `NSPanel` (`640 × 84 pt` at `y = 34`
-//! below the menu bar) that never resizes or moves during morphs. Supports two backdrop looks via
+//! Replaces the GPUI `HudPillWindow` with a single fixed-size `NSPanel` (`PANEL_W × PANEL_H`),
+//! centred above the Dock or, with `barPosition: "top"`, `PANEL_Y` below the menu bar
+//! (`crate::screens::bar_origin`). It never resizes or moves during morphs. Supports two backdrop looks via
 //! `pillStyle: "black" | "glass"`:
 //! - `"black"`: Analytic SDF rounded-rect silhouette + shadow + specular border in Metal.
 //! - `"glass"`: AppKit's `NSGlassEffectView` (inside `NSGlassEffectContainerView`) driven on the
@@ -11,7 +12,7 @@ pub mod atlas;
 pub mod model;
 mod types;
 
-pub use self::types::{PillAction, PillSnapshot, PillStyle};
+pub use self::types::{BarMode, BarPosition, PillAction, PillSnapshot, PillStyle};
 
 use std::ffi::c_void;
 use std::mem::size_of;
@@ -56,7 +57,8 @@ fn measure_labels(atlas: &mut GlyphAtlas, model: &mut PillModel, pres: &Pres) {
         Pres::Completed { label } => {
             labels.completed = atlas.update_completed(label).size_pt[0];
         }
-        Pres::Recording { keys, .. } => {
+        Pres::Recording { keys, mode, .. } => {
+            atlas.bar_mode = *mode;
             labels.keys = [
                 atlas.update_key(0, &keys.cancel).size_pt[0],
                 atlas.update_key(1, &keys.finish).size_pt[0],
@@ -519,8 +521,9 @@ impl NativePill {
         self.window_num
     }
 
-    /// Moves the capsule to the screen holding `point` (global points, top-left origin), below
-    /// that screen's menu bar and notch. A no-op when it's already there.
+    /// Moves the bar to the screen holding `point` (global points, top-left origin), above that
+    /// screen's Dock or below its menu bar and notch (`BarPosition`). A no-op when it's already
+    /// there.
     pub fn place_on(&self, point: [f64; 2]) {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
@@ -622,15 +625,29 @@ impl Drop for NativePill {
     }
 }
 
-/// The panel's top-left (global points) on the screen holding `point`, else the primary one.
+/// The panel's top-left (global points) on the screen holding `point`, else the primary one,
+/// at the configured `BarPosition`. At the bottom the capsule's lowest edge (with the live
+/// words' row when the words can show) sits `BOTTOM_GAP` above the Dock; the row grows down
+/// into that reserved room, so nothing is cut off at the screen's edge.
 fn panel_origin(screens: &[crate::screens::Screen], point: Option<[f64; 2]>) -> Option<[f32; 2]> {
     let index = point
         .and_then(|p| crate::screens::index_at(screens, p))
         .or(if screens.is_empty() { None } else { Some(0) })?;
-    let [x, y] = crate::screens::pill_origin(
+    let position = BarPosition::current();
+    let reach = if position == BarPosition::Bottom && crate::live_audio::captions_possible() {
+        model::REACH_WORDS
+    } else {
+        model::REACH
+    };
+    let [x, y] = crate::screens::bar_origin(
         &screens[index],
-        f64::from(PANEL_W),
-        f64::from(model::PANEL_Y),
+        position,
+        crate::screens::BarPanel {
+            width: f64::from(PANEL_W),
+            top: f64::from(model::PANEL_Y),
+            reach: f64::from(reach),
+            gap: f64::from(model::BOTTOM_GAP),
+        },
     );
     Some([x as f32, y as f32])
 }
@@ -1375,10 +1392,24 @@ fn emit_elem_prims(
                     (0.78 + 0.22 * breath) * (1.0 - 0.45 * paused),
                 ],
             );
+            // The mode's name, then the timer: "Annotate 0:12".
+            let name = atlas.label(atlas.bar_mode.label());
             push_sprite(
                 out,
                 [
                     ox + CHIP_H - 2.0,
+                    oy + (CHIP_H - name.size_pt[1]) * 0.5,
+                    name.size_pt[0],
+                    name.size_pt[1],
+                ],
+                name.uv,
+                [0.961, 0.961, 0.969, 0.62],
+            );
+            let clock_x = ox + CHIP_H - 2.0 + name.size_pt[0] + model::MODE_GAP - 2.0;
+            push_sprite(
+                out,
+                [
+                    clock_x,
                     oy + (CHIP_H - tx.size_pt[1]) * 0.5,
                     tx.size_pt[0],
                     tx.size_pt[1],
@@ -1391,7 +1422,7 @@ fn emit_elem_prims(
                 push_sprite(
                     out,
                     [
-                        ox + CHIP_H - 2.0 + tx.size_pt[0] + model::PAUSED_GAP - 2.0,
+                        clock_x + tx.size_pt[0] + model::PAUSED_GAP - 2.0,
                         oy + (CHIP_H - said.size_pt[1]) * 0.5,
                         said.size_pt[0],
                         said.size_pt[1],
@@ -1715,10 +1746,11 @@ mod tests {
             live: model::Rows { wave, caption },
             keys: model::Keys {
                 pause: "esc".into(),
-                cancel: "esc esc".into(),
+                cancel: String::new(),
                 finish: "⌥⇧S".into(),
             },
             paused: false,
+            mode: BarMode::Annotate,
         };
         // Speech with a pause in it.
         let speech: Vec<f32> = (0..WAVE_BARS)
@@ -1847,12 +1879,23 @@ mod tests {
                 wave: wave && !paused,
                 caption: false,
             },
-            keys: model::Keys {
-                pause: key.into(),
-                cancel: format!("{key} {key}"),
-                finish: "⌥⇧S".into(),
+            // While it records: Pause `key`, Finish the shortcut. While paused: Resume the
+            // shortcut, Cancel `key`.
+            keys: if paused {
+                model::Keys {
+                    pause: "⌥⇧S".into(),
+                    cancel: key.into(),
+                    finish: String::new(),
+                }
+            } else {
+                model::Keys {
+                    pause: key.into(),
+                    cancel: String::new(),
+                    finish: "⌥⇧S".into(),
+                }
             },
             paused,
+            mode: BarMode::Annotate,
         };
         let states = [
             ("pause-1-recording", recording(false, "esc", false)),

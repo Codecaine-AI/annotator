@@ -1,9 +1,10 @@
 //! The capture shortcut. Press ⌥⇧S, briefly or held, and the display under the pointer starts
 //! recording as the keys come up; the recording's capsule shows Area · Window · Screen · iPhone
-//! as chips for a few seconds (`Reveal`), so the target can still change.
+//! as chips for a few seconds (`Reveal`), so the target can still change. While it records the
+//! same shortcut finishes it; while it is paused (`crate::pause`) the shortcut resumes it.
 
-/// A press this soon after a recording starts is a double press, not "finish".
-pub const DOUBLE_PRESS_MS: u64 = 400;
+/// A press this soon after a recording starts is the start press seen again, not "finish".
+pub const FINISH_GUARD_MS: u64 = 400;
 
 /// What Parley is doing when the shortcut goes down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +15,8 @@ pub enum Activity {
     Picker,
     Recording {
         elapsed_ms: u64,
+        /// Paused (`crate::pause`): the shortcut resumes rather than finishes.
+        paused: bool,
     },
     Processing,
 }
@@ -28,6 +31,8 @@ pub enum Action {
     /// The picker is open: record what it is on.
     RecordSelected,
     Finish,
+    /// The recording is paused: it goes on.
+    Resume,
 }
 
 /// Waits for the shortcut's keys to come up, however long they're held, before recording.
@@ -35,6 +40,9 @@ pub enum Action {
 pub struct Shortcut {
     /// ⌥⇧S went down and its modifiers aren't all up yet.
     pending: bool,
+    /// When (the recording's `elapsed_ms`) the last press resumed a paused recording: the same
+    /// press reported again by another source must not finish it.
+    resumed_at_ms: Option<u64>,
 }
 
 impl Shortcut {
@@ -49,11 +57,26 @@ impl Shortcut {
             return Action::None;
         }
         match activity {
-            Activity::Recording { elapsed_ms } if elapsed_ms < DOUBLE_PRESS_MS => Action::None,
+            Activity::Recording {
+                paused: true,
+                elapsed_ms,
+            } => {
+                self.resumed_at_ms = Some(elapsed_ms);
+                Action::Resume
+            }
+            Activity::Recording { elapsed_ms, .. } if elapsed_ms < FINISH_GUARD_MS => Action::None,
+            Activity::Recording { elapsed_ms, .. }
+                if self.resumed_at_ms.is_some_and(|resumed| {
+                    elapsed_ms >= resumed && elapsed_ms - resumed < FINISH_GUARD_MS
+                }) =>
+            {
+                Action::None
+            }
             Activity::Recording { .. } => Action::Finish,
             Activity::Processing => Action::None,
             Activity::Picker => Action::RecordSelected,
             Activity::Free => {
+                self.resumed_at_ms = None;
                 self.pending = true;
                 Action::None
             }
@@ -183,14 +206,28 @@ mod tests {
     }
 
     #[test]
-    fn a_tap_while_recording_finishes_but_not_a_double_press() {
+    fn the_shortcut_finishes_a_running_recording_and_resumes_a_paused_one() {
         let mut s = Shortcut::default();
-        let at = |elapsed_ms| Activity::Recording { elapsed_ms };
-        assert_eq!(s.press(at(0)), Action::None);
-        assert_eq!(s.press(at(399)), Action::None);
-        assert_eq!(s.press(at(400)), Action::Finish);
-        assert_eq!(s.press(at(60_000)), Action::Finish);
-        // Releasing ⌥⇧ after finishing doesn't start anything.
+        let running = |elapsed_ms| Activity::Recording {
+            elapsed_ms,
+            paused: false,
+        };
+        let paused = |elapsed_ms| Activity::Recording {
+            elapsed_ms,
+            paused: true,
+        };
+        // The start press seen again in the first 400 ms finishes nothing.
+        assert_eq!(s.press(running(0)), Action::None);
+        assert_eq!(s.press(running(399)), Action::None);
+        assert_eq!(s.press(running(400)), Action::Finish);
+        assert_eq!(s.press(running(60_000)), Action::Finish);
+        assert_eq!(s.press(paused(200)), Action::Resume);
+        assert_eq!(s.press(paused(60_000)), Action::Resume);
+        // The resuming press reported again by another source (Carbon, the event tap, the HID
+        // poller) doesn't finish the recording it just resumed; a later press does.
+        assert_eq!(s.press(running(60_030)), Action::None);
+        assert_eq!(s.press(running(60_400)), Action::Finish);
+        // Releasing ⌥⇧ after finishing or resuming doesn't start anything.
         assert!(!s.is_pending());
         assert_eq!(s.tick(false), Action::None);
         assert_eq!(s.press(Activity::Processing), Action::None);
