@@ -328,16 +328,33 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     if register_record(&telemetry.trigger()).is_err() {
         parley_log("install_global_hotkeys: the record shortcut could not be registered");
     }
+    // Dictate's lone modifier: the key tap below hands its presses to the registry.
+    let dictate = crate::handoff::dictate_trigger();
+    parley_log(format!(
+        "Dictate key: {} ({:?})",
+        dictate.key.id(),
+        dictate.press
+    ));
+    let _ = register_trigger(HotkeyKind::Dictate, &Trigger::Modifier(dictate));
 }
 
-/// Registers `trigger`'s chord as Record's, if it has one. Fails when macOS refused its own
-/// combo (another app may hold it); its aliases are best effort.
+/// Registers `trigger` as `kind`'s in the one registry (`shared::hotkeys`): a chord as Carbon
+/// hotkeys (its aliases best effort), a lone modifier on the key tap. Fails when macOS refused
+/// the chord's own combo (another app may hold it).
+pub fn register_trigger(kind: HotkeyKind, trigger: &Trigger) -> Result<(), HotkeyKind> {
+    hotkeys::set_modifier(kind, trigger.modifier());
+    let combos = match (kind, trigger.chord()) {
+        (HotkeyKind::Record, Some(cfg)) => hotkey_combos(ShortcutKind::Record, cfg),
+        (HotkeyKind::Capture, Some(cfg)) => hotkey_combos(ShortcutKind::Capture, cfg),
+        (_, Some(cfg)) => vec![(cfg.key_code, cfg.carbon_modifiers)],
+        (_, None) => Vec::new(),
+    };
+    hotkeys::set_chords(kind, combos)
+}
+
+/// Registers `trigger` as Record's.
 fn register_record(trigger: &Trigger) -> Result<(), ShortcutKind> {
-    let combos = trigger
-        .chord()
-        .map(|cfg| hotkey_combos(ShortcutKind::Record, cfg))
-        .unwrap_or_default();
-    hotkeys::set_chords(HotkeyKind::Record, combos).map_err(|_| ShortcutKind::Record)
+    register_trigger(HotkeyKind::Record, trigger).map_err(|_| ShortcutKind::Record)
 }
 
 /// Sets what starts a Record and registers it. If macOS refuses it, the old one is put back and
@@ -1514,8 +1531,16 @@ unsafe extern "C" fn key_tap_callback(
     }
     telemetry.note_tap_event();
     if event_type == EVENT_FLAGS_CHANGED {
-        telemetry.note_tap_modifiers(carbon_flags(unsafe { CGEventGetFlags(event) }));
+        let flags = unsafe { CGEventGetFlags(event) };
+        telemetry.note_tap_modifiers(carbon_flags(flags));
+        // A lone modifier trigger (Dictate's Right Option): its presses, told from chords.
+        let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
+        hotkeys::modifier_flags(code, flags);
         return event;
+    }
+    if event_type == EVENT_LEFT_MOUSE_DOWN {
+        // A click while a lone modifier is down makes that press a chord.
+        hotkeys::other_input();
     }
     if matches!(
         event_type,
@@ -1545,11 +1570,19 @@ unsafe extern "C" fn key_tap_callback(
         return event;
     }
     let held = carbon_modifiers(cmd, ctrl, alt, shift);
+    // A key while a lone modifier (Dictate's) is down makes that press a chord; the cancel key
+    // is no chord, so Esc during a held dictation pauses it.
+    let cancel = cancel_press(telemetry, keycode, flags, hotkeys::held_modifier());
+    if cancel == CancelPress::No {
+        hotkeys::other_input();
+    }
     // A held key repeats; only its press pauses or cancels (`crate::pause`).
-    if telemetry.is_cancel(keycode, held)
-        && unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } == 0
-    {
-        telemetry.note_cancel();
+    if unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } == 0 {
+        match cancel {
+            CancelPress::Shared => telemetry.note_cancel(),
+            CancelPress::Dictate => telemetry.note_dictate_cancel(),
+            CancelPress::No => {}
+        }
     }
     if !telemetry.active.load(Ordering::Acquire) {
         return event;
@@ -1590,6 +1623,36 @@ unsafe extern "C" fn key_tap_callback(
 }
 
 /// Carbon modifier bits for a `CGEventFlags` word.
+/// Which cancel a key press is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CancelPress {
+    No,
+    /// The cancel key as Annotate and a dictation both take it (⌥ and ⇧ may be held).
+    Shared,
+    /// The cancel key with the held Dictate key (`held`) and nothing else: Right ⌃ + Esc in
+    /// Parley Dev. Only a dictation takes it; Annotate's rule for ⌃ stays as it was.
+    Dictate,
+}
+
+/// `flags`: the key press's `CGEventFlags`. `held`: the lone modifier key that is down
+/// (`hotkeys::held_modifier`).
+fn cancel_press(
+    telemetry: &SharedCaptureTelemetry,
+    keycode: u16,
+    flags: u64,
+    held: Option<hotkeys::modifier::SideModifier>,
+) -> CancelPress {
+    if telemetry.is_cancel(keycode, carbon_flags(flags)) {
+        return CancelPress::Shared;
+    }
+    match held {
+        Some(key) if key.is_down(flags) && telemetry.is_cancel(keycode, carbon_flags(key.without(flags))) => {
+            CancelPress::Dictate
+        }
+        _ => CancelPress::No,
+    }
+}
+
 fn carbon_flags(flags: u64) -> u32 {
     carbon_modifiers(
         flags & FLAG_COMMAND != 0,
@@ -1750,6 +1813,36 @@ fn ansi_key_char(keycode: u16) -> Option<char> {
 mod tests {
     use super::*;
     use crate::model::TargetFrame;
+
+    /// Esc as the key tap sees it while the Dictate key is held: Right ⌃ sets the ⌃ flag
+    /// (Parley Dev), Right ⌥ the ⌥ flag (Parley). Either way it is the cancel key, not a chord.
+    #[test]
+    fn esc_with_the_held_dictate_key_is_the_cancel_key_not_a_chord() {
+        use hotkeys::modifier::SideModifier;
+        let (sender, _receiver) = flume::unbounded();
+        let telemetry = SharedCaptureTelemetry::new(sender);
+        const ESC: u16 = 53;
+        let right_control = FLAG_CONTROL | 0x2000;
+        let right_option = FLAG_ALTERNATE | 0x40;
+        let rctl = Some(SideModifier::RightControl);
+        let ropt = Some(SideModifier::RightOption);
+        assert_eq!(cancel_press(&telemetry, ESC, right_control, rctl), CancelPress::Dictate);
+        assert_eq!(cancel_press(&telemetry, ESC, right_option, ropt), CancelPress::Shared);
+        assert_eq!(cancel_press(&telemetry, ESC, 0, None), CancelPress::Shared);
+        // ⌃ Esc with no Dictate key held, or with Left ⌃ too, is still some other app's.
+        assert_eq!(cancel_press(&telemetry, ESC, right_control, None), CancelPress::No);
+        let left_too = right_control | 0x1;
+        assert_eq!(cancel_press(&telemetry, ESC, left_too, rctl), CancelPress::No);
+        assert_eq!(
+            cancel_press(&telemetry, ESC, right_control | FLAG_COMMAND, rctl),
+            CancelPress::No
+        );
+        // Another key with the Dictate key held is a chord (é with Right ⌥).
+        assert_eq!(cancel_press(&telemetry, 14, right_option, ropt), CancelPress::No);
+        // The ids each variant's key really sets.
+        assert_eq!(crate::app_identity::Variant::Dev.dictate_key(), SideModifier::RightControl);
+        assert_eq!(crate::app_identity::Variant::Live.dictate_key(), SideModifier::RightOption);
+    }
 
     #[test]
     fn shortcut_keys_are_named_by_the_layout_not_their_qwerty_position() {

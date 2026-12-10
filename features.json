@@ -72,6 +72,25 @@
       "docs": ["README.md#capture"]
     },
     {
+      "id": "dictate",
+      "group": "start",
+      "name": "Dictate",
+      "says": "Tap Right Option and talk; tap it again and the words go into the focused field, by an Accessibility write or else a ⌘V paste that puts the clipboard back. Esc pauses, a second Esc cancels and the key resumes. The words come from Deepgram nova-3 with its key on this Mac, else Apple Speech, and each dictation waits in a local queue.",
+      "status": "main",
+      "platforms": ["mac"],
+      "added": "2026-12-09",
+      "note": "Needs Accessibility (the key event tap). A password field gets nothing. Dictations stay in ~/Library/Application Support/parley/dictations/.",
+      "shortcuts": [
+        { "keys": "Right ⌥", "does": "Start a dictation, insert it, or resume a paused one (Right ⌃ in Parley Dev)" },
+        { "keys": "Esc", "does": "Pause a dictation; a second Esc cancels it" }
+      ],
+      "config": [
+        { "key": "dictateKey", "value": "\"rightOption\" | \"rightControl\"", "does": "The Dictate key (Right Option in Parley, Right Control in Parley Dev)" },
+        { "key": "dictateMode", "value": "\"tap\" | \"hold\"", "does": "A tap starts and a second tap inserts (default), or hold to talk" }
+      ],
+      "docs": ["README.md#dictate"]
+    },
+    {
       "id": "autocrop",
       "group": "start",
       "name": "Auto-crop",

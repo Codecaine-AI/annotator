@@ -186,6 +186,24 @@ impl Variant {
         self == Self::Live
     }
 
+    /// The default Dictate key: Right Option in the live app, Right Control in Parley Dev, so the
+    /// two apps never share it.
+    pub fn dictate_key(self) -> crate::shared::hotkeys::modifier::SideModifier {
+        use crate::shared::hotkeys::modifier::SideModifier;
+        match self {
+            Self::Live => SideModifier::RightOption,
+            Self::Dev => SideModifier::RightControl,
+        }
+    }
+
+    /// `~/Library/Application Support/<state folder>/dictations`: the local queue of dictations
+    /// (`features::dictate::queue`).
+    pub fn dictations_dir(self, home: &Path) -> PathBuf {
+        home.join("Library/Application Support")
+            .join(self.state_folder())
+            .join("dictations")
+    }
+
     /// `~/.config/<state folder>/<file>`.
     pub fn config_file(self, home: &Path, file: &str) -> PathBuf {
         home.join(".config").join(self.state_folder()).join(file)

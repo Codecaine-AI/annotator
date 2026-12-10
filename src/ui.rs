@@ -69,6 +69,7 @@ const PILL_WINDOW_W: f32 = 520.0;
 const PILL_WINDOW_H: f32 = 84.0;
 
 mod lab;
+mod tap_inputs;
 pub(crate) mod motion;
 
 pub use lab::{Options as LabOptions, Scene as LabScene, run as run_lab};
@@ -414,7 +415,8 @@ fn island_content_width(
                 + trail.iter().sum::<f32>()
                 + (trail.len() + 1) as f32 * CHIP_GAP
         }
-        IslandPhase::Processing => {
+        // The GPUI capsule (no Metal bar) shows a dictation as it shows Processing.
+        IslandPhase::Processing | IslandPhase::Dictating => {
             CHIP_H
                 + 6.0
                 + measure_text(window, "Processing…", HUD_TEXT, FontWeight::SEMIBOLD)
@@ -706,6 +708,8 @@ pub enum IslandPhase {
         mode: SelectionMode,
     },
     Recording,
+    /// A dictation has the bar (`features::dictate`): listening, paused or working.
+    Dictating,
     Processing,
     Completed {
         finished_at: Instant,
@@ -723,6 +727,7 @@ impl IslandPhase {
             Self::Hidden => "hidden",
             Self::Selecting { .. } => "selecting",
             Self::Recording => "recording",
+            Self::Dictating => "dictating",
             Self::Processing => "processing",
             Self::Completed { .. } => "completed",
             Self::Dismissing => "dismissing",
@@ -868,8 +873,18 @@ pub struct ParleyCoordinator {
     /// Capture's message while the Completed island shows it instead of a capture
     /// (`Pres::Message`): its text and whether the press failed. Any new phase clears it.
     capture_message: Option<(String, bool)>,
+    /// The mode `capture_message` speaks for: Capture, or Dictate when a dictation failed.
+    message_mode: crate::native::pill::BarMode,
     /// Capture's messages that wait for the bar.
     capture_waiting: CaptureMessages,
+    /// What the Dictate key, Esc and the bar's buttons do to a dictation
+    /// (`features::dictate::control`).
+    dictate: crate::features::dictate::control::Controller,
+    /// The dictation's microphone while it listens or is paused.
+    dictation: Option<crate::features::dictate::Recording>,
+    /// `sync_tap_inputs` is applying the queue: a call from inside it does nothing, so no input
+    /// overtakes one queued before it.
+    applying_tap_inputs: bool,
     /// A local capture copied while its route is still being worked out; ✕ clears it,
     /// keeping the capture on the clipboard whatever the route says.
     routing: Option<PathBuf>,
@@ -958,7 +973,11 @@ impl ParleyCoordinator {
             completed_dir: None,
             completed_note: None,
             capture_message: None,
+            message_mode: crate::native::pill::BarMode::Capture,
             capture_waiting: CaptureMessages::default(),
+            dictate: Default::default(),
+            dictation: None,
+            applying_tap_inputs: false,
             routing: None,
             inbox: crate::inbox::Inbox::load_default(),
             last_mode: SelectionMode::load_last_used(),
@@ -1060,6 +1079,25 @@ impl ParleyCoordinator {
             let change = rec.pause.press(at_ms);
             self.apply_pause_change(change, cx);
         }
+    }
+
+    /// Applies the key tap's queued inputs (`capture::TapInput`: Dictate key edges, the cancel
+    /// key, the capture shortcut) strictly in the order they happened (`tap_inputs::apply`).
+    /// The UI loop calls it each tick, and every other way into a dictation or into Annotate
+    /// taking the bar calls it first, so what came before is applied before.
+    pub fn sync_tap_inputs(&mut self, cx: &mut Context<Self>) {
+        if self.applying_tap_inputs {
+            return;
+        }
+        self.applying_tap_inputs = true;
+        loop {
+            let inputs = self.telemetry.take_inputs();
+            if inputs.is_empty() {
+                break;
+            }
+            tap_inputs::apply(inputs, &mut TapInputs { coord: self, cx });
+        }
+        self.applying_tap_inputs = false;
     }
 
     /// Acts on what the recording's state machine decided.
@@ -1823,6 +1861,16 @@ impl ParleyCoordinator {
     fn set_island_phase(&mut self, phase: IslandPhase) {
         use crate::onboarding::Input;
         self.capture_message = None;
+        if self.is_dictating()
+            && matches!(phase, IslandPhase::Selecting { .. } | IslandPhase::Recording)
+        {
+            // Annotate takes the bar: a dictation that still listens is dropped.
+            if self.dictation.is_some() {
+                parley_log("Dictate: cancelled; Annotate took the bar");
+                self.dictate.cancel();
+                self.drop_dictation();
+            }
+        }
         let capture = match (self.island_phase, phase) {
             (IslandPhase::Recording, IslandPhase::Recording) => None,
             (_, IslandPhase::Recording) => Some(Input::CaptureStarted),
@@ -2033,7 +2081,11 @@ impl ParleyCoordinator {
         let recording_ms = self
             .active_recording
             .as_ref()
-            .map(|rec| rec.shown_ms(now_ms));
+            .map(|rec| rec.shown_ms(now_ms))
+            .or_else(|| {
+                let at = self.dictation.as_ref()?.now_ms();
+                Some(at - self.dictate.paused_ms(at).min(at))
+            });
         let elapsed_ms = recording_ms.unwrap_or(self.last_elapsed_ms);
         let clock = format_clock(elapsed_ms);
         let has_iphone = self.iphone.is_some();
@@ -2061,10 +2113,36 @@ impl ParleyCoordinator {
                 keys: bar_keys(paused, cancel_key, controls.trigger().label()),
                 paused,
             },
+            IslandPhase::Dictating => {
+                use crate::features::dictate::control::Phase;
+                match self.dictate.phase() {
+                    Phase::Working | Phase::Idle => Pres::Processing,
+                    phase => {
+                        let paused = phase == Phase::Paused;
+                        let key = crate::shared::hotkeys::modifier(
+                            crate::shared::hotkeys::HotkeyKind::Dictate,
+                        )
+                        .map_or("", |trigger| trigger.key.label());
+                        Pres::Recording {
+                            mode: crate::native::pill::BarMode::Dictate,
+                            chips: false,
+                            has_iphone: false,
+                            // Speech hears nothing of a pause, so the bar shows none of it.
+                            live: if paused {
+                                Default::default()
+                            } else {
+                                crate::live_audio::rows()
+                            },
+                            keys: bar_keys(paused, cancel_key.clone(), key),
+                            paused,
+                        }
+                    }
+                }
+            }
             IslandPhase::Processing => Pres::Processing,
             IslandPhase::Completed { .. } if let Some((label, failed)) = &self.capture_message => {
                 Pres::Message {
-                    mode: crate::native::pill::BarMode::Capture,
+                    mode: self.message_mode,
                     label: label.clone(),
                     failed: *failed,
                 }
@@ -2097,6 +2175,24 @@ impl ParleyCoordinator {
         cx: &mut Context<Self>,
     ) {
         use crate::native::pill::PillAction;
+        // A key pressed before the click is applied before it.
+        self.sync_tap_inputs(cx);
+        if self.is_dictating() {
+            use crate::features::dictate::control::Command;
+            let now_ms = self.dictation_ms();
+            let command = match action {
+                PillAction::Cancel => self.dictate.cancel(),
+                PillAction::TogglePause => self.dictate.toggle_pause(now_ms),
+                PillAction::Finish => self.dictate.finish(),
+                // With the key tap on, the tap reports this press itself.
+                PillAction::CancelKey if !self.telemetry.keys_live() => {
+                    self.dictate.cancel_key(now_ms)
+                }
+                _ => Command::None,
+            };
+            self.apply_dictate(command, cx);
+            return;
+        }
         match action {
             PillAction::SelectMode(mode) => self.click_selection_mode(mode, cx),
             PillAction::SwitchRecording(mode) => self.switch_recording(mode, cx),
@@ -2155,6 +2251,129 @@ impl ParleyCoordinator {
         cx.notify();
     }
 
+    /// Whether a dictation has the bar: listening, paused or working.
+    pub fn is_dictating(&self) -> bool {
+        matches!(self.island_phase, IslandPhase::Dictating)
+    }
+
+    /// Milliseconds on the dictation's own clock.
+    fn dictation_ms(&self) -> u64 {
+        self.dictation.as_ref().map_or(0, |rec| rec.now_ms())
+    }
+
+    /// A press of the Dictate key (`features::dictate`). Nothing while Annotate records,
+    /// picks or builds a capture: the bar is Annotate's.
+    pub fn dictate_key(
+        &mut self,
+        edge: crate::shared::hotkeys::modifier::Edge,
+        press: crate::shared::hotkeys::modifier::PressMode,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_recording() || self.is_selecting() || self.is_processing() {
+            return;
+        }
+        let now_ms = self.dictation_ms();
+        let command = self.dictate.key(edge, press, now_ms);
+        self.apply_dictate(command, cx);
+    }
+
+    /// Acts on what the dictation's rule decided.
+    fn apply_dictate(
+        &mut self,
+        command: crate::features::dictate::control::Command,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::features::dictate::control::Command;
+        match command {
+            Command::None => return,
+            Command::Start => match crate::features::dictate::Recording::start() {
+                Ok(recording) => {
+                    parley_log("Dictate: listening");
+                    self.dictation = Some(recording);
+                    self.set_island_phase(IslandPhase::Dictating);
+                }
+                Err(error) => {
+                    parley_log(format!("Dictate: could not start: {error}"));
+                    self.dictate.cancel();
+                    self.put_bar_message(
+                        crate::native::pill::BarMode::Dictate,
+                        "Not started: the microphone did not open".into(),
+                        true,
+                        cx,
+                    );
+                }
+            },
+            Command::Pause | Command::Resume => {
+                let paused = command == Command::Pause;
+                parley_log(if paused {
+                    "Dictate: paused"
+                } else {
+                    "Dictate: resumed"
+                });
+                if let Some(recording) = &self.dictation {
+                    recording.set_paused(paused);
+                }
+                self.sync_native_pill();
+            }
+            Command::Cancel => {
+                parley_log("Dictate: cancelled; nothing inserted");
+                self.drop_dictation();
+                if self.is_dictating() {
+                    self.set_island_phase(IslandPhase::Dismissing);
+                }
+            }
+            Command::Finish => {
+                let Some(recording) = self.dictation.take() else {
+                    self.dictate.done();
+                    return;
+                };
+                parley_log("Dictate: working");
+                self.sync_native_pill();
+                let task = cx
+                    .background_executor()
+                    .spawn(async move { crate::features::dictate::finish_live(recording) });
+                cx.spawn(async move |entity, cx| {
+                    let outcome = task.await;
+                    let _ = entity.update(cx, |coord, cx| coord.dictation_done(outcome, cx));
+                })
+                .detach();
+            }
+        }
+        cx.notify();
+    }
+
+    /// Closes a dictation's microphone off the main thread and forgets what it heard.
+    fn drop_dictation(&mut self) {
+        if let Some(recording) = self.dictation.take() {
+            let _ = std::thread::Builder::new()
+                .name("parley-dictate-stop".into())
+                .spawn(move || drop(recording.stop()));
+        }
+    }
+
+    /// The words went in, or did not: the bar says so when there is something to say, and
+    /// goes away when they simply went in.
+    fn dictation_done(
+        &mut self,
+        outcome: crate::features::dictate::Outcome,
+        cx: &mut Context<Self>,
+    ) {
+        self.dictate.done();
+        let ours = self.is_dictating();
+        match outcome.message {
+            Some(message) if ours => self.put_bar_message(
+                crate::native::pill::BarMode::Dictate,
+                message,
+                outcome.failed,
+                cx,
+            ),
+            Some(message) => parley_log(format!("Dictate: {message}")),
+            None if ours => self.set_island_phase(IslandPhase::Dismissing),
+            None => {}
+        }
+        cx.notify();
+    }
+
     /// Capture: one app shot of the front window, posted to Intake, off the main thread
     /// (`features::capture`). A press while one runs does nothing. The bar says how it went.
     pub fn capture_app_shot(&mut self, cx: &mut Context<Self>) {
@@ -2205,6 +2424,18 @@ impl ParleyCoordinator {
     }
 
     fn put_capture_message(&mut self, message: String, failed: bool, cx: &mut Context<Self>) {
+        self.put_bar_message(crate::native::pill::BarMode::Capture, message, failed, cx);
+    }
+
+    /// A mode's short message in the Completed lead (`Pres::Message`).
+    fn put_bar_message(
+        &mut self,
+        mode: crate::native::pill::BarMode,
+        message: String,
+        failed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.message_mode = mode;
         self.set_island_phase(IslandPhase::Completed {
             finished_at: Instant::now(),
             frame_count: 0,
@@ -2499,6 +2730,7 @@ impl ParleyCoordinator {
 
     /// Opens the picker on `mode`, else on the mode the last recording used.
     fn open_picker(&mut self, mode: Option<SelectionMode>, cx: &mut Context<Self>) {
+        self.sync_tap_inputs(cx);
         if self.is_recording() || self.is_processing() {
             return;
         }
@@ -2644,6 +2876,7 @@ impl ParleyCoordinator {
     }
 
     pub fn start_recording_with_target(&mut self, target: TargetInfo, cx: &mut Context<Self>) {
+        self.sync_tap_inputs(cx);
         if self.is_recording() || self.is_processing() {
             return;
         }
@@ -2824,6 +3057,7 @@ impl ParleyCoordinator {
     /// window's on-screen rect is the capture target, so the laser, ink, pins and clicks over it
     /// normalize straight into phone-screen coordinates (kept current as the window moves).
     pub fn start_recording_iphone(&mut self, cx: &mut Context<Self>) {
+        self.sync_tap_inputs(cx);
         if self.is_recording() || self.is_processing() {
             return;
         }
@@ -3685,7 +3919,7 @@ impl Render for HudPillWindow {
                         ))
                 })
             }
-            IslandPhase::Processing => {
+            IslandPhase::Processing | IslandPhase::Dictating => {
                 // 120Hz 8-dot orbiting progress ring inside the leading 32px slot.
                 let dots = (0..8).map(|i| {
                     let frac = i as f32 / 8.0;
@@ -5926,6 +6160,16 @@ pub fn run_app(
         crate::shared::hotkeys::set_handler(crate::shared::hotkeys::HotkeyKind::Capture, || {
             let _ = capture_presses().0.send(());
         });
+        {
+            // The Dictate key's edges join the key tap's one ordered queue (`TapInput`).
+            let queue = Arc::clone(&telemetry);
+            crate::shared::hotkeys::set_edge_handler(
+                crate::shared::hotkeys::HotkeyKind::Dictate,
+                move |edge, trigger| {
+                    queue.push_input(crate::capture::TapInput::DictateKey(edge, trigger.press));
+                },
+            );
+        }
         install_global_hotkeys(&telemetry);
         start_global_input_tap(Arc::clone(&telemetry));
         crate::retention::start();
@@ -6087,10 +6331,13 @@ pub fn run_app(
                         loop_coord.update(cx, |coord, cx| coord.capture_app_shot(cx));
                     }
 
+                    // Dictate key edges, the cancel key and the capture shortcut, in the order
+                    // the key tap saw them (`sync_tap_inputs`).
+                    loop_coord.update(cx, |coord, cx| coord.sync_tap_inputs(cx));
+
                     let mut should_open_pill = false;
                     while let Ok(ev) = ui_receiver.try_recv() {
                         loop_coord.update(cx, |coord, cx| match ev {
-                            LiveOverlayEvent::CaptureShortcut => coord.press_shortcut(cx),
                             LiveOverlayEvent::UndoStroke => {
                                 coord.undo_stroke(cx);
                             }
@@ -6131,15 +6378,10 @@ pub fn run_app(
                     motion::poll_tune();
                     if loop_coord.read(cx).shortcut.is_pending() {
                         loop_coord.update(cx, |coord, cx| coord.tick_shortcut(cx));
-                    } else {
-                        // The picker or the capsule may not have the keys (another app is
-                        // active), but the key tap sees the cancel key anyway: it closes the
-                        // picker, and pauses, resumes or cancels a recording.
-                        let presses = loop_coord.read(cx).telemetry.take_cancel_presses();
-                        if !presses.is_empty() {
-                            loop_coord.update(cx, |coord, cx| coord.press_cancel_key(&presses, cx));
-                        }
                     }
+                    // The picker or the capsule may not have the keys (another app is active),
+                    // but the key tap sees the cancel key anyway: `sync_tap_inputs` closes the
+                    // picker, and pauses, resumes or cancels a recording or a dictation.
                     if loop_coord.read(cx).gate.is_pending() {
                         loop_coord.update(cx, |coord, _| coord.tick_gate());
                     }
@@ -6159,6 +6401,44 @@ pub fn run_app(
         })
         .detach();
     });
+}
+
+/// The coordinator as `tap_inputs::apply` drives it.
+struct TapInputs<'a, 'c> {
+    coord: &'a mut ParleyCoordinator,
+    cx: &'a mut Context<'c, ParleyCoordinator>,
+}
+
+impl tap_inputs::Target for TapInputs<'_, '_> {
+    fn dictating(&self) -> bool {
+        self.coord.is_dictating()
+    }
+
+    fn shortcut_pending(&self) -> bool {
+        self.coord.shortcut.is_pending()
+    }
+
+    fn dictate_key(
+        &mut self,
+        edge: crate::shared::hotkeys::modifier::Edge,
+        press: crate::shared::hotkeys::modifier::PressMode,
+    ) {
+        self.coord.dictate_key(edge, press, self.cx);
+    }
+
+    fn dictate_cancel(&mut self) {
+        let now_ms = self.coord.dictation_ms();
+        let command = self.coord.dictate.cancel_key(now_ms);
+        self.coord.apply_dictate(command, self.cx);
+    }
+
+    fn annotate_cancel(&mut self, at_ms: u64) {
+        self.coord.press_cancel_key(&[at_ms], self.cx);
+    }
+
+    fn capture_shortcut(&mut self) {
+        self.coord.press_shortcut(self.cx);
+    }
 }
 
 #[cfg(test)]

@@ -162,11 +162,28 @@ impl ScreenRecording {
     }
 }
 
+/// The inputs that act on a dictation, or on Annotate in a way that touches one, in the order
+/// they happened: one queue from the key tap (and the hotkeys) to the UI loop
+/// (`SharedCaptureTelemetry::push_input`, `take_inputs`). Two of them pending at once are
+/// applied in that order, never by kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TapInput {
+    /// An edge of the Dictate key: down, chord or up.
+    DictateKey(
+        crate::shared::hotkeys::modifier::Edge,
+        crate::shared::hotkeys::modifier::PressMode,
+    ),
+    /// The cancel key went down, at `at_ms` on the capture clock (`elapsed_ms`).
+    /// `dictate_only`: with the held Dictate key (Right ⌃ + Esc), which Annotate never takes.
+    Cancel { at_ms: u64, dictate_only: bool },
+    /// ⌥⇧S (or the configured shortcut) went down; `shortcut::Shortcut` decides what it means.
+    /// It can start Annotate, which drops a dictation.
+    CaptureShortcut,
+}
+
 /// Live UI events emitted by the global input monitor to drive Parley's HUD & Review windows.
 #[derive(Clone, Debug)]
 pub enum LiveOverlayEvent {
-    /// ⌥⇧S (or the configured shortcut) went down; `shortcut::Shortcut` decides what it means.
-    CaptureShortcut,
     UndoStroke,
     RequestSnapshot,
     /// The iPhone mirror ended on its own (unplugged, never found, or access denied).
@@ -266,21 +283,28 @@ impl ShortcutKind {
     }
 }
 
-/// What starts a Record. Today only a key chord (⌥⇧S): a global hotkey (Carbon
-/// `RegisterEventHotKey`, Windows `RegisterHotKey`) that the key tap or hook also matches.
-/// A new kind, such as a double-tapped modifier or a lone F13, is a new variant here plus its
-/// listener on the platform's key tap (docs `10-capture`, "Adding a start trigger").
-/// The config stores it as `shortcuts.record` (`settings::Shortcuts::trigger`).
+/// What starts a mode, registered under its kind in the one hotkey registry
+/// (`shared::hotkeys`, `macos::register_trigger`):
+/// - `Chord`: a key chord (⌥⇧S): a global hotkey (Carbon `RegisterEventHotKey`) that the key
+///   tap also matches. Record and Capture. The config stores Record's as `shortcuts.record`
+///   (`settings::Shortcuts::trigger`).
+/// - `Modifier`: a lone modifier key, tapped or held (Right Option), which only the key event
+///   tap sees (`shared::hotkeys::modifier`). Dictate (`dictateKey`, `dictateMode`).
+///
+/// A new kind, such as a lone F13, is a new variant here plus its listener on the key tap
+/// (docs `10-capture`, "Adding a start trigger").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trigger {
     Chord(ShortcutConfig),
+    Modifier(crate::shared::hotkeys::modifier::ModifierTrigger),
 }
 
 impl Trigger {
-    /// As the menu, Settings and the capsule show it: `⌥⇧S`.
+    /// As the menu, Settings and the capsule show it: `⌥⇧S`, `Right ⌥`.
     pub fn label(&self) -> &str {
         match self {
             Self::Chord(cfg) => &cfg.label,
+            Self::Modifier(modifier) => modifier.key.label(),
         }
     }
 
@@ -288,15 +312,26 @@ impl Trigger {
     pub fn chord(&self) -> Option<&ShortcutConfig> {
         match self {
             Self::Chord(cfg) => Some(cfg),
+            Self::Modifier(_) => None,
         }
     }
 
-    /// Whether a key press that the key tap, hook or an Parley window saw starts a Record.
+    /// The lone modifier the key tap watches, when the trigger is one.
+    pub fn modifier(&self) -> Option<crate::shared::hotkeys::modifier::ModifierTrigger> {
+        match self {
+            Self::Chord(_) => None,
+            Self::Modifier(modifier) => Some(*modifier),
+        }
+    }
+
+    /// Whether a key press that the key tap or a Parley window saw starts a Record. A lone
+    /// modifier is no key press: the key tap hands its flags to the registry instead.
     pub fn matches_key(&self, keycode: u16, cmd: bool, ctrl: bool, alt: bool, shift: bool) -> bool {
         match self {
             Self::Chord(cfg) => {
                 is_capture_shortcut(cfg, layout_s_keycode(), keycode, cmd, ctrl, alt, shift)
             }
+            Self::Modifier(_) => false,
         }
     }
 }
@@ -957,6 +992,8 @@ pub struct SharedCaptureTelemetry {
     /// When the cancel key went down, for each press since the UI loop last looked
     /// (`take_escape`, `take_cancel_presses`).
     cancel_presses: Mutex<Vec<Instant>>,
+    /// `TapInput`s not yet applied, oldest first, each with when it happened.
+    inputs: Mutex<Vec<(Instant, TapInput)>>,
     /// The recording is paused (`crate::pause`): `active` is off so no click, ink or key is
     /// recorded, and the overlay keeps drawing what is already there.
     paused: AtomicBool,
@@ -1069,6 +1106,7 @@ impl SharedCaptureTelemetry {
             tap_takes_presses: AtomicBool::new(false),
             tap_gate: Mutex::new(()),
             cancel_presses: Mutex::new(Vec::new()),
+            inputs: Mutex::new(Vec::new()),
             paused: AtomicBool::new(false),
             active_before_pause: AtomicBool::new(false),
             start_glow: AtomicBool::new(false),
@@ -1108,7 +1146,7 @@ impl SharedCaptureTelemetry {
                 .is_ok()
         {
             parley_log("emit_capture_shortcut");
-            let _ = self.ui_sender.try_send(LiveOverlayEvent::CaptureShortcut);
+            self.push_input(TapInput::CaptureShortcut);
         }
     }
 
@@ -1135,7 +1173,11 @@ impl SharedCaptureTelemetry {
 
     /// All four controls: Record as registered, the other three as last set.
     pub fn controls(&self) -> crate::settings::Shortcuts {
-        let Trigger::Chord(record) = self.trigger();
+        let record = match self.trigger() {
+            Trigger::Chord(record) => record,
+            // Record is a chord; Settings shows its default for anything else.
+            Trigger::Modifier(_) => ShortcutConfig::default_record(),
+        };
         crate::settings::Shortcuts {
             record,
             ..self
@@ -1197,16 +1239,71 @@ impl SharedCaptureTelemetry {
         self.cancel_key.load(Ordering::Acquire) as u16
     }
 
-    /// The cancel key went down (in any app): `take_escape` and `take_cancel_presses` report it.
+    /// The cancel key went down (in any app). It joins the ordered queue (`take_inputs`), and
+    /// `take_escape` sees it for a pending shortcut.
     pub fn note_cancel(&self) {
-        let mut presses = self
-            .cancel_presses
+        {
+            let mut presses = self
+                .cancel_presses
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // The UI loop takes them every few ms; this only bounds a stalled one.
+            if presses.len() < 32 {
+                presses.push(Instant::now());
+            }
+        }
+        self.push_input(TapInput::Cancel {
+            at_ms: 0,
+            dictate_only: false,
+        });
+    }
+
+    /// The cancel key went down while the Dictate key was held: only a dictation takes it.
+    pub fn note_dictate_cancel(&self) {
+        self.push_input(TapInput::Cancel {
+            at_ms: 0,
+            dictate_only: true,
+        });
+    }
+
+    /// Adds `input` to the ordered queue. A `Cancel`'s time is when it is pushed.
+    pub fn push_input(&self, input: TapInput) {
+        let mut inputs = self
+            .inputs
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         // The UI loop takes them every few ms; this only bounds a stalled one.
-        if presses.len() < 32 {
-            presses.push(Instant::now());
+        if inputs.len() < 256 {
+            inputs.push((Instant::now(), input));
         }
+    }
+
+    /// The queued inputs since the last call, in the order they happened. A `Cancel` gets its
+    /// time on the capture clock, as `take_cancel_presses` gives it.
+    pub fn take_inputs(&self) -> Vec<TapInput> {
+        let inputs = std::mem::take(
+            &mut *self
+                .inputs
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        if inputs.is_empty() {
+            return Vec::new();
+        }
+        let started_at = *self
+            .started_at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inputs
+            .into_iter()
+            .map(|(at, input)| match input {
+                TapInput::Cancel { dictate_only, .. } => TapInput::Cancel {
+                    at_ms: at.saturating_duration_since(started_at).as_millis() as u64,
+                    dictate_only,
+                },
+                other => other,
+            })
+            .collect()
     }
 
     /// What the next recording is of: its mode and, for a Window capture, that window's id
@@ -2725,6 +2822,11 @@ mod tests {
         telemetry.note_cancel();
         assert!(telemetry.take_escape());
         assert!(!telemetry.take_escape());
+        // Each press is in the ordered queue too, after what came before it.
+        let inputs = telemetry.take_inputs();
+        assert_eq!(inputs.len(), 3);
+        assert!(inputs.iter().all(|i| matches!(i, TapInput::Cancel { dictate_only: false, .. })));
+        assert!(telemetry.take_inputs().is_empty());
     }
 
     /// Pausing keeps the ink being drawn and records nothing more until the recording resumes.

@@ -144,6 +144,12 @@ pub fn measure_metrics() -> Metrics {
             WEIGHT_MEDIUM,
             false,
         ),
+        dictate: measure_text_pt(
+            super::BarMode::Dictate.label(),
+            HUD_TEXT,
+            WEIGHT_MEDIUM,
+            false,
+        ),
         processing: measure_text_pt("Processing…", HUD_TEXT, WEIGHT_SEMIBOLD, false),
         copy_image: measure_text_pt("Copy image", HUD_TEXT, WEIGHT_SEMIBOLD, false),
         inspect: measure_text_pt("Inspect", HUD_TEXT, WEIGHT_MEDIUM, false),

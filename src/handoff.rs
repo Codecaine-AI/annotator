@@ -420,6 +420,14 @@ pub struct Config {
     /// Where new captures go (`default_captures_dir`); absent keeps the built-in folder.
     #[serde(default)]
     pub captures_dir: Option<String>,
+    /// Dictate's key (`dictate_trigger`): `"rightOption"` (the live app's default) or
+    /// `"rightControl"` (Parley Dev's).
+    #[serde(default)]
+    pub dictate_key: Option<String>,
+    /// How the Dictate key works: `"tap"` (default: a tap starts, a second tap inserts) or
+    /// `"hold"` (hold to talk, let go to insert).
+    #[serde(default)]
+    pub dictate_mode: Option<String>,
 }
 
 impl Config {
@@ -713,6 +721,38 @@ pub fn bar_position() -> crate::native::pill::BarPosition {
         return crate::native::pill::BarPosition::default();
     }
     config().bar_position_setting()
+}
+
+impl Config {
+    /// Dictate's trigger: `dictateKey` and `dictateMode`, each its default when missing or
+    /// unknown (Right Option in the live app, Right Control in Parley Dev; a tap).
+    pub fn dictate_trigger_in(
+        &self,
+        variant: crate::app_identity::Variant,
+    ) -> crate::shared::hotkeys::modifier::ModifierTrigger {
+        use crate::shared::hotkeys::modifier::{ModifierTrigger, PressMode, SideModifier};
+        ModifierTrigger {
+            key: self
+                .dictate_key
+                .as_deref()
+                .and_then(SideModifier::parse)
+                .unwrap_or_else(|| variant.dictate_key()),
+            press: self
+                .dictate_mode
+                .as_deref()
+                .and_then(PressMode::parse)
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// Dictate's trigger from the config (`Config::dictate_trigger_in`); its defaults in tests.
+pub fn dictate_trigger() -> crate::shared::hotkeys::modifier::ModifierTrigger {
+    let variant = crate::app_identity::Variant::current();
+    if cfg!(test) {
+        return Config::default().dictate_trigger_in(variant);
+    }
+    config().dictate_trigger_in(variant)
 }
 
 /// Sets one top-level key in `path` (`null` removes it), keeping the rest (and its `0600` mode,

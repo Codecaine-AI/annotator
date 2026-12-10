@@ -3,3 +3,4 @@
 //! changes them.
 
 pub mod capture;
+pub mod dictate;

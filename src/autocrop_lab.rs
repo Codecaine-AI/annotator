@@ -414,6 +414,7 @@ pub fn build_fixture(
         words: scenario.words,
         estimated: false,
         missing: None,
+        fallback: None,
     };
     if out.exists() {
         std::fs::remove_dir_all(out)?;
@@ -627,6 +628,7 @@ pub fn simulate_capture(
         words,
         estimated: false,
         missing: None,
+        fallback: None,
     };
     let started = std::time::Instant::now();
     let (_, bundle, _) = crate::build_bundle_from_parts(

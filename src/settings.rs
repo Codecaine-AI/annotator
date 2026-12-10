@@ -1096,7 +1096,11 @@ pub struct TranscriberView {
     /// The program's file name while `transcribeCommand` is usable (read, never run); Command
     /// is offered only then.
     pub command: Option<String>,
-    /// Why the last recording used Apple Speech although Deepgram was chosen.
+    /// The engine the shared speech path uses now (`shared::speech::status`): Dictate always,
+    /// Annotate when it is on Deepgram or Apple Speech. "Deepgram nova-3" or "Apple Speech".
+    pub in_use: &'static str,
+    /// Why that is Apple Speech although Deepgram was chosen (no key on this Mac), or why the
+    /// last transcript fell back.
     pub fallback: Option<String>,
 }
 
@@ -1589,6 +1593,8 @@ impl Panel {
             .and_then(crate::transcribe::Engine::parse)
             .unwrap_or_default();
         let menu = crate::transcribe::menu_state(engine, hex.as_ref(), config.hex_model.as_deref());
+        // Only Apple chosen in the config keeps the shared path off Deepgram.
+        let speech = crate::shared::speech::status(engine != crate::transcribe::Engine::Apple);
         let command = crate::command_transcriber::Program::load_from(&host.config_path())
             .ok()
             .map(|program| program.name());
@@ -1680,9 +1686,8 @@ impl Panel {
                     .map(|(id, title, chosen)| ModelView { id, title, chosen })
                     .collect(),
                 command,
-                fallback: (engine == crate::transcribe::Engine::Deepgram)
-                    .then(crate::transcribe::deepgram_fallback)
-                    .flatten(),
+                in_use: speech.in_use.title(),
+                fallback: speech.fallback,
             },
             video_export: config.video_export.unwrap_or(false),
             retention: RetentionView {
@@ -2745,7 +2750,10 @@ mod tests {
             &mut host,
         );
         let view = panel.view(&host).transcriber;
-        assert_eq!((view.engine, view.fallback), ("apple", None));
+        assert_eq!(
+            (view.engine, view.in_use, view.fallback),
+            ("apple", "Apple Speech", None)
+        );
         panel.on(
             Action::Set {
                 key: "transcriber".into(),
