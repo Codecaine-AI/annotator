@@ -1,16 +1,20 @@
 // The read-only viewer API that main.ts serves on 127.0.0.1:8798 for transcripts.lascari.dev. It
 // has its own handler and its own readonly database handle, so no /v1 write route reaches it.
 //   GET /, /insights, /nas    Hub/viewer/index.html     GET /app.js, /style.css   Hub/viewer files
-//   GET /api/records?q=&source=&mode=&from=&to=&audio=&page=   20 rows per page, newest first.
+//   GET /api/records?q=&source=&mode=&from=&to=&since=&audio=&page=   20 rows per page, newest first.
 //                             With q, the fused search of /v1/search, filtered before its top 20 cut.
 //                             q has at most 200 characters and 16 words, else 400 q_too_long.
 //   GET /api/records/<id>     one recording, its transcriptions, cleanups, audio row and device
 //   GET /audio/<sha256>.flac  the FLAC, with 206 for a Range request. 503 nas_window 10:57-12:00 UTC
 //   GET /api/insights         words per minute, total words, takes and words per app
 //   GET /api/nas              the status file of the daily NAS status job
-//   GET /api/items?kind=&from=&to=&page=   the work trail: transcripts, annotations and app shots,
-//                             20 rows per page, newest first. kind is all (default), transcript,
-//                             annotation or appshot.
+//   GET /api/items?kind=&from=&to=&since=&page=   the work trail: transcripts, annotations and app
+//                             shots, 20 rows per page, newest first. kind is all (default),
+//                             transcript, annotation or appshot. Each row carries its length, its
+//                             thumbnail file, an app shot's URL, and an annotation's mark and file
+//                             counts. since is an ISO time: rows at or after it.
+//   GET /api/facets           the counts of the filter rail (kinds, sources, audio, modes) and the
+//                             names of known app bundle ids. Kept for 1 min, like insights.
 //   GET /api/annotations/<id> one annotation, its marks and transcript, and its files
 //   GET /api/appshots/<id>    one app shot, its app, title and text, and its files
 //   GET /files/<sha256>       one file of an annotation or app shot, with 206 for a Range request
@@ -27,7 +31,7 @@ import { join } from "node:path";
 import { HttpError, httpError, toFailure } from "./errors.ts";
 import { FilesStore } from "./files.ts";
 import { hasWorkTrail } from "./migrate.ts";
-import { insights, type Insights } from "./insights.ts";
+import { APP_NAMES, insights, type Insights } from "./insights.ts";
 import { parseRecordingId, type Sha256 } from "./record.ts";
 import { search, snippet, tokens, type RecordingFilter } from "./search.ts";
 import { ArtifactReader, type Clock } from "./share.ts";
@@ -79,6 +83,19 @@ const STATIC = new Map<string, { file: string; type: string }>([
   ["/nas", HTML],
   ["/app.js", { file: "app.js", type: "text/javascript; charset=utf-8" }],
   ["/style.css", { file: "style.css", type: "text/css; charset=utf-8" }],
+  // The design-system copy (viewer/ds/README.md says where it comes from).
+  ...["fonts.css", "tokens.css", "layout.css"].map(
+    (name) => [`/ds/${name}`, { file: `ds/${name}`, type: "text/css; charset=utf-8" }] as const,
+  ),
+  ...[
+    "IBMPlexMono-Medium",
+    "IBMPlexMono-Regular",
+    "IBMPlexMono-SemiBold",
+    "Inter-Bold",
+    "Inter-Medium",
+    "Inter-Regular",
+    "Inter-SemiBold",
+  ].map((name) => [`/fonts/${name}.woff2`, { file: `ds/fonts/${name}.woff2`, type: "font/woff2" }] as const),
 ]);
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -98,10 +115,11 @@ type Filters = {
   mode?: { kind: "none" } | { kind: "value"; value: string };
   from?: string;
   to?: string;
+  since?: string;
   audio?: boolean;
 };
 
-const PARAMS = new Set(["q", "source", "mode", "from", "to", "audio", "page"]);
+const PARAMS = new Set(["q", "source", "mode", "from", "to", "since", "audio", "page"]);
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const badFilter = (message: string) => httpError(400, "bad_filter", message);
@@ -117,6 +135,18 @@ function dayStart(value: string, name: string, plusDays = 0): string {
   if (y < MIN_YEAR || y > MAX_YEAR)
     throw badFilter(`${name} must be in the years ${MIN_YEAR} to ${MAX_YEAR}`);
   return new Date(time.getTime() + plusDays * 86_400_000).toISOString();
+}
+
+/// An ISO time in the years 2000 to 2100, as stored in recorded_at (toISOString).
+function sinceTime(value: string): string {
+  const time = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(value)
+    ? new Date(value)
+    : new Date(Number.NaN);
+  if (Number.isNaN(time.getTime())) throw badFilter("since must be an ISO time such as 2026-12-01T00:00:00Z");
+  const y = time.getUTCFullYear();
+  if (y < MIN_YEAR || y > MAX_YEAR)
+    throw badFilter(`since must be in the years ${MIN_YEAR} to ${MAX_YEAR}`);
+  return time.toISOString();
 }
 
 function parseFilters(db: Database, params: URLSearchParams): Filters {
@@ -140,6 +170,8 @@ function parseFilters(db: Database, params: URLSearchParams): Filters {
   if (from) filters.from = dayStart(from, "from");
   const to = params.get("to") ?? "";
   if (to) filters.to = dayStart(to, "to", 1);
+  const since = params.get("since") ?? "";
+  if (since) filters.since = sinceTime(since);
   const audio = params.get("audio") ?? "";
   if (audio === "1" || audio === "0") filters.audio = audio === "1";
   else if (audio) throw badFilter("audio must be 1 or 0");
@@ -190,6 +222,10 @@ function filterSql(filters: Filters): RecordingFilter {
     where.push("r.recorded_at < ?");
     args.push(filters.to);
   }
+  if (filters.since) {
+    where.push("r.recorded_at >= ?");
+    args.push(filters.since);
+  }
   if (filters.audio !== undefined)
     where.push(filters.audio ? "r.audio_sha256 is not null" : "r.audio_sha256 is null");
   return { where: where.length ? where.join(" and ") : "1", args };
@@ -220,7 +256,7 @@ const LIST_COLUMNS =
 
 const PREVIEW_LENGTH = 200;
 
-const ITEM_PARAMS = new Set(["kind", "from", "to", "page"]);
+const ITEM_PARAMS = new Set(["kind", "from", "to", "since", "page"]);
 const ITEM_KINDS = new Set(["all", "transcript", "annotation", "appshot"]);
 
 type ItemRow = {
@@ -232,15 +268,32 @@ type ItemRow = {
   source: string | null;
   has_image: number;
   has_audio: number;
+  duration_seconds: number | null;
+  image_sha256: string | null;
+  url: string | null;
+  marks: number | null;
+  files: number | null;
   text: string | null;
 };
 
-/// The three kinds as rows of one list: kind, id, time, app, title, source, image, audio, text.
+/// The file a list row shows as its thumbnail: an annotation's contact sheet (else its first frame),
+/// or an app shot's image.
+const THUMBNAIL = (kind: string, id: string) =>
+  `(select f.sha256 from files f where f.owner_kind = '${kind}' and f.owner_id = ${id}` +
+  "   and f.role in ('contact-sheet', 'frame', 'image')" +
+  "   order by case f.role when 'contact-sheet' then 0 when 'image' then 0 else 1 end, f.name limit 1)";
+const FILE_COUNT = (kind: string, id: string) =>
+  `(select count(*) from files f where f.owner_kind = '${kind}' and f.owner_id = ${id})`;
+
+/// The three kinds as rows of one list: kind, id, time, app, title, source, image, audio, length,
+/// thumbnail, URL, mark count, file count and text.
 const TRANSCRIPT_ITEMS =
   "select 'transcript' as kind, r.recording_id as id, r.recorded_at as at, r.app as app," +
   " null as title," +
   ` ${SOURCE_OF(IS_WISPR.replace("t.provider = ?", "t.provider = 'Wispr Flow'"))} as source,` +
   " 0 as has_image, r.audio_sha256 is not null as has_audio," +
+  " r.duration_seconds as duration_seconds, null as image_sha256, null as url, null as marks," +
+  " null as files," +
   " coalesce((select c.text from cleanups c where c.recording_id = r.recording_id" +
   "   order by c.created_at desc, c.rowid desc limit 1)," +
   "  (select t.text from transcriptions t where t.recording_id = r.recording_id" +
@@ -253,13 +306,21 @@ const ANNOTATION_ITEMS =
   "   and f.role in ('contact-sheet', 'image')) as has_image," +
   " exists (select 1 from files f where f.owner_kind = 'annotation' and f.owner_id = a.annotation_id" +
   "   and f.role in ('audio', 'video')) as has_audio," +
+  " a.duration_seconds as duration_seconds," +
+  ` ${THUMBNAIL("annotation", "a.annotation_id")} as image_sha256, null as url,` +
+  " case when json_valid(a.marks) and json_type(a.marks) = 'array' then json_array_length(a.marks)" +
+  "   else 0 end as marks," +
+  ` ${FILE_COUNT("annotation", "a.annotation_id")} as files,` +
   " a.transcript as text from annotations a";
 const APP_SHOT_ITEMS =
   "select 'appshot' as kind, s.app_shot_id as id, s.taken_at as at, s.app as app," +
   " s.title as title, null as source," +
   " exists (select 1 from files f where f.owner_kind = 'appshot' and f.owner_id = s.app_shot_id" +
   "   and f.role = 'image') as has_image," +
-  " 0 as has_audio, coalesce(s.selection, s.url, s.outline) as text from app_shots s";
+  " 0 as has_audio, null as duration_seconds," +
+  ` ${THUMBNAIL("appshot", "s.app_shot_id")} as image_sha256, s.url as url, null as marks,` +
+  ` ${FILE_COUNT("appshot", "s.app_shot_id")} as files,` +
+  " coalesce(s.selection, s.url, s.outline) as text from app_shots s";
 
 /// The type each stored content type is served with. Text kinds go as plain text, never as HTML.
 const SERVED_TYPE: Record<string, string> = {
@@ -304,6 +365,7 @@ export function createViewer(config: ViewerConfig) {
   const reader = new ArtifactReader(config.shareRoot, clock);
   const { db } = config;
   let cached: { at: number; value: Insights } | null = null;
+  let facetsCache: { at: number; value: ReturnType<typeof countFacets> } | null = null;
   /// The one insights run in progress. Requests that come during a run wait for it.
   let running: Promise<{ at: number; value: Insights }> | null = null;
 
@@ -450,6 +512,7 @@ export function createViewer(config: ViewerConfig) {
     if (page < 1 || page > MAX_PAGE) throw badFilter(`page must be 1 to ${MAX_PAGE}`);
     const from = params.get("from") ? dayStart(params.get("from")!, "from") : null;
     const to = params.get("to") ? dayStart(params.get("to")!, "to", 1) : null;
+    const since = params.get("since") ? sinceTime(params.get("since")!) : null;
     const trail = hasWorkTrail(db);
     const parts: string[] = [];
     if (kind === "all" || kind === "transcript") parts.push(TRANSCRIPT_ITEMS);
@@ -465,6 +528,10 @@ export function createViewer(config: ViewerConfig) {
     if (to) {
       where.push("at < ?");
       args.push(to);
+    }
+    if (since) {
+      where.push("at >= ?");
+      args.push(since);
     }
     const body = `select * from (${parts.join(" union all ")})${where.length ? ` where ${where.join(" and ")}` : ""}`;
     const total =
@@ -569,6 +636,43 @@ export function createViewer(config: ViewerConfig) {
       return new Response(null, { status, headers });
     }
     return new Response(files.stream(opened, start, end), { status, headers });
+  }
+
+  /// The counts of the filter rail. Each count is over the whole database, not the current filter.
+  function countFacets() {
+    const n = (sql: string) => db.query<{ n: number }, []>(sql).get()?.n ?? 0;
+    const trail = hasWorkTrail(db);
+    const transcript = n("select count(*) as n from recordings");
+    const annotation = trail ? n("select count(*) as n from annotations") : 0;
+    const appshot = trail ? n("select count(*) as n from app_shots") : 0;
+    const sources = { transcriber: 0, "wispr-flow": 0, parley: 0 };
+    for (const row of db
+      .query<{ source: keyof typeof sources; n: number }, [string]>(
+        `select ${SOURCE_OF(IS_WISPR)} as source, count(*) as n from recordings r group by 1`,
+      )
+      .all(WISPR))
+      sources[row.source] = row.n;
+    const withAudio = n("select count(*) as n from recordings where audio_sha256 is not null");
+    const modes = db
+      .query<{ mode: string; n: number }, []>(
+        "select mode, count(*) as n from recordings where mode is not null group by mode order by n desc, mode",
+      )
+      .all();
+    return {
+      kinds: { all: transcript + annotation + appshot, transcript, annotation, appshot },
+      sources,
+      audio: { with: withAudio, without: transcript - withAudio },
+      modes,
+      no_mode: n("select count(*) as n from recordings where mode is null"),
+      app_names: Object.fromEntries(APP_NAMES),
+    };
+  }
+
+  function facets() {
+    const now = clock().getTime();
+    if (!facetsCache || now - facetsCache.at > INSIGHTS_TTL_MS || now < facetsCache.at)
+      facetsCache = { at: now, value: countFacets() };
+    return json({ computed_at: new Date(facetsCache.at).toISOString(), ...facetsCache.value });
   }
 
   async function insightsRoute() {
@@ -684,6 +788,10 @@ export function createViewer(config: ViewerConfig) {
     if (pathname === "/api/nas") {
       at.name = "/api/nas";
       return await nas();
+    }
+    if (pathname === "/api/facets") {
+      at.name = "/api/facets";
+      return facets();
     }
     if (pathname === "/api/items") {
       at.name = "/api/items";

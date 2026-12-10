@@ -1,7 +1,7 @@
 // The old routes of the viewer answer as the plain Bun viewer answered. Like hub-routes.test.ts,
 // this file runs unchanged against the plain Bun viewer (only the imports differ).
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHub } from "../src/hub.ts";
 import { createViewer, openViewerDb } from "../src/viewer.ts";
@@ -60,6 +60,32 @@ describe("static files", () => {
     expect(await missing.json()).toEqual({ error: "not_found" });
   });
 
+  test("each stylesheet and font the real index.html loads is served with its type", async () => {
+    w = world();
+    const db = openViewerDb(w.dbPath);
+    closeViewer = () => db.close();
+    const staticRoot = join(import.meta.dir, "../viewer");
+    const v = createViewer({ db, shareRoot: w.shareRoot, staticRoot, nasStatusPath: join(w.dir, "none.json"), log: () => {} });
+    const html = readFileSync(join(staticRoot, "index.html"), "utf8");
+    const sheets = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]!);
+    expect(sheets).toEqual(["/ds/fonts.css", "/ds/tokens.css", "/ds/layout.css", "/style.css"]);
+    for (const path of sheets) {
+      const res = await get(v, path);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("text/css; charset=utf-8");
+    }
+    // fonts.css names its fonts relative to /ds/fonts.css.
+    const fonts = [...(await (await get(v, "/ds/fonts.css")).text()).matchAll(/url\("([^"]+)"\)/g)].map(
+      (m) => new URL(m[1]!, "http://viewer.test/ds/fonts.css").pathname,
+    );
+    expect(fonts.length).toBeGreaterThan(0);
+    for (const path of fonts) {
+      const res = await get(v, path);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("font/woff2");
+    }
+  });
+
   test("every method but GET and HEAD is 405 with Allow", async () => {
     const v = await viewer();
     const res = await get(v, "/api/records", {}, "POST");
@@ -101,6 +127,8 @@ describe("GET /api/records", () => {
     expect(mode.total).toBe(1);
     const days = await (await get(v, "/api/records?from=2026-11-12&to=2026-11-12")).json();
     expect(days.items.map((i: { recording_id: string }) => i.recording_id)).toEqual([recordingId(2)]);
+    const since = await (await get(v, "/api/records?since=2026-11-12T10:00:00Z")).json();
+    expect(since.items.map((i: { recording_id: string }) => i.recording_id)).toEqual([3, 2].map(recordingId));
     const hit = await (await get(v, "/api/records?q=parsnips")).json();
     expect(hit).toMatchObject({ query: "parsnips", total: 1, page: 1, page_size: 20 });
     expect(hit.items[0].snippet).toEqual({ text: "Another cleaned take about parsnips.", marks: [[27, 35]] });
@@ -111,6 +139,8 @@ describe("GET /api/records", () => {
       ["/api/records?from=2026-02-30", 400, "bad_filter"],
       ["/api/records?audio=2", 400, "bad_filter"],
       ["/api/records?page=0", 400, "bad_filter"],
+      ["/api/records?since=2026-11-12", 400, "bad_filter"],
+      ["/api/records?since=1999-12-31T00:00:00Z", 400, "bad_filter"],
       [`/api/records?q=${"word ".repeat(17)}`, 400, "q_too_long"],
     ];
     for (const [path, status, error] of bad) {
