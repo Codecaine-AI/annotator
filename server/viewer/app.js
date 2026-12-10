@@ -232,12 +232,20 @@ function filterProblems() {
 /// Whether the list is the transcripts alone (/api/records): the kind is Transcripts, or a search or
 /// a transcript filter is set.
 function transcriptsOnly() {
-  return (
-    $("kind").value === "transcript" ||
-    Boolean($("q").value.trim()) ||
-    TRANSCRIPT_FILTERS.some((id) => $(id).value)
-  );
+  const values = { kind: $("kind").value, q: $("q").value };
+  for (const id of TRANSCRIPT_FILTERS) values[id] = $(id).value;
+  return listOf(values) === "records";
 }
+
+/// The list that the filter values ask for: "items" (/api/items) or "records" (/api/records).
+/// An explicit Annotations or App shots choice wins over any transcript filter. Pure, so
+/// test/viewer-app.test.ts runs it from this file.
+function listOf({ kind, q = "", source = "", mode = "", audio = "" }) {
+  if (kind === "annotation" || kind === "appshot") return "items";
+  if (kind === "transcript" || q.trim() || source || mode || audio) return "records";
+  return "items";
+}
+// end listOf
 
 /// The parameters of /api/items: the kind, the dates and the page.
 function itemParams() {
@@ -253,9 +261,12 @@ function itemParams() {
 }
 
 /// The transcript filters only apply to transcripts: with Annotations or App shots chosen they
-/// are off, and setting one of them while All kinds is chosen moves the kind to Transcripts.
+/// are off and empty (so no check or request reads a hidden value), and setting one of them while
+/// All kinds is chosen moves the kind to Transcripts.
 function syncKind(changed) {
   const kind = $("kind");
+  if (changed === "kind" && (kind.value === "annotation" || kind.value === "appshot"))
+    for (const id of ["q", ...TRANSCRIPT_FILTERS]) $(id).value = "";
   if (changed !== "kind" && kind.value !== "transcript" && transcriptsOnly()) kind.value = "transcript";
   const off = kind.value === "annotation" || kind.value === "appshot";
   for (const id of ["q", ...TRANSCRIPT_FILTERS]) $(id).disabled = off;
