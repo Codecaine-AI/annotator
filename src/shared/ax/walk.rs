@@ -158,7 +158,11 @@ pub fn walk<T: Tree>(
             out.truncated = Some("timeout");
             break;
         }
-        let children = tree.children(&element);
+        // A list of children that cannot be read could hold a sheet: say so, as for a role.
+        let children = tree.try_children(&element).unwrap_or_else(|_| {
+            out.sheet = true;
+            Vec::new()
+        });
         if depth >= limits.depth {
             if !children.is_empty() {
                 out.truncated = Some("depth");

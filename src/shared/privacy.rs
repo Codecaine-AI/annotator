@@ -44,12 +44,14 @@ pub const SENSITIVE_APPS: [&str; 5] = [
 ];
 
 /// URL schemes of a browser's own pages (settings, history, saved passwords).
-const INTERNAL_URLS: [&str; 7] = [
+const INTERNAL_URLS: [&str; 9] = [
     "chrome://",
     "edge://",
     "brave://",
     "vivaldi://",
     "chrome-extension://",
+    "arc://",
+    "safari-web-extension://",
     "about:",
     "safari-resource:",
 ];
@@ -167,6 +169,10 @@ pub trait Tree {
     /// An element attribute (`AXParent`, `AXWindow`).
     fn element(&self, element: &Self::Element, attribute: &'static str) -> Option<Self::Element>;
     fn children(&self, element: &Self::Element) -> Vec<Self::Element>;
+    /// `children`, with `Err` when the read failed rather than found none.
+    fn try_children(&self, element: &Self::Element) -> Result<Vec<Self::Element>, ReadFailed> {
+        Ok(self.children(element))
+    }
     /// The same number for the same element, to walk each one once.
     fn key(&self, element: &Self::Element) -> u64;
 }
@@ -509,8 +515,11 @@ fn bare_token(token: &str) -> String {
 }
 
 /// Whether the `?` or `#` between `before` and `after` starts a query or a fragment.
+/// A word with a masked key in it (`KEY_MARKER`) counts as an address too: the key may have been
+/// what made it read as one (`eyJ….x.y#rest`), and masking it must not keep what follows.
 fn is_query(before: &str, after: &str) -> bool {
-    after.chars().any(|c| !CLOSERS.contains(&c)) && (after.contains('=') || url_like(before))
+    after.chars().any(|c| !CLOSERS.contains(&c))
+        && (after.contains('=') || url_like(before) || before.contains(KEY_MARKER))
 }
 
 /// Whether a word reads as an address without a scheme: it has a path (`/reset`), a dotted
@@ -773,32 +782,46 @@ pub fn selection_allowed(chain: &[(String, String)]) -> bool {
         })
 }
 
-/// A selection as an app shot may keep it: each line without the query, fragment and login of
-/// a URL in it (`bare_token`), keys of a listed shape masked even when a line break wraps
-/// them (`mask_keys`), at most
-/// `SELECTION_MAX_CHARS`. Line breaks stay; runs of spaces become one. `None` when nothing is
-/// left.
+/// A selection as an app shot may keep it: keys of a listed shape masked even when line breaks
+/// wrap them (`mask_wrapped_keys`), each word without the query, fragment and login of a URL in
+/// it (`bare_token`), at most `SELECTION_MAX_CHARS`. Line breaks stay; runs of spaces become one.
+/// `None` when nothing is left.
+///
+/// The order of the stages is the privacy rule:
+///
+/// 1. Lines: split at `\n`, `\r\n` and a bare `\r`; in each, runs of whitespace become one
+///    space. Only whitespace and line ends change, and no key holds any.
+/// 2. Keys are masked on the whole text. Nothing before it removes a character of a key, so a
+///    key is whole for the mask even inside a URL query (`?key=AIza…`) cut by a line break.
+/// 3. Queries, fragments and logins of URLs go (`bare_token`, a masked key counts as part of an
+///    address). It only takes text out, never puts any back.
+/// 4. The length cut only takes text out.
 pub fn selection(raw: &str) -> Option<String> {
     let lines: Vec<String> = raw
-        .lines()
+        .replace("\r\n", "\n")
+        .split(['\n', '\r'])
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let masked = mask_wrapped_keys(&lines.join("\n"));
+    let bare: Vec<String> = masked
+        .split('\n')
         .map(|line| {
-            line.split_whitespace()
+            line.split(' ')
                 .map(bare_token)
                 .filter(|token| !token.is_empty())
                 .collect::<Vec<_>>()
                 .join(" ")
         })
         .collect();
-    let joined = lines.join("\n");
-    let joined = joined.trim_matches('\n');
-    if joined.trim().is_empty() {
+    let joined = bare.join("\n");
+    let kept = joined.trim_matches('\n');
+    if kept.trim().is_empty() {
         return None;
     }
-    let masked = mask_wrapped_keys(joined);
-    Some(if masked.chars().count() <= SELECTION_MAX_CHARS {
-        masked
+    Some(if kept.chars().count() <= SELECTION_MAX_CHARS {
+        kept.to_owned()
     } else {
-        let cut: String = masked.chars().take(SELECTION_MAX_CHARS - 1).collect();
+        let cut: String = kept.chars().take(SELECTION_MAX_CHARS - 1).collect();
         format!("{}…", cut.trim_end())
     })
 }
@@ -948,8 +971,15 @@ pub mod fake {
         }
 
         fn children(&self, element: &usize) -> Vec<usize> {
+            self.try_children(element).unwrap_or_default()
+        }
+
+        fn try_children(&self, element: &usize) -> Result<Vec<usize>, ReadFailed> {
             self.note(*element, "AXChildren");
-            self.children[*element].clone()
+            if self.failing.contains(&(*element, "AXChildren")) {
+                return Err(ReadFailed);
+            }
+            Ok(self.children[*element].clone())
         }
 
         fn key(&self, element: &usize) -> u64 {
@@ -1065,7 +1095,85 @@ mod tests {
                     assert!(kept.ends_with(" word"), "{kept:?}");
                 }
             }
+            // The same keys as the value of a URL query or fragment, wrapped after it.
+            for url in [
+                "see https://host.dev/path?key=",
+                "see https://app.dev/cb#access_token=",
+                "see api.dev/v1?key=",
+            ] {
+                for cuts in &wraps {
+                    let mut wrapped = String::new();
+                    let mut from = 0;
+                    for &cut in cuts {
+                        wrapped.push_str(&key[from..cut]);
+                        wrapped.push('\n');
+                        from = cut;
+                    }
+                    wrapped.push_str(&key[from..]);
+                    let raw = format!("{url}{wrapped}\nnext word");
+                    let kept = selection(&raw).unwrap();
+                    assert_eq!(leaks(&kept, key, *skip), None, "{raw:?} -> {kept:?}");
+                    assert!(kept.starts_with("see "), "{kept:?}");
+                    assert!(kept.ends_with(" word"), "{kept:?}");
+                }
+            }
         }
+    }
+
+    /// A wrapped key in a URL's query or fragment: the query goes, and no piece of the key is
+    /// left on the next line.
+    #[test]
+    fn privacy_a_key_in_a_url_query_or_fragment_that_wraps_is_masked_on_every_line() {
+        let cases = [
+            (
+                "https://generativelanguage.googleapis.com/v1/models?key=AIzaSyA1234567890123\n4567890123456789012",
+                "https://generativelanguage.googleapis.com/v1/models\n[***]",
+            ),
+            (
+                "https://api.example.com/v1?token=ghp_1234567890abcdefgh\nijklmnopqrstuvwxyz01234567",
+                "https://api.example.com/v1\n[***]",
+            ),
+            (
+                "https://api.example.com/v1?api_key=sk-ant-api03-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "https://api.example.com/v1\n[***]",
+            ),
+            (
+                "https://app.example.com/cb#access_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkw\nIn0.SflKxwRJSMeKKF2QT4fw",
+                "https://app.example.com/cb\n[***]",
+            ),
+            (
+                "example.com/api?key=sk-proj-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbb",
+                "example.com/api\n[***]",
+            ),
+            ("?key=sk-proj-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbb", "[***]"),
+        ];
+        for (raw, kept) in cases {
+            assert_eq!(selection(raw).as_deref(), Some(kept), "{raw:?}");
+        }
+    }
+
+    /// A bare carriage return breaks a line as `\n` does, so a key it wraps is masked; `\r\n`
+    /// is one break.
+    #[test]
+    fn privacy_a_carriage_return_breaks_a_line_for_the_key_mask() {
+        assert_eq!(
+            selection("token\rghp_aaaaaaaaaaaaaaaaaaaa\rbbbbbbbbbbbbbbbb").as_deref(),
+            Some("token\n[***]\n[***]")
+        );
+        assert_eq!(
+            selection("one\r\ntwo  three\r\n").as_deref(),
+            Some("one\ntwo three")
+        );
+    }
+
+    /// A masked key that made a word read as an address still takes its fragment with it.
+    #[test]
+    fn privacy_a_fragment_after_a_masked_key_still_goes() {
+        let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fw";
+        assert_eq!(
+            selection(&format!("see {jwt}#secretpart")).as_deref(),
+            Some("see [***]")
+        );
     }
 
     #[test]

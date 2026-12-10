@@ -148,24 +148,37 @@ impl Tree for MacTree {
         self.elements(element, "AXChildren")
     }
 
+    fn try_children(&self, element: &Owned) -> Result<Vec<Owned>, ReadFailed> {
+        self.try_elements(element, "AXChildren")
+    }
+
     fn key(&self, element: &Owned) -> u64 {
         unsafe { core_foundation::base::CFHash(element.0) as u64 }
     }
 }
 
 impl MacTree {
-    /// The elements of a list attribute (`AXChildren`, `AXWindows`).
+    /// The elements of a list attribute (`AXChildren`, `AXWindows`); none when the read fails.
     pub(crate) fn elements(&self, element: &Owned, name: &'static str) -> Vec<Owned> {
+        self.try_elements(element, name).unwrap_or_default()
+    }
+
+    /// `elements`, with `Err` when the read failed rather than found no list.
+    pub(crate) fn try_elements(
+        &self,
+        element: &Owned,
+        name: &'static str,
+    ) -> Result<Vec<Owned>, ReadFailed> {
         use core_foundation::array::{CFArray, CFArrayRef};
-        let Some(value) = attribute(element.0, name) else {
-            return Vec::new();
+        let Some(value) = read_attribute(element.0, name)? else {
+            return Ok(Vec::new());
         };
         if unsafe { core_foundation::base::CFGetTypeID(value.0) } != CFArray::<CFType>::type_id() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let array: CFArray<CFType> = unsafe { CFArray::wrap_under_get_rule(value.0 as CFArrayRef) };
         let element_type = unsafe { AXUIElementGetTypeID() };
-        array
+        Ok(array
             .iter()
             .filter(|child| child.type_of() == element_type)
             .map(|child| {
@@ -173,7 +186,7 @@ impl MacTree {
                 unsafe { core_foundation::base::CFRetain(child) };
                 self.adopt(Owned(child))
             })
-            .collect()
+            .collect())
     }
 }
 

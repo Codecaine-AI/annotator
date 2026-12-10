@@ -799,6 +799,8 @@ mod tests {
             "brave://wallet",
             "vivaldi://settings",
             "chrome-extension://abc/vault.html",
+            "arc://settings",
+            "safari-web-extension://abc/popup.html",
         ] {
             let shot = shot_of(&chrome(), browser_window(), Some(page.into()));
             assert_eq!(shot.withheld.as_deref(), Some("browser page"), "{page}");

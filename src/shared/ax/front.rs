@@ -79,10 +79,13 @@ pub fn not_a_window<T: Tree>(tree: &T, found: &T::Element) -> Option<bool> {
 }
 
 /// Whether `window` may have a sheet or a drawer attached (`privacy::is_sheet`): a child that is
-/// one, or one whose role or subrole cannot be read. Its image could show a sign-in or password
+/// one, or one whose role or subrole cannot be read, or children that cannot be read. Its image could show a sign-in or password
 /// dialog, so Capture takes none.
 pub fn may_hold_sheet<T: Tree>(tree: &T, window: &T::Element) -> bool {
-    tree.children(window).iter().any(|child| {
+    let Ok(children) = tree.try_children(window) else {
+        return true;
+    };
+    children.iter().any(|child| {
         match (
             tree.try_string(child, "AXRole"),
             tree.try_string(child, "AXSubrole"),
@@ -439,6 +442,18 @@ mod tests {
         let (mut tree, window) = plain();
         let silent = tree.add(Some(window), &[("AXRole", "AXGroup")]);
         tree.fail(silent, "AXSubrole");
+        assert!(may_hold_sheet(&tree, &window));
+
+        // Children that cannot be read could hold one: the window may have a sheet, and a walk
+        // that meets such an element says so too. A walk whose reads all work says nothing.
+        let (tree, window) = plain();
+        let limits = crate::shared::ax::walk::LIMITS;
+        assert!(!crate::shared::ax::walk::walk(&tree, &window, &limits, &never).sheet);
+        let (mut tree, window) = plain();
+        let group = tree.add(Some(window), &[("AXRole", "AXGroup")]);
+        tree.fail(group, "AXChildren");
+        assert!(crate::shared::ax::walk::walk(&tree, &window, &limits, &never).sheet);
+        tree.fail(window, "AXChildren");
         assert!(may_hold_sheet(&tree, &window));
     }
 
