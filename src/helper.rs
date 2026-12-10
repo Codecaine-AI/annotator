@@ -153,6 +153,7 @@ pub fn transcribe(audio: &Path) -> Result<TranscriptData> {
         words: transcript.words,
         estimated: false,
         missing,
+        fallback: None,
     })
 }
 

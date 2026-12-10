@@ -106,7 +106,9 @@ struct SettingsTranscriber: Decodable, Equatable {
   var appleLocale = "auto"
   var models: [SettingsModelOption] = []
   var speech: SpeechStatus?
-  /// Why the last recording used Apple Speech although Deepgram was chosen.
+  /// The engine the shared speech path uses now: "Deepgram nova-3" or "Apple Speech".
+  var inUse = "Apple Speech"
+  /// Why that is Apple Speech although Deepgram was chosen, or why the last transcript fell back.
   var fallback: String?
 
   static func languageMenu(saved: String, speech: SpeechStatus?) -> (value: String, selected: String, options: [(id: String, title: String, enabled: Bool)], note: String?) {
@@ -1110,8 +1112,12 @@ struct SettingsView: View {
         : t.hexEnabled || t.engine == "hex"
         ? "Apple Speech times each word. Hex uses a model you have in Hex, and its word times are estimates."
         : "Apple Speech runs on this Mac and times each word. Hex shows up here while Hex is running.")
-      if t.engine == "deepgram", let fallback = t.fallback {
-        SettingsCaption(text: "The last recording used Apple Speech: \(fallback).")
+      if t.engine != "apple" {
+        let engine = t.inUse == "Apple Speech" ? "Apple Speech (\(t.fallback ?? "no Deepgram"))" : t.inUse
+        SettingsCaption(text: t.engine == "deepgram" ? "In use: \(engine)." : "Dictate uses \(engine).")
+      }
+      if t.inUse != "Apple Speech", let fallback = t.fallback {
+        SettingsCaption(text: "The last transcript used Apple Speech: \(fallback).")
       }
       if t.engine == "apple", let note = language.note {
         SettingsCaption(text: note)
@@ -1732,7 +1738,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var command = base
     command.transcriber = SettingsTranscriber(engine: "command", command: "whisper-parley")
     var deepgram = base
-    deepgram.transcriber = SettingsTranscriber(engine: "deepgram")
+    deepgram.transcriber = SettingsTranscriber(engine: "deepgram", inUse: "Deepgram nova-3")
     var deepgramFallback = base
     deepgramFallback.transcriber = SettingsTranscriber(engine: "deepgram", fallback: "no DEEPGRAM_API_KEY")
     var missing = base

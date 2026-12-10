@@ -13,3 +13,4 @@ pub mod hotkeys;
 pub mod log;
 pub mod privacy;
 pub mod screen;
+pub mod speech;

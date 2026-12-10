@@ -246,6 +246,7 @@ fn transcript(response: Response) -> Result<TranscriptData, Failure> {
         words,
         estimated: false,
         missing: None,
+        fallback: None,
     })
 }
 

@@ -8,7 +8,6 @@ mod ax;
 mod capture;
 mod command_line;
 mod command_transcriber;
-mod deepgram;
 mod delivery;
 mod export;
 #[cfg(test)]
@@ -100,7 +99,7 @@ fn hex_status() {
     }
     if preferred == transcribe::Engine::Deepgram {
         // Whether a key is there, never the key.
-        let key = if deepgram::key().is_some() {
+        let key = if crate::shared::speech::deepgram::key().is_some() {
             "found"
         } else {
             "missing"
@@ -111,8 +110,8 @@ fn hex_status() {
         }
     }
     let next = |hex_model: Option<&str>| match (preferred, hex_model, &command) {
-        (transcribe::Engine::Deepgram, _, _) if deepgram::key().is_some() => {
-            deepgram::TITLE.to_owned()
+        (transcribe::Engine::Deepgram, _, _) if crate::shared::speech::deepgram::key().is_some() => {
+            crate::shared::speech::deepgram::TITLE.to_owned()
         }
         (transcribe::Engine::Command, _, Ok(program)) => format!("Command ({})", program.name()),
         (transcribe::Engine::Hex, Some(model), _) => format!("Hex ({model})"),
@@ -1632,6 +1631,7 @@ pub fn generate_demo_bundle(out: Option<PathBuf>) -> Result<(PathBuf, ParleyBund
         ],
         estimated: false,
         missing: None,
+        fallback: None,
     };
 
     build_bundle_from_parts(

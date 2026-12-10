@@ -70,6 +70,17 @@ impl AudioRecorder {
             .ok()
     }
 
+    /// The microphone for a mode that reads its samples as they come (`shared::speech::mic`).
+    /// The capsule shows its waveform as it does a recording's.
+    pub fn for_speech() -> Result<Self> {
+        Self::open(false, Instant::now())
+    }
+
+    /// The 16 kHz buffer the microphone fills, from its first sample.
+    pub fn buffer(&self) -> Arc<Mutex<Vec<f32>>> {
+        Arc::clone(&self.samples)
+    }
+
     /// `recording`: this is the capture's own audio (its start is timed as `audio_ready_ms`).
     fn open(recording: bool, clock_started: Instant) -> Result<Self> {
         let started = std::time::Instant::now();

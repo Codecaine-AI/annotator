@@ -353,6 +353,11 @@ pub struct TranscriptData {
     /// Why there is no transcript although there was audio (no speech model yet, say).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missing: Option<MissingTranscript>,
+    /// Why Apple Speech made this transcript although Deepgram was preferred
+    /// (`shared::speech`): `no DEEPGRAM_API_KEY`, `Deepgram answered HTTP 500`. Never the key
+    /// or Deepgram's answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<String>,
 }
 
 impl TranscriptData {

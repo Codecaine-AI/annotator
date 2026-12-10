@@ -844,6 +844,7 @@ echo '{{"version":1,"text":"ok"}}'"#,
                 .to_vec(),
                 estimated: false,
                 missing: None,
+                fallback: None,
             }
         );
     }
