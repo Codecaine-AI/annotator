@@ -86,6 +86,27 @@ describe("main.ts", () => {
     }
   });
 
+  test("a hub port in use stops the start and logs the listener, host, port and cause", async () => {
+    w = world();
+    w.db.close();
+    const busy = createServer();
+    const taken = await new Promise<number>((resolve) =>
+      busy.listen(0, "127.0.0.1", () => resolve((busy.address() as { port: number }).port)),
+    );
+    try {
+      const { p } = await start({ HUB_TLS: "off", HUB_PORT: String(taken) });
+      expect(await p.exited).not.toBe(0);
+      const err = await new Response(p.stderr as ReadableStream).text();
+      const line = err.split("\n").find((l) => l.includes('"route":"listen"'));
+      expect(line).toBeDefined();
+      const logged = JSON.parse(line!);
+      expect(logged).toMatchObject({ listener: "hub", host: "127.0.0.1", port: taken, code: "EADDRINUSE" });
+      expect(logged.message).toMatch(/in use|EADDRINUSE/i);
+    } finally {
+      busy.close();
+    }
+  });
+
   test("with HUB_TLS=off on loopback it migrates the database and serves the hub and the viewer", async () => {
     w = world();
     w.db.close();

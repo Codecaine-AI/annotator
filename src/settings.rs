@@ -895,7 +895,7 @@ pub enum Pane {
 }
 
 /// What `bunx skills add` installs: `skills/parley/SKILL.md` from this repository.
-pub const SKILL_COMMAND: &str = "bunx skills add Codecaine-AI/annotator";
+pub const SKILL_COMMAND: &str = "bunx skills add Codecaine-AI/parley";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -3077,7 +3077,7 @@ mod tests {
         );
         assert_eq!(
             panel.view(&host).skill_command,
-            "bunx skills add Codecaine-AI/annotator"
+            "bunx skills add Codecaine-AI/parley"
         );
 
         let macos = dir.0.join("Parley.app/Contents/MacOS");

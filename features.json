@@ -859,7 +859,7 @@
       "id": "skill",
       "group": "cli",
       "name": "Agent skill",
-      "says": "bunx skills add Codecaine-AI/annotator teaches an agent to read a paste (Parley or old Scrawl) and use the CLI; parley skill prints it.",
+      "says": "bunx skills add Codecaine-AI/parley teaches an agent to read a paste (Parley or old Scrawl) and use the CLI; parley skill prints it.",
       "status": "stable@0.3.4",
       "platforms": ["mac", "linux"],
       "docs": ["skills/parley/SKILL.md"]

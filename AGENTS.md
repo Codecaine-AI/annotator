@@ -23,7 +23,7 @@ Parley was Scrawl upstream and Annotator in this fork. Old data must keep workin
 - Keep `Cargo.toml` and `Cargo.lock` stable and build/test with `taskpolicy -c utility cargo build -j 3 --offline` and `taskpolicy -c utility cargo test -j 3 --offline -- --test-threads=2`.
 - After changing Rust code, rebuild with `cargo build` before running `target/debug/parley`: `cargo test` does not rebuild the binary.
 - Keep everything local on `main` unless asked otherwise.
-- **Pull requests go to `Codecaine-AI/annotator` only.** The repo left the `kitlangton/scrawl` fork network on GitHub, and the checkout has no `upstream` remote. Never open a PR, issue or comment on `kitlangton/scrawl`.
+- **Pull requests go to `Codecaine-AI/parley` only.** The repo left the `kitlangton/scrawl` fork network on GitHub, and the checkout has no `upstream` remote. Never open a PR, issue or comment on `kitlangton/scrawl`.
   - Kit's repo stays a reference. To see what changed there, fetch it by URL without adding a remote: `git fetch https://github.com/kitlangton/scrawl main`, then compare with `FETCH_HEAD`.
   - Bring a change over only when Ford asks, through a normal PR on this repo.
 - **No experiment flags:** a new feature ships on, as the default. A feature Ford does not want is removed, not hidden behind a flag or an off-by-default setting. Bug fixes ship normally. A bad value for any config key drops only that key, and tests never read the config file (`handoff::app_state` and the like return their defaults under `cfg!(test)`).

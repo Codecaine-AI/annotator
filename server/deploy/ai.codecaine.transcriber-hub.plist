@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  The Hub (server/ of Codecaine-AI/annotator, before that the Transcriber Hub) on services-01, a LaunchDaemon run by services-admin from boot, kept alive.
+  The Hub (server/ of Codecaine-AI/parley, before that the Transcriber Hub) on services-01, a LaunchDaemon run by services-admin from boot, kept alive.
   TCC denies a LaunchDaemon access to network volumes, so hub-job runs the hub over an ssh hop to
   127.0.0.1, whose forced command is hub-run (it mounts the share and starts the hub).
   install-daemon.sh copies this file to /Library/LaunchDaemons. The label, the log paths and

@@ -639,11 +639,11 @@ enum Command {
         #[arg(long)]
         no_opencode: bool,
     },
-    /// Print the agent skill that teaches coding agents to read captures and use this CLI (`bunx skills add Codecaine-AI/annotator` installs it).
+    /// Print the agent skill that teaches coding agents to read captures and use this CLI (`bunx skills add Codecaine-AI/parley` installs it).
     Skill,
 }
 
-/// `skills/parley/SKILL.md`, the same text `bunx skills add Codecaine-AI/annotator` installs.
+/// `skills/parley/SKILL.md`, the same text `bunx skills add Codecaine-AI/parley` installs.
 const SKILL: &str = include_str!("../skills/parley/SKILL.md");
 
 /// One plain alert before the app's UI exists: `osascript`'s `display alert` needs no AppKit

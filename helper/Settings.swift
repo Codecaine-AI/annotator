@@ -225,7 +225,7 @@ struct SettingsState: Decodable, Equatable {
   var permissions: [SettingsPermission] = ["screen-recording", "microphone", "accessibility", "camera"]
     .map { SettingsPermission(permission: $0, required: ["screen-recording", "microphone", "accessibility"].contains($0)) }
   var commandLine = SettingsCommandLine()
-  var skillCommand = "bunx skills add Codecaine-AI/annotator"
+  var skillCommand = "bunx skills add Codecaine-AI/parley"
 
 
   var recording: String? { shortcuts.first(where: \.recording)?.kind }
@@ -1331,7 +1331,7 @@ struct SettingsView: View {
       }
       SettingsHeader("Links")
       SettingsGroup {
-        link("Source", "github.com/Codecaine-AI/annotator", "https://github.com/Codecaine-AI/annotator")
+        link("Source", "github.com/Codecaine-AI/parley", "https://github.com/Codecaine-AI/parley")
         SettingsSeparator()
         SettingsRow(title: "Welcome tour") {
           SettingsButton(title: "Show") { model.act("tour") }
