@@ -21,7 +21,7 @@ pub mod modifier;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use self::modifier::{Edge, Machine, ModifierTrigger};
+use self::modifier::{Edge, Machine, ModifierTrigger, SideModifier};
 
 /// What a global chord starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -179,6 +179,19 @@ pub fn modifier(kind: HotkeyKind) -> Option<ModifierTrigger> {
 /// `CGEventFlags` now. Each lone-modifier kind's handler gets what it made of it.
 pub fn modifier_flags(code: u16, flags: u64) {
     feed(|trigger, machine| machine.flags_changed(trigger.key, code, flags));
+}
+
+/// The lone modifier key that is down now, if any (Dictate's, while it is held).
+pub fn held_modifier() -> Option<SideModifier> {
+    let registry = registry();
+    if registry.paused {
+        return None;
+    }
+    registry
+        .modifiers
+        .values()
+        .find(|(_, machine)| machine.is_down())
+        .map(|(trigger, _)| trigger.key)
 }
 
 /// A key press or a click at the key tap: a lone modifier held through it was a chord.

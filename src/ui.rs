@@ -1100,6 +1100,19 @@ impl ParleyCoordinator {
         }
     }
 
+    /// The cancel key went down `count` times with the held Dictate key. It pauses, then
+    /// cancels, a dictation (`pause::Session`), and is nothing to Annotate.
+    pub fn press_dictate_cancel(&mut self, count: u32, cx: &mut Context<Self>) {
+        if !self.is_dictating() {
+            return;
+        }
+        for _ in 0..count {
+            let now_ms = self.dictation_ms();
+            let command = self.dictate.cancel_key(now_ms);
+            self.apply_dictate(command, cx);
+        }
+    }
+
     /// Acts on what the recording's state machine decided.
     fn apply_pause_change(&mut self, change: crate::pause::Change, cx: &mut Context<Self>) {
         use crate::pause::Change;
@@ -6377,6 +6390,11 @@ pub fn run_app(
                         let presses = loop_coord.read(cx).telemetry.take_cancel_presses();
                         if !presses.is_empty() {
                             loop_coord.update(cx, |coord, cx| coord.press_cancel_key(&presses, cx));
+                        }
+                        // Esc with the held Dictate key (Right ⌃ + Esc): only a dictation takes it.
+                        let dictate = loop_coord.read(cx).telemetry.take_dictate_cancels();
+                        if dictate > 0 {
+                            loop_coord.update(cx, |coord, cx| coord.press_dictate_cancel(dictate, cx));
                         }
                     }
                     if loop_coord.read(cx).gate.is_pending() {

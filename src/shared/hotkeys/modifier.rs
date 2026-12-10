@@ -67,6 +67,16 @@ impl SideModifier {
         flags & others != 0 || flags & self.twin_bit() != 0
     }
 
+    /// `flags` with this key taken out, when it is down and its left twin is not: what the
+    /// rest of a key press held. Esc pressed with the held Dictate key reads as Esc alone.
+    pub fn without(self, flags: u64) -> u64 {
+        if self.is_down(flags) && flags & self.twin_bit() == 0 {
+            flags & !(self.device_bit() | self.generic_bit())
+        } else {
+            flags
+        }
+    }
+
     /// As the bar and Settings name it.
     pub fn label(self) -> &'static str {
         match self {
@@ -164,6 +174,11 @@ impl Machine {
         None
     }
 
+    /// The key is down (a press under way, chord or not).
+    pub fn is_down(&self) -> bool {
+        self.down
+    }
+
     /// A key press or a click anywhere while the key is down makes the press a chord.
     pub fn other_input(&mut self) -> Option<Edge> {
         if self.down { self.chord() } else { None }
@@ -239,6 +254,21 @@ mod tests {
             m.flags_changed(ROPT, 58, RIGHT_OPTION | DEVICE_LEFT_OPTION),
             Some(Edge::Chord)
         );
+    }
+
+    #[test]
+    fn without_takes_out_only_the_held_right_key() {
+        let rctl = SideModifier::RightControl;
+        let right_control = FLAG_CONTROL | DEVICE_RIGHT_CONTROL;
+        assert_eq!(rctl.without(right_control), 0);
+        assert_eq!(ROPT.without(RIGHT_OPTION | FLAG_SHIFT), FLAG_SHIFT);
+        // Left Control held as well: a real ⌃ chord stays one.
+        let both = right_control | DEVICE_LEFT_CONTROL;
+        assert_eq!(rctl.without(both), both);
+        // Left Control alone is not the key.
+        let left = FLAG_CONTROL | DEVICE_LEFT_CONTROL;
+        assert_eq!(rctl.without(left), left);
+        assert_eq!(ROPT.without(right_control), right_control);
     }
 
     #[test]

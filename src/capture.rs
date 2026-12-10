@@ -975,6 +975,9 @@ pub struct SharedCaptureTelemetry {
     /// When the cancel key went down, for each press since the UI loop last looked
     /// (`take_escape`, `take_cancel_presses`).
     cancel_presses: Mutex<Vec<Instant>>,
+    /// Presses of the cancel key made with the held Dictate key, which only a dictation takes
+    /// (`note_dictate_cancel`): Annotate's cancel key never fires with ⌃ held.
+    dictate_cancels: AtomicU32,
     /// The recording is paused (`crate::pause`): `active` is off so no click, ink or key is
     /// recorded, and the overlay keeps drawing what is already there.
     paused: AtomicBool,
@@ -1087,6 +1090,7 @@ impl SharedCaptureTelemetry {
             tap_takes_presses: AtomicBool::new(false),
             tap_gate: Mutex::new(()),
             cancel_presses: Mutex::new(Vec::new()),
+            dictate_cancels: AtomicU32::new(0),
             paused: AtomicBool::new(false),
             active_before_pause: AtomicBool::new(false),
             start_glow: AtomicBool::new(false),
@@ -1229,6 +1233,16 @@ impl SharedCaptureTelemetry {
         if presses.len() < 32 {
             presses.push(Instant::now());
         }
+    }
+
+    /// The cancel key went down while the Dictate key was held (`take_dictate_cancels`).
+    pub fn note_dictate_cancel(&self) {
+        self.dictate_cancels.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// How many `note_dictate_cancel` presses came since the last call.
+    pub fn take_dictate_cancels(&self) -> u32 {
+        self.dictate_cancels.swap(0, Ordering::AcqRel)
     }
 
     /// What the next recording is of: its mode and, for a Window capture, that window's id

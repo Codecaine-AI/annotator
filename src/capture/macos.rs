@@ -1572,14 +1572,17 @@ unsafe extern "C" fn key_tap_callback(
     let held = carbon_modifiers(cmd, ctrl, alt, shift);
     // A key while a lone modifier (Dictate's) is down makes that press a chord; the cancel key
     // is no chord, so Esc during a held dictation pauses it.
-    if !telemetry.is_cancel(keycode, held) {
+    let cancel = cancel_press(telemetry, keycode, flags, hotkeys::held_modifier());
+    if cancel == CancelPress::No {
         hotkeys::other_input();
     }
     // A held key repeats; only its press pauses or cancels (`crate::pause`).
-    if telemetry.is_cancel(keycode, held)
-        && unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } == 0
-    {
-        telemetry.note_cancel();
+    if unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } == 0 {
+        match cancel {
+            CancelPress::Shared => telemetry.note_cancel(),
+            CancelPress::Dictate => telemetry.note_dictate_cancel(),
+            CancelPress::No => {}
+        }
     }
     if !telemetry.active.load(Ordering::Acquire) {
         return event;
@@ -1620,6 +1623,36 @@ unsafe extern "C" fn key_tap_callback(
 }
 
 /// Carbon modifier bits for a `CGEventFlags` word.
+/// Which cancel a key press is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CancelPress {
+    No,
+    /// The cancel key as Annotate and a dictation both take it (⌥ and ⇧ may be held).
+    Shared,
+    /// The cancel key with the held Dictate key (`held`) and nothing else: Right ⌃ + Esc in
+    /// Parley Dev. Only a dictation takes it; Annotate's rule for ⌃ stays as it was.
+    Dictate,
+}
+
+/// `flags`: the key press's `CGEventFlags`. `held`: the lone modifier key that is down
+/// (`hotkeys::held_modifier`).
+fn cancel_press(
+    telemetry: &SharedCaptureTelemetry,
+    keycode: u16,
+    flags: u64,
+    held: Option<hotkeys::modifier::SideModifier>,
+) -> CancelPress {
+    if telemetry.is_cancel(keycode, carbon_flags(flags)) {
+        return CancelPress::Shared;
+    }
+    match held {
+        Some(key) if key.is_down(flags) && telemetry.is_cancel(keycode, carbon_flags(key.without(flags))) => {
+            CancelPress::Dictate
+        }
+        _ => CancelPress::No,
+    }
+}
+
 fn carbon_flags(flags: u64) -> u32 {
     carbon_modifiers(
         flags & FLAG_COMMAND != 0,
@@ -1780,6 +1813,36 @@ fn ansi_key_char(keycode: u16) -> Option<char> {
 mod tests {
     use super::*;
     use crate::model::TargetFrame;
+
+    /// Esc as the key tap sees it while the Dictate key is held: Right ⌃ sets the ⌃ flag
+    /// (Parley Dev), Right ⌥ the ⌥ flag (Parley). Either way it is the cancel key, not a chord.
+    #[test]
+    fn esc_with_the_held_dictate_key_is_the_cancel_key_not_a_chord() {
+        use hotkeys::modifier::SideModifier;
+        let (sender, _receiver) = flume::unbounded();
+        let telemetry = SharedCaptureTelemetry::new(sender);
+        const ESC: u16 = 53;
+        let right_control = FLAG_CONTROL | 0x2000;
+        let right_option = FLAG_ALTERNATE | 0x40;
+        let rctl = Some(SideModifier::RightControl);
+        let ropt = Some(SideModifier::RightOption);
+        assert_eq!(cancel_press(&telemetry, ESC, right_control, rctl), CancelPress::Dictate);
+        assert_eq!(cancel_press(&telemetry, ESC, right_option, ropt), CancelPress::Shared);
+        assert_eq!(cancel_press(&telemetry, ESC, 0, None), CancelPress::Shared);
+        // ⌃ Esc with no Dictate key held, or with Left ⌃ too, is still some other app's.
+        assert_eq!(cancel_press(&telemetry, ESC, right_control, None), CancelPress::No);
+        let left_too = right_control | 0x1;
+        assert_eq!(cancel_press(&telemetry, ESC, left_too, rctl), CancelPress::No);
+        assert_eq!(
+            cancel_press(&telemetry, ESC, right_control | FLAG_COMMAND, rctl),
+            CancelPress::No
+        );
+        // Another key with the Dictate key held is a chord (é with Right ⌥).
+        assert_eq!(cancel_press(&telemetry, 14, right_option, ropt), CancelPress::No);
+        // The ids each variant's key really sets.
+        assert_eq!(crate::app_identity::Variant::Dev.dictate_key(), SideModifier::RightControl);
+        assert_eq!(crate::app_identity::Variant::Live.dictate_key(), SideModifier::RightOption);
+    }
 
     #[test]
     fn shortcut_keys_are_named_by_the_layout_not_their_qwerty_position() {

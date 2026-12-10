@@ -7,6 +7,11 @@
 //!   paused resumes. A tap is the key alone, down and up: Right Option + E stays an é.
 //! - Hold (`"dictateMode": "hold"`): down starts (or resumes), up inserts. A key or a click
 //!   while held makes it a chord: the dictation that press started is dropped.
+//!
+//! The cancel key is no chord, in either mode, even with the Dictate key held (Right ⌃ + Esc).
+//! Esc pressed during a press of the key spends that press: Esc pauses, and letting go of the
+//! key then neither inserts (hold) nor resumes (tap). The next press of the key resumes, and a
+//! second Esc cancels.
 
 use crate::pause::{Change, Session};
 use crate::shared::hotkeys::modifier::{Edge, PressMode};
@@ -47,6 +52,8 @@ pub struct Controller {
     started_by_press: bool,
     /// The press under way resumed it (hold mode: a chord pauses it again).
     resumed_by_press: bool,
+    /// The cancel key went down since the key's last Down: its release does nothing.
+    cancelled_in_press: bool,
 }
 
 impl Controller {
@@ -66,6 +73,13 @@ impl Controller {
 
     /// An edge of the Dictate key (`shared::hotkeys::modifier`).
     pub fn key(&mut self, edge: Edge, mode: PressMode, now_ms: u64) -> Command {
+        if edge == Edge::Down {
+            self.cancelled_in_press = false;
+        } else if matches!(edge, Edge::Up { .. }) && std::mem::take(&mut self.cancelled_in_press) {
+            self.started_by_press = false;
+            self.resumed_by_press = false;
+            return Command::None;
+        }
         match mode {
             PressMode::Tap => match edge {
                 Edge::Up { clean: true } => self.tap(now_ms),
@@ -134,6 +148,7 @@ impl Controller {
     /// The cancel key went down: it pauses a running dictation and cancels a paused one
     /// (`pause::Session::press`).
     pub fn cancel_key(&mut self, now_ms: u64) -> Command {
+        self.cancelled_in_press = true;
         self.apply(|s| s.press(now_ms))
     }
 
@@ -267,6 +282,33 @@ mod tests {
         assert_eq!(c.key(CHORDED, PressMode::Hold, 4_100), Command::None);
         assert_eq!(c.key(Edge::Down, PressMode::Hold, 6_000), Command::Resume);
         assert_eq!(c.key(TAP, PressMode::Hold, 9_000), Command::Finish);
+    }
+
+    /// Right ⌃ (Parley Dev) or Right ⌥ held, then Esc: the first Esc pauses, letting go keeps
+    /// it paused, the key resumes, and a second Esc cancels. One pause rule in both modes.
+    #[test]
+    fn esc_while_the_key_is_held_pauses_and_the_release_keeps_it_paused() {
+        for mode in [PressMode::Hold, PressMode::Tap] {
+            let mut c = Controller::default();
+            if mode == PressMode::Tap {
+                tap(&mut c, 0);
+                assert_eq!(c.key(Edge::Down, mode, 1_000), Command::None);
+            } else {
+                assert_eq!(c.key(Edge::Down, mode, 0), Command::Start);
+            }
+            assert_eq!(c.cancel_key(2_000), Command::Pause, "{mode:?}");
+            assert_eq!(c.key(TAP, mode, 2_300), Command::None, "{mode:?}: no insert, no resume");
+            assert_eq!(c.phase(), Phase::Paused);
+            let resumed = match mode {
+                PressMode::Hold => c.key(Edge::Down, mode, 4_000),
+                PressMode::Tap => tap(&mut c, 4_000),
+            };
+            assert_eq!(resumed, Command::Resume, "{mode:?}");
+            assert_eq!(c.cancel_key(5_000), Command::Pause);
+            assert_eq!(c.cancel_key(9_000), Command::Cancel, "{mode:?}: a second Esc cancels");
+            assert_eq!(c.key(TAP, mode, 9_200), Command::None);
+            assert_eq!(c.phase(), Phase::Idle);
+        }
     }
 
     #[test]
