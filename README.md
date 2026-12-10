@@ -395,6 +395,32 @@ waits and shows once the bar is free.
   bar, never an error at start.
 - The chord is stored as `shortcuts.capture` next to the Record shortcut.
 
+## Dictate
+
+Tap Right Option (Right Control in Parley Dev) and Parley listens. Tap it again and the words go
+into the field that has focus. The bar shows "Dictate" with a timer while it listens, Paused,
+then Processing while the words are made, and a red message when they could not go in.
+
+- A tap is the key alone, down and up. Right Option with a letter (an accented letter, a
+  shortcut) starts nothing.
+- `Esc` pauses, and the next `Esc` cancels at any delay: nothing is inserted. A tap of the key
+  resumes a paused dictation. The bar's Pause, Cancel and Finish buttons do the same.
+- `"dictateMode": "hold"` makes it hold to talk: the key down starts (or resumes), up inserts.
+  `"dictateKey": "rightOption"` or `"rightControl"` picks the key.
+- The words come from the same speech path as a recording's narration: Deepgram nova-3 when
+  `DEEPGRAM_API_KEY` is on this Mac (see Transcription), else Apple Speech. Settings ›
+  Recording names the engine in use and why it is not Deepgram. Nothing heard during a pause
+  reaches either engine.
+- A native text field or text area gets the words by an Accessibility write. Any other field
+  (a web page, Chrome, an Electron app such as T3 Code) gets a `⌘V` paste, and the clipboard
+  then gets back what it held, unless something newer was copied meanwhile.
+- A password field, a field that could be one, or a password manager in front gets nothing,
+  and those words are not kept. With no field in focus the words are left on the clipboard.
+- Each dictation is kept as a JSON file (mode 0600) in
+  `~/Library/Application Support/parley/dictations/` (`parley-dev` in Parley Dev), where it
+  waits for the Hub.
+- The key needs Accessibility: the key event tap that sees Esc sees it too.
+
 ## Sending captures of a dev site to its session
 
 A capture that ends with a browser in front showing a project's dev site goes straight to that
@@ -868,7 +894,8 @@ On macOS, Parley transcribes narration with **Deepgram nova-3** by default (`"tr
 
 - The key is `DEEPGRAM_API_KEY` from the environment, else from `~/.config/codecaine/env` (`KEY=value` lines).
 - The key goes to `curl` on stdin only. It never goes in arguments, a log or an error.
-- No key, no answer within 120 s, an error or an empty result means Apple Speech transcribes that recording. Settings › Recording shows why until the next Deepgram success.
+- No key, no answer within 120 s, an error or an empty result means Apple Speech transcribes that recording, and the transcript's `"fallback"` says why. Settings › Recording names the engine in use and shows why until the next Deepgram success.
+- Dictate uses the same speech path (`src/shared/speech`), unless `"transcriber"` is `"apple"`.
 - The transcript says `"source": "deepgram:nova-3"`, with measured word times.
 
 Apple Speech is the fallback. Apple Speech runs on device: Apple's
