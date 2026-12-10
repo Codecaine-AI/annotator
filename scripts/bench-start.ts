@@ -1,5 +1,5 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Config, Console, Data, Effect, FileSystem, Path, Runtime, Schema, Stream } from "effect";
+import { Config, Console, Data, Effect, FileSystem, Option, Path, Runtime, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 // Times recording start (`recording_start_ms`, main-thread time in `start_recording_with_target`)
@@ -37,7 +37,12 @@ const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const binary = path.resolve(yield* Config.String("PARLEY_BIN").pipe(Config.withDefault("target/debug/parley")));
+  // SCRAWL_BIN is the name from before the rename.
+  const parleyBin = yield* Config.option(Config.String("PARLEY_BIN"));
+  const scrawlBin = yield* Config.option(Config.String("SCRAWL_BIN"));
+  const binary = path.resolve(
+    Option.getOrElse(Option.orElse(parleyBin, () => scrawlBin), () => "target/debug/parley"),
+  );
   const quickStop = process.argv.includes("--quick-stop");
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "parley-start-" });
   // Runs a command to its end and returns its exit code, stdout and stderr.

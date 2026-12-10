@@ -515,9 +515,11 @@
 
     // MARK: - HTTPS Outbox
 
-    /// The background `URLSession` identifier the outbox uploads on.
+    /// The background `URLSession` identifier the outbox uploads on. It keeps its name from
+    /// before the rename (ScrawlKit): iOS reports uploads that were running when an app updated
+    /// under this identifier, and a new one would drop them. Nobody sees it.
     public static var backgroundSessionIdentifier: String {
-      "ai.codecaine.parley.outbox.\(Bundle.main.bundleIdentifier ?? "app")"
+      "dev.kitlangton.scrawl.outbox.\(Bundle.main.bundleIdentifier ?? "app")"
     }
 
     /// Optional: forward `application(_:handleEventsForBackgroundURLSession:completionHandler:)`
@@ -569,7 +571,9 @@
 
     private func makeOutbox() -> Outbox {
       let outbox = Outbox(
-        directory: URL.applicationSupportDirectory.appending(path: "ParleyOutbox", directoryHint: .isDirectory),
+        // The folder keeps its name from before the rename (ScrawlKit), so recordings queued by
+        // an older build of the app are still sent after it updates. Nobody sees it.
+        directory: URL.applicationSupportDirectory.appending(path: "ScrawlOutbox", directoryHint: .isDirectory),
         configuration: Outbox.backgroundConfiguration(identifier: Self.backgroundSessionIdentifier)
       ) { event in
         Task { @MainActor in Parley.shared.handle(event) }
@@ -1018,7 +1022,8 @@
     }
 
     /// Where recordings for a Mac are kept: Documents/Parley. (Recordings for an HTTPS endpoint
-    /// are kept in the outbox, Application Support/ParleyOutbox, until they're sent.)
+    /// are kept in the outbox, Application Support/ScrawlOutbox, until they're sent.) A Mac
+    /// also reads the Documents/Scrawl of a build from before the rename.
     public static var directory: URL {
       URL.documentsDirectory.appending(path: "Parley", directoryHint: .isDirectory)
     }
@@ -1559,6 +1564,8 @@
       request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
       request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
       request.setValue(String(replyWait), forHTTPHeaderField: "X-Parley-Wait")
+      // A Mac that runs a build from before the rename reads only the old name.
+      request.setValue(String(replyWait), forHTTPHeaderField: "X-Scrawl-Wait")
       request.timeoutInterval = TimeInterval(replyWait + 15)
       do {
         let (data, response) = try await URLSession.shared.upload(for: request, from: payload)

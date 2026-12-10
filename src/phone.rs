@@ -1746,8 +1746,12 @@ fn usb_failed(key: &str) -> Duration {
     wait
 }
 
-/// Takes in recordings the phone marked `.ready` but has no `.sent` for (in `Documents/Parley` or
-/// the legacy `Documents/Tether` directory). Once the bundle is built and sent (or 15 s pass),
+/// The app-container folders a phone app leaves recordings in for USB pickup: ParleyKit's, and
+/// those of builds from before the renames (ScrawlKit's `Documents/Scrawl`, then `Tether`).
+const USB_RECORDING_DIRS: [&str; 3] = ["Documents/Parley", "Documents/Scrawl", "Documents/Tether"];
+
+/// Takes in recordings the phone marked `.ready` but has no `.sent` for (in one of
+/// `USB_RECORDING_DIRS`). Once the bundle is built and sent (or 15 s pass),
 /// writes back `.delivery` (the same JSON an HTTP upload gets) and then `.sent` (the session's
 /// name, all that ParleyKit builds before `.delivery` read).
 fn poll_usb_app_containers(apps: &[String], config: &IngestConfig) -> Result<()> {
@@ -1776,7 +1780,7 @@ fn poll_usb_app_containers(apps: &[String], config: &IngestConfig) -> Result<()>
     };
 
     for bundle_id in apps {
-        for subdir in ["Documents/Parley", "Documents/Tether"] {
+        for subdir in USB_RECORDING_DIRS {
             let files = Command::new("xcrun")
                 .args([
                     "devicectl",
@@ -2352,6 +2356,14 @@ mod tests {
         assert_eq!(body["state"], "sent");
         assert_eq!(bundles(&captures).len(), 1);
         std::fs::remove_dir_all(captures).unwrap();
+    }
+
+    #[test]
+    fn usb_pickup_reads_the_folders_of_old_kits_too() {
+        assert_eq!(
+            USB_RECORDING_DIRS,
+            ["Documents/Parley", "Documents/Scrawl", "Documents/Tether"]
+        );
     }
 
     #[test]

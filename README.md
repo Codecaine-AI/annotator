@@ -656,12 +656,12 @@ any configured URL is `https`, recordings go through a durable outbox instead of
 (plain `http` URLs keep the direct POST plus USB fallback):
 
 - **Saved before sending.** On Send, the framed payload and a small metadata file (target,
-  `recordedAt`, attempts, last error) are written to `Application Support/ParleyOutbox`. They're
+  `recordedAt`, attempts, last error) are written to `Application Support/ScrawlOutbox` (its name from before the rename, so older queued recordings still send). They're
   protected until the phone's first unlock, so uploads can run while it's locked, and excluded from
   backup. The recording never goes to `Documents/Parley` (it's staged in `tmp`) and isn't added to
   `Parley.shared.recordings`. An entry is deleted only after a 2xx.
 - **Background upload.** Uploads are file uploads on a background `URLSession`
-  (`ai.codecaine.parley.outbox.<bundle ID>`), so they survive the app being suspended or killed
+  (`dev.kitlangton.scrawl.outbox.<bundle ID>`, kept from before the rename), so they survive the app being suspended or killed
   and never load the movie into memory. The session is recreated whenever the app is configured, and
   it picks up uploads still in flight from an earlier launch.
 - **Retries.** A 401 or 403 (the link was revoked), a 413 (too large) and any other 4xx except 408

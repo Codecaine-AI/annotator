@@ -36,8 +36,10 @@ else
   APP_BINARIES=("Scrawl.app/Contents/MacOS/scrawl" "Annotator.app/Contents/MacOS/scrawl" "Parley.app/Contents/MacOS/parley")
 fi
 # PARLEY_APP_DIR builds the signed bundle somewhere else (staging for remote installs, see
-# install-app-remote.sh); PARLEY_NO_LAUNCH=1 skips the CLI links and the restart.
-APP_DIR="${PARLEY_APP_DIR:-${DEFAULT_APP_DIR}}"
+# install-app-remote.sh); PARLEY_NO_LAUNCH=1 skips the CLI links and the restart. The names from
+# before the rename (SCRAWL_APP_DIR, SCRAWL_NO_LAUNCH) still work.
+APP_DIR="${PARLEY_APP_DIR:-${SCRAWL_APP_DIR:-${DEFAULT_APP_DIR}}}"
+NO_LAUNCH="${PARLEY_NO_LAUNCH:-${SCRAWL_NO_LAUNCH:-0}}"
 CONTENTS_DIR="${APP_DIR}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
@@ -129,7 +131,7 @@ codesign --force --sign "${IDENTITY}" --keychain "${KEYCHAIN}" --identifier "${B
   "${APP_DIR}"
 codesign --verify --strict "${APP_DIR}"
 
-if [[ "${PARLEY_NO_LAUNCH:-0}" == "1" ]]; then
+if [[ "${NO_LAUNCH}" == "1" ]]; then
   exit 0
 fi
 

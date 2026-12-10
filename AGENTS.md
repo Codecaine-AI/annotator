@@ -58,7 +58,7 @@ Run every command from the repo root. The Rust suite and the Swift suite run on 
 
 | Area | Owns | Command | Size, wall time on the MacBook |
 |---|---|---|---|
-| Rust app (macOS only) | every subsystem of the map below | `cargo test --locked` | 633 tests in 58 files (624 run, 9 ignored), about 20 s warm |
+| Rust app (macOS only) | every subsystem of the map below | `cargo test --locked` | 645 tests in 59 files (636 run, 9 ignored), about 20 s warm |
 | CA roots (macOS only) | the trusted roots of the binary | `cargo build --locked && scripts/check-ca-roots.sh target/debug/parley` | under 1 s warm |
 | ParleyKit (macOS only) | `Sources/ParleyKit`, the iPhone capture kit | `swift test` | 6 files |
 

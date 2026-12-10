@@ -27,7 +27,12 @@ const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const parleyBin = yield* Config.option(Config.String("PARLEY_BIN"));
+  const scrawlBin = yield* Config.option(Config.String("SCRAWL_BIN"));
+  // SCRAWL_BIN is the name from before the rename.
+  const parleyBin = Option.orElse(
+    yield* Config.option(Config.String("PARLEY_BIN")),
+    () => scrawlBin,
+  );
   const targetDir = yield* Config.String("CARGO_TARGET_DIR").pipe(Config.withDefault("target"));
   const binary = path.resolve(Option.getOrElse(parleyBin, () => path.join(targetDir, "debug/parley")));
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "parley-processing-" });
