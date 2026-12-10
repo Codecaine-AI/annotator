@@ -428,6 +428,10 @@ pub struct Config {
     /// `"hold"` (hold to talk, let go to insert).
     #[serde(default)]
     pub dictate_mode: Option<String>,
+    /// After a Capture press opens its new thread, start a dictation into the thread's composer
+    /// (`capture_dictates`, default on). `false` only opens the thread.
+    #[serde(default)]
+    pub capture_dictates: Option<bool>,
 }
 
 impl Config {
@@ -744,6 +748,21 @@ impl Config {
                 .unwrap_or_default(),
         }
     }
+}
+
+impl Config {
+    /// Whether a Capture press starts a dictation into its new thread's composer (default on).
+    pub fn dictates_after_capture(&self) -> bool {
+        self.capture_dictates.unwrap_or(true)
+    }
+}
+
+/// `captureDictates` from the config (`Config::dictates_after_capture`); its default in tests.
+pub fn capture_dictates() -> bool {
+    if cfg!(test) {
+        return Config::default().dictates_after_capture();
+    }
+    config().dictates_after_capture()
 }
 
 /// Dictate's trigger from the config (`Config::dictate_trigger_in`); its defaults in tests.
@@ -1870,6 +1889,24 @@ mod tests {
             let mode = fs::metadata(&config_path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
         }
+    }
+
+    #[test]
+    fn capture_dictates_is_on_unless_the_config_says_false() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("config.json");
+        for (text, expected) in [
+            (r#"{}"#, true),
+            (r#"{"captureDictates":false}"#, false),
+            (r#"{"captureDictates":true}"#, true),
+            (r#"{"captureDictates":"off","autoSend":false}"#, true),
+        ] {
+            fs::write(&path, text).unwrap();
+            assert_eq!(load_config_from(&path).dictates_after_capture(), expected, "{text}");
+        }
+        // A bad value drops only that key.
+        assert_eq!(load_config_from(&path).auto_send, Some(false));
+        assert!(capture_dictates(), "tests never read the config file");
     }
 
     #[test]

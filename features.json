@@ -61,14 +61,17 @@
       "id": "capture-app-shot",
       "group": "start",
       "name": "Capture an app shot",
-      "says": "Press ⌥⇧C or the menu's Capture App Shot: Parley takes one app shot of the front window (app, title, selection, URL or document, outline and a window PNG), posts it to the Knowledge server's Intake and brings T3 Code to the front on the new intake thread.",
+      "says": "Press ⌥⇧C or the menu's Capture App Shot: Parley takes one app shot of the front window (app, title, selection, URL or document, outline and a window PNG), posts it to the Knowledge server's Intake and brings T3 Code to the front on the new intake thread with the focus in its composer. A dictation then starts in the bar: talk, tap the Dictate key, and the words go into the composer. Parley never presses Enter.",
       "status": "main",
       "platforms": ["mac"],
-      "note": "A password manager gives only its app name. App shots stay in ~/Library/Caches/<bundle id>/capture/ for 7 days.",
+      "note": "A password manager gives only its app name. A failed post, a password manager or a browser's own page starts no dictation. App shots stay in ~/Library/Caches/<bundle id>/capture/ for 7 days.",
       "shortcuts": [
         { "keys": "⌥⇧C", "does": "Send an app shot of the front window to Intake (⌃⌥C in Parley Dev)" }
       ],
-      "config": [{ "key": "captureServer", "value": "\"http://127.0.0.1:4870\"", "does": "The Knowledge server app shots go to (else KS_API_URL)" }],
+      "config": [
+        { "key": "captureServer", "value": "\"http://127.0.0.1:4870\"", "does": "The Knowledge server app shots go to (else KS_API_URL)" },
+        { "key": "captureDictates", "value": "true | false", "does": "Start a dictation into the new thread's composer after each press (default true)" }
+      ],
       "docs": ["README.md#capture"]
     },
     {

@@ -8,6 +8,9 @@
 //! - Hold (`"dictateMode": "hold"`): down starts (or resumes), up inserts. A key or a click
 //!   while held makes it a chord: the dictation that press started is dropped.
 //!
+//! A dictation can also start with no press (`begin`: Capture's new thread). Then the next tap
+//! inserts it in tap mode; in hold mode the next press and release of the key inserts it.
+//!
 //! The cancel key is no chord, in either mode, even with the Dictate key held (Right ⌃ + Esc).
 //! Esc pressed during a press of the key spends that press: Esc pauses, and letting go of the
 //! key then neither inserts (hold) nor resumes (tap). The next press of the key resumes, and a
@@ -54,6 +57,8 @@ pub struct Controller {
     resumed_by_press: bool,
     /// The cancel key went down since the key's last Down: its release does nothing.
     cancelled_in_press: bool,
+    /// The dictation started with no press of the key (`begin`), and no press has taken it yet.
+    begun_without_key: bool,
 }
 
 impl Controller {
@@ -112,6 +117,12 @@ impl Controller {
                         self.resumed_by_press = true;
                         self.resume(now_ms)
                     }
+                    // A dictation that started with no press: this press takes it, so its
+                    // release inserts (a chord pauses it).
+                    Phase::Listening if std::mem::take(&mut self.begun_without_key) => {
+                        self.resumed_by_press = true;
+                        Command::None
+                    }
                     Phase::Listening | Phase::Working => Command::None,
                 }
             }
@@ -138,7 +149,21 @@ impl Controller {
 
     fn start(&mut self) -> Command {
         self.session = Some(Session::default());
+        self.begun_without_key = false;
         Command::Start
+    }
+
+    /// Starts a dictation with no press of the key (Capture's new thread), only when none
+    /// runs: listening, paused or working, it does nothing.
+    pub fn begin(&mut self) -> Command {
+        if self.phase() != Phase::Idle {
+            return Command::None;
+        }
+        self.started_by_press = false;
+        self.resumed_by_press = false;
+        let command = self.start();
+        self.begun_without_key = true;
+        command
     }
 
     fn resume(&mut self, now_ms: u64) -> Command {
@@ -309,6 +334,37 @@ mod tests {
             assert_eq!(c.key(TAP, mode, 9_200), Command::None);
             assert_eq!(c.phase(), Phase::Idle);
         }
+    }
+
+    #[test]
+    fn a_dictation_begun_with_no_press_is_inserted_by_the_next_tap_or_hold() {
+        let mut c = Controller::default();
+        assert_eq!(c.begin(), Command::Start);
+        assert_eq!(c.phase(), Phase::Listening);
+        assert_eq!(c.begin(), Command::None, "one dictation at a time");
+        assert_eq!(tap(&mut c, 3_000), Command::Finish);
+        assert_eq!(c.begin(), Command::None, "not while the words are worked on");
+        c.done();
+
+        // Hold mode: the next press and release inserts it.
+        assert_eq!(c.begin(), Command::Start);
+        assert_eq!(c.key(Edge::Down, PressMode::Hold, 2_000), Command::None);
+        assert_eq!(c.phase(), Phase::Listening);
+        assert_eq!(c.key(TAP, PressMode::Hold, 2_200), Command::Finish);
+        c.done();
+
+        // Esc pauses it, a second Esc cancels: the one pause rule.
+        assert_eq!(c.begin(), Command::Start);
+        assert_eq!(c.cancel_key(1_000), Command::Pause);
+        assert_eq!(c.cancel_key(1_500), Command::Cancel);
+        assert_eq!(c.phase(), Phase::Idle);
+
+        // A chord on the press that took it pauses it rather than dropping it.
+        assert_eq!(c.begin(), Command::Start);
+        assert_eq!(c.key(Edge::Down, PressMode::Hold, 2_000), Command::None);
+        assert_eq!(c.key(Edge::Chord, PressMode::Hold, 2_050), Command::Pause);
+        assert_eq!(c.key(CHORDED, PressMode::Hold, 2_100), Command::None);
+        assert_eq!(c.phase(), Phase::Paused);
     }
 
     #[test]

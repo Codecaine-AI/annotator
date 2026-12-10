@@ -68,6 +68,7 @@ const SEG_ICON_GAP: f32 = 5.0;
 const PILL_WINDOW_W: f32 = 520.0;
 const PILL_WINDOW_H: f32 = 84.0;
 
+mod capture_dictation;
 mod lab;
 mod tap_inputs;
 pub(crate) mod motion;
@@ -2375,24 +2376,67 @@ impl ParleyCoordinator {
     }
 
     /// Capture: one app shot of the front window, posted to Intake, off the main thread
-    /// (`features::capture`). A press while one runs does nothing. The bar says how it went.
+    /// (`features::capture`). A press while one runs does nothing. When the post opened its
+    /// thread, T3 Code is brought up with the focus in its composer (`shared::t3code`) and a
+    /// dictation starts (`capture_dictation`); else the bar says how it went.
     pub fn capture_app_shot(&mut self, cx: &mut Context<Self>) {
         let Some(press) = crate::features::capture::Press::begin() else {
             parley_log("Capture: a press while one runs, ignored");
             return;
         };
+        let setting_on = crate::handoff::capture_dictates();
         let task = cx.background_executor().spawn(async move {
             let outcome = crate::features::capture::run_live();
+            // The press lasts until T3 Code is up, so a second press opens no second thread.
+            let ready = outcome
+                .opened
+                .as_ref()
+                .filter(|_| setting_on)
+                .map(crate::shared::t3code::bring_up_live);
             drop(press);
-            outcome
+            (outcome, ready)
         });
         cx.spawn(async move |entity, cx| {
-            let outcome = task.await;
+            let (outcome, ready) = task.await;
             let _ = entity.update(cx, |coord, cx| {
-                coord.show_capture_message(outcome.message, outcome.failed, cx);
+                coord.capture_done(outcome, ready, setting_on, cx);
             });
         })
         .detach();
+    }
+
+    /// A Capture press and the wait for T3 Code after it ended: a dictation starts into the
+    /// composer, or the bar says how it went (`capture_dictation::next`).
+    fn capture_done(
+        &mut self,
+        outcome: crate::features::capture::Outcome,
+        ready: Option<crate::shared::t3code::Ready>,
+        setting_on: bool,
+        cx: &mut Context<Self>,
+    ) {
+        // A key pressed before this is applied before it.
+        self.sync_tap_inputs(cx);
+        if let Some(ready) = ready {
+            parley_log(format!("Capture: T3 Code {ready:?}"));
+        }
+        let bar_free = !(self.is_recording() || self.is_selecting() || self.is_processing())
+            && self.dictate.phase() == crate::features::dictate::control::Phase::Idle;
+        let press = capture_dictation::Press {
+            message: &outcome.message,
+            failed: outcome.failed,
+            opened: outcome.opened.is_some(),
+            ready,
+        };
+        match capture_dictation::next(press, setting_on, bar_free) {
+            capture_dictation::Next::Dictate => {
+                parley_log(format!("Capture: {}; dictating into T3 Code", outcome.message));
+                let command = self.dictate.begin();
+                self.apply_dictate(command, cx);
+            }
+            capture_dictation::Next::Message { message, failed } => {
+                self.show_capture_message(message, failed, cx);
+            }
+        }
     }
 
     /// Whether the bar has nothing on it, or is putting it away.

@@ -366,9 +366,22 @@ Details are in `docs/10-system-design/40-app-state-and-privacy`.
 
 Press `⌥⇧C` (`⌃⌥C` in Parley Dev), or pick **Capture App Shot** in the menu bar menu, and
 Parley takes one app shot of the front window and sends it to the Knowledge server's Intake.
-T3 Code then comes to the front on the new intake thread. The bar says "Capture · Sent to
-Intake", or why it was not sent. While a recording or its finished bar is up, the message
+T3 Code then comes to the front on the new intake thread, the focus goes into the thread's
+composer, and a dictation starts in the bar. Talk, then tap the Dictate key: the words go into
+the composer, and you send the message yourself. Parley never presses Enter. `Esc` pauses the
+dictation and a second `Esc` cancels it, as in Dictate. Otherwise the bar says "Capture · Sent
+to Intake", or why it was not sent. While a recording or its finished bar is up, the message
 waits and shows once the bar is free.
+
+- A failed post, a password manager and a browser's own page start no dictation. Neither does
+  a launch that names no thread, a recording or dictation that has the bar, or
+  `"captureDictates": false` in the config.
+- The dictation starts only once T3 Code is in front (within 10 s), its page shows the new
+  thread (the web area's route `#/<environment>/<thread>` names the opened thread), and that
+  page's composer has the focus (both within 5 s more). Parley puts the focus in the page's
+  last text area only once the route matches, so the composer of another thread never takes
+  the words. A wait that runs out says so in the bar.
+- The words go in by Dictate's own insert, with its password field rule.
 
 - The app shot holds the app, bundle id, window title, the selected text (at most 8,000
   characters), the browser tab's URL or the document's path, a text outline and a PNG of the
