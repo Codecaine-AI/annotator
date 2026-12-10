@@ -1044,7 +1044,7 @@ function renderTranscript(data) {
 
   // Each text the take has, newest first, when it has more than one of a kind.
   const versions = [];
-  if (cleanups.length + transcriptions.length > 2) {
+  if (cleanups.length > 1 || transcriptions.length > 1) {
     for (const c of [...cleanups].reverse())
       versions.push(textCard("Cleaned text", [c.engine, c.model, c.status, when(c.created_at)], c.text));
     for (const t of [...transcriptions].reverse())
