@@ -2,11 +2,17 @@
 //!
 //! 1. A password field, a field that could be one (its role or subrole cannot be read), a field
 //!    with protected content, or a password manager in front: nothing is written or pasted.
-//! 2. A native text field or text area (nothing web above it) whose selected text can be set:
-//!    the words replace the selection by an Accessibility write.
-//! 3. Any other field: a ⌘V paste of the words, after which the clipboard gets back what it held,
-//!    unless something newer was copied meanwhile.
+//! 2. A native text field or text area whose selected text can be set, and whose parents lead
+//!    to its window with no web area on the way: the words replace the selection by an
+//!    Accessibility write. A field whose parents cannot be followed counts as web.
+//! 3. Any other field (a web page, an Electron app such as T3 Code): a paste, as Transcriber
+//!    does it: the app's own Edit > Paste menu item, else ⌘V posted to the app.
 //! 4. No focused element: the words are left on the clipboard.
+//!
+//! No result code is trusted: an Electron editor can answer a write with success and change
+//! nothing. Each write and each paste is confirmed by the caret (`Caret`, `confirms`): after
+//! it, the caret sits just past the words. Only the caret is read, never the field's text. A
+//! paste that is not confirmed leaves the words on the clipboard.
 //!
 //! The write goes to the element that was checked, not to whatever has focus by then. A paste
 //! can only go to the focus, so the focus is read again first (`Recheck`).
@@ -20,7 +26,8 @@ pub struct Field {
     pub subrole: Result<Option<String>, ReadFailed>,
     /// `AXProtectedContent`.
     pub protected: bool,
-    /// An `AXWebArea` is above it: a web page's or an Electron app's field.
+    /// An `AXWebArea` is above it (a web page's or an Electron app's field), or its parents
+    /// could not be followed to its window: it is not known to be native.
     pub web: bool,
     /// `AXSelectedText` can be set.
     pub settable: bool,
@@ -97,6 +104,42 @@ pub fn recheck<E>(checked: &E, now: Option<(&E, &Field)>, same: impl Fn(&E, &E) 
     }
 }
 
+/// The selection as Accessibility counts it (`AXSelectedTextRange`, UTF-16 units).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Caret {
+    pub location: usize,
+    pub length: usize,
+}
+
+/// What the caret says of words just written over the selection `before`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    /// The caret sits just past the words: they went in.
+    Confirmed,
+    /// The caret has not moved: nothing went in (yet).
+    Unchanged,
+    /// The caret moved elsewhere, or cannot be read: whether they went in is unknown.
+    Unknown,
+}
+
+/// As Transcriber confirms: the caret is a bare caret just past where the words began.
+pub fn confirms(before: Caret, now: Option<Caret>, text: &str) -> Seen {
+    match now {
+        Some(now)
+            if now.length == 0 && now.location == before.location + text.encode_utf16().count() =>
+        {
+            Seen::Confirmed
+        }
+        Some(now) if now == before => Seen::Unchanged,
+        _ => Seen::Unknown,
+    }
+}
+
+/// How many times, and how far apart, the caret is read after a write or a paste: about 700
+/// ms in all, as Transcriber waits.
+pub const CONFIRM_TRIES: usize = 8;
+pub const CONFIRM_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// What the clipboard held: each item's types and bytes.
 pub type Snapshot = Vec<Vec<(String, Vec<u8>)>>;
 
@@ -117,39 +160,61 @@ pub enum Clipboard {
     Restored,
     /// Something newer was copied after the words: it stays.
     KeptNewer,
+    /// The paste was not confirmed: the words stay, so they are not lost.
+    KeptWords,
 }
 
-/// Pastes `text`: the clipboard's contents are kept, the words written, ⌘V sent (`send`), and
-/// after the app had time to read them (`settle`, which may see the clipboard change) the old
-/// contents go back unless the clipboard changed since. A failed ⌘V puts them back at once.
+/// What a paste did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pasted {
+    /// The caret showed the words went in.
+    pub confirmed: bool,
+    pub clipboard: Clipboard,
+}
+
+/// Pastes `text`: the clipboard's contents are kept, the words written, the paste sent
+/// (`send`), and `confirm` waits for the caret (it may see the clipboard change). Confirmed:
+/// the old contents go back unless the clipboard changed since. Not confirmed: the words stay
+/// on the clipboard. A paste that could not be sent puts the old contents back at once.
 pub fn paste<B: Pasteboard>(
     board: &mut B,
     text: &str,
     send: impl FnOnce() -> Result<(), String>,
-    settle: impl FnOnce(&mut B),
-) -> Result<Clipboard, String> {
+    confirm: impl FnOnce(&mut B) -> bool,
+) -> Result<Pasted, String> {
     let saved = board.snapshot();
     let ours = board
         .write_text(text)
         .ok_or("the clipboard did not take the words")?;
-    let sent = send();
-    if sent.is_ok() {
-        settle(board);
+    if let Err(error) = send() {
+        if board.change_count() == ours {
+            board.restore(&saved);
+        }
+        return Err(error);
     }
-    let kept = if board.change_count() == ours {
+    let confirmed = confirm(board);
+    let clipboard = if board.change_count() != ours {
+        Clipboard::KeptNewer
+    } else if confirmed {
         board.restore(&saved);
         Clipboard::Restored
     } else {
-        Clipboard::KeptNewer
+        Clipboard::KeptWords
     };
-    sent.map(|()| kept)
+    Ok(Pasted {
+        confirmed,
+        clipboard,
+    })
 }
 
 /// `kAXErrorCannotComplete`: the app did not answer in time, so a write may still have landed.
 pub const AX_TIMED_OUT: i32 = -25204;
 
 #[cfg(target_os = "macos")]
-pub(crate) use live::{MacPasteboard, focused, post_paste, same_element, write_selection};
+pub(crate) use live::{
+    MacPasteboard, caret, enable_web_accessibility, focused, same_element, send_paste,
+    write_selection,
+};
 #[cfg(target_os = "macos")]
 pub(crate) use crate::shared::ax::tree::Owned;
 
@@ -159,10 +224,11 @@ mod live {
     use core_foundation::string::{CFString, CFStringRef};
     use std::ffi::c_void;
 
-    use super::{Field, Pasteboard, Snapshot};
+    use super::{Caret, Field, Pasteboard, Snapshot};
     use crate::shared::ax::tree::{
-        AXUIElementCreateSystemWide, AXUIElementGetPid, AXUIElementSetMessagingTimeout, AxElement,
-        MacTree, Owned, element_attribute, string_attribute,
+        AXUIElementCreateApplication, AXUIElementCreateSystemWide, AXUIElementGetPid,
+        AXUIElementSetMessagingTimeout, AxElement, MacTree, Owned, attribute, element_attribute,
+        pid_of, string_attribute,
     };
     use crate::shared::privacy::Tree;
 
@@ -178,9 +244,18 @@ mod live {
             attribute: CFStringRef,
             value: *const c_void,
         ) -> i32;
+        fn AXUIElementCopyAttributeValue(
+            element: AxElement,
+            attribute: CFStringRef,
+            out: *mut *const c_void,
+        ) -> i32;
+        fn AXUIElementPerformAction(element: AxElement, action: CFStringRef) -> i32;
+        fn AXValueGetType(value: *const c_void) -> u32;
+        fn AXValueGetValue(value: *const c_void, kind: u32, out: *mut c_void) -> bool;
+        fn CGEventSourceCreate(state: i32) -> *mut c_void;
         fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut c_void;
         fn CGEventSetFlags(event: *mut c_void, flags: u64);
-        fn CGEventPost(tap: u32, event: *mut c_void);
+        fn CGEventPostToPid(pid: i32, event: *mut c_void);
     }
 
     #[link(name = "CoreFoundation", kind = "framework")]
@@ -190,7 +265,7 @@ mod live {
     }
 
     const MESSAGE_TIMEOUT_S: f32 = 0.5;
-    /// How many parents up an `AXWebArea` is looked for.
+    /// How many parents up the field's window (or a web area) is looked for.
     const WEB_DEPTH: usize = 12;
 
     fn focused_element() -> Option<Owned> {
@@ -239,17 +314,22 @@ mod live {
         let tree = MacTree {
             timeout_s: MESSAGE_TIMEOUT_S,
         };
-        let mut web = false;
+        // Native only when the parents reach the window with no web area on the way, as
+        // Transcriber decides: a chain that breaks or runs too deep counts as web.
+        let mut web = true;
         let mut at = element.clone();
         for _ in 0..WEB_DEPTH {
             let Some(parent) = tree.element(&at, "AXParent") else {
                 break;
             };
-            if tree.string(&parent, "AXRole").as_deref() == Some("AXWebArea") {
-                web = true;
-                break;
+            match tree.string(&parent, "AXRole").as_deref() {
+                Some("AXWebArea") | None => break,
+                Some("AXWindow" | "AXApplication") => {
+                    web = false;
+                    break;
+                }
+                Some(_) => at = parent,
             }
-            at = parent;
         }
         let name = CFString::from_static_string("AXSelectedText");
         let mut settable = 0_u8;
@@ -283,23 +363,157 @@ mod live {
         if status == 0 { Ok(()) } else { Err(status) }
     }
 
-    /// ⌘V to the front app.
-    pub fn post_paste() -> Result<(), String> {
+    /// `element`'s selection (`AXSelectedTextRange`), or `None` if it cannot be read.
+    pub(crate) fn caret(element: &Owned) -> Option<Caret> {
+        const CF_RANGE: u32 = 4; // kAXValueCFRangeType
+        #[repr(C)]
+        struct CfRange {
+            location: isize,
+            length: isize,
+        }
+        let name = CFString::from_static_string("AXSelectedTextRange");
+        let mut value: *const c_void = std::ptr::null();
+        let status = unsafe {
+            AXUIElementCopyAttributeValue(element.0, name.as_concrete_TypeRef(), &raw mut value)
+        };
+        if status != 0 || value.is_null() {
+            return None;
+        }
+        let value = Owned(value);
+        if unsafe { AXValueGetType(value.0) } != CF_RANGE {
+            return None;
+        }
+        let mut range = CfRange {
+            location: 0,
+            length: 0,
+        };
+        let ok = unsafe { AXValueGetValue(value.0, CF_RANGE, (&raw mut range).cast()) };
+        (ok && range.location >= 0 && range.length >= 0).then(|| Caret {
+            location: range.location as usize,
+            length: range.length as usize,
+        })
+    }
+
+    /// Sends a paste to `element`'s app as Transcriber does: its own Edit > Paste menu item
+    /// when it has exactly one ⌘V item, else ⌘V posted to the app's process. A menu item
+    /// pressed, even with an unclear answer, is never followed by a second paste.
+    pub(crate) fn send_paste(element: &Owned) -> Result<(), String> {
+        let pid = pid_of(element.0).ok_or("the field's app is unknown")?;
+        if let Some(item) = paste_menu_item(pid) {
+            let press = CFString::from_static_string("AXPress");
+            return match unsafe { AXUIElementPerformAction(item.0, press.as_concrete_TypeRef()) } {
+                0 => Ok(()),
+                status => Err(format!("Edit > Paste answered {status}")),
+            };
+        }
+        post_paste_to(pid)
+    }
+
+    /// ⌘V to process `pid` only, whatever is in front.
+    fn post_paste_to(pid: i32) -> Result<(), String> {
         const KEY_V: u16 = 9;
         const FLAG_COMMAND: u64 = 1 << 20;
-        const HID_TAP: u32 = 0;
+        const COMBINED_SESSION: i32 = 0;
+        let source = unsafe { CGEventSourceCreate(COMBINED_SESSION) };
         for down in [true, false] {
-            let event = unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), KEY_V, down) };
+            let event = unsafe { CGEventCreateKeyboardEvent(source.cast_const(), KEY_V, down) };
             if event.is_null() {
+                if !source.is_null() {
+                    unsafe { CFRelease(source.cast_const()) };
+                }
                 return Err("no ⌘V event".into());
             }
             unsafe {
                 CGEventSetFlags(event, FLAG_COMMAND);
-                CGEventPost(HID_TAP, event);
+                CGEventPostToPid(pid, event);
                 CFRelease(event.cast_const());
             }
         }
+        if !source.is_null() {
+            unsafe { CFRelease(source.cast_const()) };
+        }
         Ok(())
+    }
+
+    /// The one enabled menu item of `pid`'s top-level menus whose shortcut is ⌘V alone. None
+    /// when there is none, more than one, or a ⌘V item whose modifiers cannot be read.
+    fn paste_menu_item(pid: i32) -> Option<Owned> {
+        const MAX_NODES: usize = 512;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(750);
+        let tree = MacTree { timeout_s: 0.2 };
+        let app = tree.adopt(Owned(unsafe { AXUIElementCreateApplication(pid) }));
+        let bar = tree.element(&app, "AXMenuBar")?;
+        let mut seen = 0;
+        let mut found: Option<Owned> = None;
+        for title in tree.children(&bar) {
+            for menu in tree.children(&title) {
+                for item in tree.children(&menu) {
+                    seen += 1;
+                    if seen > MAX_NODES || std::time::Instant::now() > deadline {
+                        return None;
+                    }
+                    let key = tree.string(&item, "AXMenuItemCmdChar");
+                    if !key.is_some_and(|key| key.eq_ignore_ascii_case("v")) {
+                        continue;
+                    }
+                    // Modifiers 0 means ⌘ alone; unread could hide a second ⌘V.
+                    let modifiers = attribute(item.0, "AXMenuItemCmdModifiers").and_then(|value| {
+                        unsafe { core_foundation::base::CFType::wrap_under_get_rule(value.0) }
+                            .downcast::<core_foundation::number::CFNumber>()?
+                            .to_i64()
+                    })?;
+                    if modifiers != 0 {
+                        continue;
+                    }
+                    if found.is_some() {
+                        return None;
+                    }
+                    if tree.boolean(&item, "AXEnabled") == Some(true) {
+                        found = Some(item);
+                    } else {
+                        return None;
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Electron builds its Accessibility tree only for a client that asks
+    /// (`AXManualAccessibility`, as Transcriber asks). Asked once at the start of a dictation,
+    /// the focused app's tree is ready by the time the words go in, so its field and caret can
+    /// be read. Other apps refuse the write and nothing changes.
+    pub(crate) fn enable_web_accessibility() {
+        let system = Owned(unsafe { AXUIElementCreateSystemWide() });
+        unsafe { AXUIElementSetMessagingTimeout(system.0, 0.2) };
+        let Some(app) = element_attribute(system.0, "AXFocusedApplication") else {
+            return;
+        };
+        unsafe { AXUIElementSetMessagingTimeout(app.0, 0.2) };
+        let name = CFString::from_static_string("AXManualAccessibility");
+        let mut value: *const c_void = std::ptr::null();
+        let read = unsafe {
+            AXUIElementCopyAttributeValue(app.0, name.as_concrete_TypeRef(), &raw mut value)
+        };
+        if read == 0 && !value.is_null() {
+            let on = unsafe { core_foundation::base::CFType::wrap_under_create_rule(value) }
+                .downcast::<core_foundation::boolean::CFBoolean>()
+                .is_some_and(bool::from);
+            if on {
+                return;
+            }
+        } else if !matches!(read, -25205 | -25208 | -25212) {
+            // Not unsupported, not implemented, no value: an error, so no write.
+            return;
+        }
+        let on = core_foundation::boolean::CFBoolean::true_value();
+        unsafe {
+            AXUIElementSetAttributeValue(
+                app.0,
+                name.as_concrete_TypeRef(),
+                on.as_concrete_TypeRef().cast(),
+            )
+        };
     }
 
     /// The general clipboard.
@@ -497,9 +711,15 @@ mod tests {
                 pasted.borrow_mut().push("⌘V".to_owned());
                 Ok(())
             },
-            |_| {},
+            |_| true,
         );
-        assert_eq!(done, Ok(Clipboard::Restored));
+        assert_eq!(
+            done,
+            Ok(Pasted {
+                confirmed: true,
+                clipboard: Clipboard::Restored
+            })
+        );
         assert_eq!(*pasted.borrow(), ["⌘V"]);
         assert_eq!(board.items, held());
     }
@@ -515,8 +735,9 @@ mod tests {
             // The user copies something while the app reads the words.
             board.count += 1;
             board.items = newer.clone();
+            true
         });
-        assert_eq!(done, Ok(Clipboard::KeptNewer));
+        assert_eq!(done.map(|p| p.clipboard), Ok(Clipboard::KeptNewer));
         assert_eq!(board.items, newer);
     }
 
@@ -531,5 +752,38 @@ mod tests {
         });
         assert_eq!(done, Err("no event".into()));
         assert_eq!(board.items, held());
+    }
+
+    #[test]
+    fn an_unconfirmed_paste_leaves_the_words_on_the_clipboard() {
+        let mut board = FakeBoard {
+            items: held(),
+            ..FakeBoard::default()
+        };
+        let done = paste(&mut board, "hello", || Ok(()), |_| false);
+        assert_eq!(
+            done,
+            Ok(Pasted {
+                confirmed: false,
+                clipboard: Clipboard::KeptWords
+            })
+        );
+        assert_eq!(
+            board.items,
+            [vec![("public.utf8-plain-text".to_owned(), b"hello".to_vec())]]
+        );
+    }
+
+    #[test]
+    fn the_caret_just_past_the_words_confirms_them() {
+        let at = |location, length| Caret { location, length };
+        // "héllo ✓" is 7 UTF-16 units; the caret was at 3 with 2 selected.
+        let before = at(3, 2);
+        assert_eq!(confirms(before, Some(at(10, 0)), "héllo ✓"), Seen::Confirmed);
+        assert_eq!(confirms(before, Some(before), "héllo ✓"), Seen::Unchanged);
+        assert_eq!(confirms(before, Some(at(12, 0)), "héllo ✓"), Seen::Unknown);
+        assert_eq!(confirms(before, None, "héllo ✓"), Seen::Unknown);
+        // An emoji is two UTF-16 units.
+        assert_eq!(confirms(at(0, 0), Some(at(2, 0)), "🎙"), Seen::Confirmed);
     }
 }
