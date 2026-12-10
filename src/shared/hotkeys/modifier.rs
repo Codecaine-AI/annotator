@@ -23,6 +23,8 @@ const DEVICE_RIGHT_OPTION: u64 = 0x0000_0040;
 const DEVICE_RIGHT_CONTROL: u64 = 0x0000_2000;
 
 impl SideModifier {
+    pub const ALL: [Self; 2] = [Self::RightOption, Self::RightControl];
+
     /// The virtual key code its flags-changed events carry.
     pub const fn key_code(self) -> u16 {
         match self {
@@ -113,6 +115,24 @@ pub enum PressMode {
 }
 
 impl PressMode {
+    pub const ALL: [Self; 2] = [Self::Tap, Self::Hold];
+
+    /// As the config stores it (`dictateMode`).
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Tap => "tap",
+            Self::Hold => "hold",
+        }
+    }
+
+    /// As Settings names it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Tap => "Tap",
+            Self::Hold => "Hold",
+        }
+    }
+
     pub fn parse(name: &str) -> Option<Self> {
         match name.trim() {
             "tap" => Some(Self::Tap),
