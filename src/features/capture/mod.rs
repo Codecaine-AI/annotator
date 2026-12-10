@@ -4,10 +4,12 @@
 //! 1. The front app: a sensitive app (`privacy::is_sensitive_app`) ends here with only its app
 //!    name. Nothing is read from it and no image is taken.
 //! 2. `shared::ax::front`: the front window by its window id, its title, document, outline and
-//!    selected text. Popovers and AutoFill panels are skipped.
+//!    selected text. Popovers, AutoFill panels and sheets are skipped. No proven window gives
+//!    an app shot with only the app name.
 //! 3. A browser's tab URL by AppleScript (`shared::ax::browser`); a denied Automation grant
 //!    gives no URL, not a failed press.
-//! 4. `shared::screen::window_png`: one PNG of that window alone.
+//! 4. `shared::screen::window_png`: one PNG of that window alone, only for an app shot that
+//!    withholds nothing.
 //! 5. `shot.json` and `window.png` go to the cache (`cache`), and the AppShotItem is posted
 //!    (`intake`).
 //! 6. T3 Code opens on the new intake thread (`intake::thread_link`).
@@ -15,6 +17,7 @@
 //! A press while one runs does nothing (`Press`): one press opens at most one link, and the
 //! server merges overlapping posts of the same window and selection into one Intake. A failed
 //! capture or post keeps the app shot in the cache and says so in the bar; so does a good one.
+//! A message that comes while Annotate has the bar waits for it.
 //!
 //! Capture builds only on `crate::shared`, never on Annotate's modules.
 
@@ -59,15 +62,17 @@ pub struct AppShot {
     /// `window.png` beside this file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_path: Option<String>,
-    /// Why fields are missing: `sensitive app`, `browser page`.
+    /// Why fields are missing: `sensitive app`, `no window`, `browser page`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<String>,
 }
 
-/// The file path of a `file://` URL, else `None`.
+/// The file path of a `file://` URL, without its query and fragment, else `None`. They are cut
+/// before the path is decoded, so a `%3F` or `%23` in a file name stays in it.
 fn file_path(document: &str) -> Option<String> {
     let rest = document.strip_prefix("file://")?;
     let path = rest.strip_prefix("localhost").unwrap_or(rest);
+    let path = path.split(['?', '#']).next().unwrap_or_default();
     let mut out = Vec::new();
     let bytes = path.as_bytes();
     let mut at = 0;
@@ -95,8 +100,9 @@ fn is_web(url: &str) -> bool {
 }
 
 /// The app shot of the front app from what was read, under the privacy policy's last word.
-/// A sensitive app gives its name and bundle id only. A browser's own page keeps its title
-/// and URL and loses its outline and selection.
+/// A sensitive app, or an app with no proven window, gives its name and bundle id only. A
+/// browser's own page (by its tab URL or its document) keeps its title and URL and loses its
+/// outline, selection and image.
 pub fn shot_of(front: &FrontApp, read: WindowRead, tab_url: Option<String>) -> AppShot {
     let bundle_id = front.bundle_id.clone().unwrap_or_default();
     let mut shot = AppShot {
@@ -107,6 +113,10 @@ pub fn shot_of(front: &FrontApp, read: WindowRead, tab_url: Option<String>) -> A
     let bundle = front.bundle_id.as_deref();
     if privacy::is_sensitive_app(bundle) {
         shot.withheld = Some("sensitive app".into());
+        return shot;
+    }
+    if read.window.is_none() {
+        shot.withheld = Some("no window".into());
         return shot;
     }
     let raw_title = read
@@ -120,6 +130,7 @@ pub fn shot_of(front: &FrontApp, read: WindowRead, tab_url: Option<String>) -> A
     let web_document = read.document.as_deref().filter(|d| is_web(d));
     let ax_url = window_url(web_document, &read.outline.urls).filter(|u| is_web(u));
     shot.url = tab_url
+        .clone()
         .or(ax_url)
         .as_deref()
         .and_then(privacy::url)
@@ -129,16 +140,16 @@ pub fn shot_of(front: &FrontApp, read: WindowRead, tab_url: Option<String>) -> A
         .as_deref()
         .and_then(file_path)
         .and_then(|p| privacy::clip(&p, privacy::MAX_CHARS));
-    let internal = read
-        .document
+    let internal = tab_url
         .iter()
+        .chain(read.document.iter())
         .chain(read.outline.urls.iter())
         .any(|u| privacy::is_internal_url(u));
     if internal {
         shot.withheld = Some("browser page".into());
         return shot;
     }
-    shot.selection = read.selection;
+    shot.selection = read.selection.as_deref().and_then(privacy::selection);
     if !read.outline.lines.is_empty() {
         shot.outline = Some(read.outline.lines.join("\n"));
     }
@@ -229,7 +240,9 @@ pub fn run(outside: &dyn Outside, cache_root: &Path, now: SystemTime) -> Outcome
             return Outcome::failed("Not captured: the cache folder could not be made", None);
         }
     };
-    if !sensitive && let Some(id) = window_id {
+    // Only a shot that withholds nothing has an image: not a sensitive app, an app with no
+    // proven window, nor a browser's own page.
+    if let (None, Some(id)) = (&shot.withheld, window_id) {
         match outside.window_png(id) {
             Ok(png) => {
                 let path = dir.join("window.png");
@@ -491,7 +504,6 @@ mod tests {
                 urls: vec!["https://www.youtube.com/watch?v=abc".into()],
             },
             selection: Some("small diff gates".into()),
-            found: true,
         }
     }
 
@@ -643,6 +655,100 @@ mod tests {
         );
         assert_eq!(shot.withheld.as_deref(), Some("browser page"));
         assert_eq!((shot.outline, shot.selection), (None, None));
+    }
+
+    fn chrome() -> FrontApp {
+        FrontApp {
+            pid: 42,
+            name: "Google Chrome".into(),
+            bundle_id: Some("com.google.Chrome".into()),
+        }
+    }
+
+    #[test]
+    fn privacy_a_browsers_own_page_by_its_tab_url_has_no_outline_selection_or_image() {
+        let root = temp("internal-tab");
+        for (at, page) in [
+            "chrome://settings/passwords",
+            "edge://wallet",
+            "about:preferences",
+            "safari-resource:/ErrorPage.html",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
+            fake.tab = Some(page.into());
+            let outcome = run(&fake, &root, now() + Duration::from_millis(at as u64));
+            let shot = saved(&outcome);
+            assert_eq!(shot.withheld.as_deref(), Some("browser page"), "{page}");
+            assert_eq!(
+                (&shot.outline, &shot.selection, &shot.image_path),
+                (&None, &None, &None),
+                "{page}"
+            );
+            assert!(!fake.asked.borrow().iter().any(|a| a == "png"), "{page}");
+            assert_eq!(fake.posted.borrow()[0].selection, None, "{page}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn privacy_an_app_with_no_proven_window_gives_only_its_name_and_no_image() {
+        let root = temp("no-window");
+        let read = WindowRead {
+            window: None,
+            ..browser_window()
+        };
+        let mut fake = Fake::new("Google Chrome", "com.google.Chrome", read);
+        fake.tab = Some("https://www.youtube.com/watch?v=abc".into());
+        let outcome = run(&fake, &root, now());
+        assert_eq!(
+            saved(&outcome),
+            AppShot {
+                app: "Google Chrome".into(),
+                bundle_id: "com.google.Chrome".into(),
+                withheld: Some("no window".into()),
+                ..AppShot::default()
+            }
+        );
+        assert!(!fake.asked.borrow().iter().any(|a| a == "png"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_documents_query_and_fragment_go_before_its_path_is_decoded() {
+        let shot = |document: &str| {
+            let read = WindowRead {
+                document: Some(document.into()),
+                ..browser_window()
+            };
+            shot_of(&chrome(), read, None).document
+        };
+        assert_eq!(
+            shot("file:///Users/kit/a.html?token=my%20SECRET").as_deref(),
+            Some("/Users/kit/a.html")
+        );
+        assert_eq!(
+            shot("file:///Users/kit/My%20File#SECRET").as_deref(),
+            Some("/Users/kit/My File")
+        );
+        assert_eq!(
+            shot("file:///Users/kit/Why%3F%20%23notes.md").as_deref(),
+            Some("/Users/kit/Why? #notes.md")
+        );
+    }
+
+    #[test]
+    fn privacy_a_selection_is_masked_again_whatever_reads_it() {
+        let read = WindowRead {
+            selection: Some(format!("key ghp_{}", "a".repeat(36))),
+            ..browser_window()
+        };
+        assert_eq!(
+            shot_of(&chrome(), read, None).selection.as_deref(),
+            Some("key [***]")
+        );
     }
 
     #[test]

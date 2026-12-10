@@ -103,14 +103,21 @@ pub fn walk<T: Tree>(
             out.truncated = Some("timeout");
             break;
         }
-        let role = tree.string(&element, "AXRole").unwrap_or_default();
+        // An element whose role or subrole read fails could be anything, a secure field or an
+        // AutoFill panel too: none of it is read. One that has none is read as before.
+        let Ok(role) = tree.try_string(&element, "AXRole") else {
+            continue;
+        };
         if stop() {
             out.truncated = Some("timeout");
             break;
         }
-        let subrole = tree.string(&element, "AXSubrole").unwrap_or_default();
-        // A popover or an AutoFill panel floats over the window and is not part of it: none of
-        // it is read, not even its names.
+        let Ok(subrole) = tree.try_string(&element, "AXSubrole") else {
+            continue;
+        };
+        let (role, subrole) = (role.unwrap_or_default(), subrole.unwrap_or_default());
+        // A popover, an AutoFill panel or a sheet floats over the window or holds a form of
+        // its own: none of it is read, not even its names.
         if depth > 0 && crate::shared::privacy::is_popover(&role, &subrole) {
             continue;
         }

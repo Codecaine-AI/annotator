@@ -9,6 +9,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// default.
 pub const KEEP: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
+/// How often a running Parley sweeps the cache, besides at launch and on each press.
+pub const SWEEP_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
 const PREFIX: &str = "shot-";
 
 /// The cache folder of this copy of Parley, by its bundle id.

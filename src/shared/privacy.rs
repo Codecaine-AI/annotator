@@ -267,9 +267,14 @@ const SK_LABELS: [&str; 7] = [
 /// start or after a character that is not an ASCII letter or digit (for `sk-`, not `-` either).
 /// It is a list of shapes, not a secret scanner.
 pub fn mask_keys(text: &str) -> String {
+    mask_spans(text, &key_spans(text))
+}
+
+/// The byte ranges of `text` that hold a whole key of a listed shape, in order.
+fn key_spans(text: &str) -> Vec<std::ops::Range<usize>> {
     let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let (mut copied, mut at) = (0, 0);
+    let mut spans = Vec::new();
+    let mut at = 0;
     while at < bytes.len() {
         let before = at.checked_sub(1).map(|i| bytes[i]);
         let key = (bytes[at].is_ascii() && !before.is_some_and(|b| b.is_ascii_alphanumeric()))
@@ -277,16 +282,59 @@ pub fn mask_keys(text: &str) -> String {
             .flatten();
         match key {
             Some(len) => {
-                out.push_str(&text[copied..at]);
-                out.push_str(KEY_MARKER);
+                spans.push(at..at + len);
                 at += len;
-                copied = at;
             }
             None => at += 1,
         }
     }
+    spans
+}
+
+/// `text` with each of `spans` replaced by one `KEY_MARKER`. Spans that overlap or touch
+/// become one; each must start and end on a character boundary.
+fn mask_spans(text: &str, spans: &[std::ops::Range<usize>]) -> String {
+    let mut spans = spans.to_vec();
+    spans.sort_by_key(|span| span.start);
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for span in spans {
+        if span.end <= copied {
+            continue;
+        }
+        if span.start >= copied {
+            out.push_str(&text[copied..span.start]);
+            out.push_str(KEY_MARKER);
+        }
+        copied = span.end;
+    }
     out.push_str(&text[copied..]);
     out
+}
+
+/// `mask_keys` for text with line breaks: a key that a line break wraps is masked too, each
+/// piece of it on its own line, as is a key inside one line. The keys are found once in `text`
+/// and once in a view of it with the breaks taken out, and both are masked. A key that ends at
+/// a line's end can take the first word of the next line with it: more is masked, never less.
+fn mask_wrapped_keys(text: &str) -> String {
+    let mut spans = key_spans(text);
+    let mut view = String::with_capacity(text.len());
+    let mut origin = Vec::with_capacity(text.len());
+    for (at, ch) in text.char_indices().filter(|(_, ch)| *ch != '\n') {
+        view.push(ch);
+        origin.extend((0..ch.len_utf8()).map(|i| at + i));
+    }
+    for span in key_spans(&view) {
+        let (start, end) = (origin[span.start], origin[span.end - 1] + 1);
+        let mut from = start;
+        for (at, _) in text[start..end].match_indices('\n') {
+            spans.push(from..start + at);
+            from = start + at + 1;
+        }
+        spans.push(from..end);
+    }
+    spans.retain(|span| !span.is_empty());
+    mask_spans(text, &spans)
 }
 
 /// How many bytes from `from` on pass `ok`.
@@ -613,19 +661,27 @@ impl UrlKey {
 /// The longest selection an app shot keeps.
 pub const SELECTION_MAX_CHARS: usize = 8_000;
 
-/// Whether an element is a popover, a menu, a help tag, a window inside another window, or an
-/// AutoFill panel: something that floats over a window and is not part of it. Safari shows its
-/// AutoFill list (saved logins, cards) as one; an outline or a selection never reads it.
+/// Whether an element is a popover, a menu, a help tag, a window inside another window, an
+/// AutoFill panel, a sheet or a drawer: something that floats over a window, or a dialog
+/// attached to it, that an outline or a selection never reads. Safari shows its AutoFill list
+/// (saved logins, cards) as a panel; a save, sign-in or certificate dialog is a sheet. The
+/// window image still shows a sheet, as the user sees it.
 pub fn is_popover(role: &str, subrole: &str) -> bool {
-    matches!(role, "AXPopover" | "AXMenu" | "AXHelpTag" | "AXWindow")
+    matches!(
+        role,
+        "AXPopover" | "AXMenu" | "AXHelpTag" | "AXWindow" | "AXSheet" | "AXDrawer"
+    ) || matches!(subrole, "AXSheet" | "AXDrawer")
         || subrole.to_ascii_lowercase().contains("autofill")
 }
 
-/// The fields whose selection is left out: a text field (a combo box is one), a search field
-/// and a secure field, by role or subrole. What is selected in them is what was typed.
+/// The fields whose selection is left out: a text field (a combo box and a number field are
+/// ones), a search field and a secure field, by role or subrole. What is selected in them is what was typed.
 fn hides_selection(role: &str, subrole: &str) -> bool {
     is_secure(role, subrole)
-        || matches!(role, "AXTextField" | "AXSearchField" | "AXComboBox")
+        || matches!(
+            role,
+            "AXTextField" | "AXSearchField" | "AXComboBox" | "AXIncrementor"
+        )
         || subrole == "AXSearchField"
 }
 
@@ -643,7 +699,8 @@ pub fn selection_allowed(chain: &[(String, String)]) -> bool {
 }
 
 /// A selection as an app shot may keep it: each line without the query, fragment and login of
-/// a URL in it (`bare_token`), keys of a listed shape masked (`mask_keys`), at most
+/// a URL in it (`bare_token`), keys of a listed shape masked even when a line break wraps
+/// them (`mask_keys`), at most
 /// `SELECTION_MAX_CHARS`. Line breaks stay; runs of spaces become one. `None` when nothing is
 /// left.
 pub fn selection(raw: &str) -> Option<String> {
@@ -662,7 +719,7 @@ pub fn selection(raw: &str) -> Option<String> {
     if joined.trim().is_empty() {
         return None;
     }
-    let masked = mask_keys(joined);
+    let masked = mask_wrapped_keys(joined);
     Some(if masked.chars().count() <= SELECTION_MAX_CHARS {
         masked
     } else {

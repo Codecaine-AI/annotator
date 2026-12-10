@@ -1618,6 +1618,39 @@ mod tests {
     }
 
     #[test]
+    fn privacy_an_outline_skips_sheets_drawers_and_elements_it_cannot_name_and_keeps_the_rest() {
+        let (plain_tree, plain_window) = fixture();
+        let plain = walk(&plain_tree, &plain_window, &LIMITS, &never);
+        let (mut tree, window) = fixture();
+        let sheet = tree.add(Some(window), &[("AXRole", "AXSheet")]);
+        let typed = tree.add(
+            Some(sheet),
+            &[("AXRole", "AXStaticText"), ("AXValue", "SECRET-MARKER-SHEET")],
+        );
+        let drawer = tree.add(
+            Some(window),
+            &[("AXRole", "AXWindow"), ("AXSubrole", "AXDrawer")],
+        );
+        let unnamed = tree.add(Some(window), &[("AXRole", "AXGroup")]);
+        tree.fail(unnamed, "AXRole");
+        let under = tree.add(
+            Some(unnamed),
+            &[("AXRole", "AXStaticText"), ("AXValue", "SECRET-MARKER-UNNAMED")],
+        );
+        let no_subrole = tree.add(
+            Some(window),
+            &[("AXRole", "AXStaticText"), ("AXValue", "SECRET-MARKER-SUBROLE")],
+        );
+        tree.fail(no_subrole, "AXSubrole");
+        let outline = walk(&tree, &window, &LIMITS, &never);
+        assert_eq!(outline, plain);
+        for element in [sheet, typed, drawer, unnamed, under, no_subrole] {
+            assert!(!tree.was_read(element, "AXValue"), "{element}");
+            assert!(!tree.was_read(element, "AXTitle"), "{element}");
+        }
+    }
+
+    #[test]
     fn appshot_of_a_password_manager_or_a_browsers_own_page_has_no_tree() {
         let (tree, window) = fixture();
         let outline = || walk(&tree, &window, &LIMITS, &never);

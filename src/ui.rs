@@ -445,6 +445,29 @@ fn island_content_width(
 const CAPTURE_SENT_SHOWS: Duration = Duration::from_secs(4);
 const CAPTURE_FAILED_SHOWS: Duration = Duration::from_secs(10);
 
+/// Capture's messages that come while a recording, the picker or a capture's Completed island
+/// has the bar. Each waits, and shows in order once the bar is free, so none is lost: a failed
+/// post always shows.
+#[derive(Debug, Default)]
+struct CaptureMessages(std::collections::VecDeque<(String, bool)>);
+
+impl CaptureMessages {
+    /// The message to show now for `message`, which comes with the bar `free` or not. One that
+    /// cannot show waits, and so does one that comes while others wait, to keep their order.
+    fn arrive(&mut self, message: (String, bool), free: bool) -> Option<(String, bool)> {
+        if free && self.0.is_empty() {
+            return Some(message);
+        }
+        self.0.push_back(message);
+        None
+    }
+
+    /// The next waiting message, once the bar is `free`.
+    fn next(&mut self, free: bool) -> Option<(String, bool)> {
+        free.then(|| self.0.pop_front()).flatten()
+    }
+}
+
 /// Presses of Capture's chord, from the hotkey handler (main thread) to the UI loop.
 static CAPTURE_PRESSES: std::sync::OnceLock<(flume::Sender<()>, flume::Receiver<()>)> =
     std::sync::OnceLock::new();
@@ -845,6 +868,8 @@ pub struct ParleyCoordinator {
     /// Capture's message while the Completed island shows it instead of a capture
     /// (`Pres::Message`): its text and whether the press failed. Any new phase clears it.
     capture_message: Option<(String, bool)>,
+    /// Capture's messages that wait for the bar.
+    capture_waiting: CaptureMessages,
     /// A local capture copied while its route is still being worked out; ✕ clears it,
     /// keeping the capture on the clipboard whatever the route says.
     routing: Option<PathBuf>,
@@ -933,6 +958,7 @@ impl ParleyCoordinator {
             completed_dir: None,
             completed_note: None,
             capture_message: None,
+            capture_waiting: CaptureMessages::default(),
             routing: None,
             inbox: crate::inbox::Inbox::load_default(),
             last_mode: SelectionMode::load_last_used(),
@@ -2150,18 +2176,35 @@ impl ParleyCoordinator {
         .detach();
     }
 
-    /// Shows Capture's message in the bar, unless a recording, the picker or another capture's
-    /// Completed island has it: then the log keeps it.
-    fn show_capture_message(&mut self, message: String, failed: bool, cx: &mut Context<Self>) {
-        parley_log(format!("Capture: {message}"));
-        let free = matches!(
+    /// Whether the bar has nothing on it, or is putting it away.
+    fn bar_is_free(&self) -> bool {
+        matches!(
             self.island_phase,
             IslandPhase::Hidden | IslandPhase::Dismissing
-        ) || (matches!(self.island_phase, IslandPhase::Completed { .. })
-            && self.capture_message.is_some());
-        if !free {
-            return;
+        )
+    }
+
+    /// Shows Capture's message in the bar now when it is free or shows another of Capture's
+    /// messages. Else a recording, the picker or a capture's Completed island has it, and the
+    /// message waits for it (`show_waiting_capture_message`).
+    fn show_capture_message(&mut self, message: String, failed: bool, cx: &mut Context<Self>) {
+        parley_log(format!("Capture: {message}"));
+        let free = self.bar_is_free()
+            || (matches!(self.island_phase, IslandPhase::Completed { .. })
+                && self.capture_message.is_some());
+        if let Some((message, failed)) = self.capture_waiting.arrive((message, failed), free) {
+            self.put_capture_message(message, failed, cx);
         }
+    }
+
+    /// Shows the next of Capture's messages that wait, once the bar is free. The UI loop asks.
+    fn show_waiting_capture_message(&mut self, cx: &mut Context<Self>) {
+        if let Some((message, failed)) = self.capture_waiting.next(self.bar_is_free()) {
+            self.put_capture_message(message, failed, cx);
+        }
+    }
+
+    fn put_capture_message(&mut self, message: String, failed: bool, cx: &mut Context<Self>) {
         self.set_island_phase(IslandPhase::Completed {
             finished_at: Instant::now(),
             frame_count: 0,
@@ -5886,13 +5929,19 @@ pub fn run_app(
         install_global_hotkeys(&telemetry);
         start_global_input_tap(Arc::clone(&telemetry));
         crate::retention::start();
-        // App shots past their time in the cache go (each press sweeps too).
-        std::thread::spawn(|| {
-            crate::features::capture::cache::sweep(
-                &crate::features::capture::cache_root(),
-                std::time::SystemTime::now(),
-            )
-        });
+        // App shots past their time in the cache go, now and every few hours while Parley
+        // runs (each press sweeps too).
+        let _ = std::thread::Builder::new()
+            .name("parley-capture-sweep".into())
+            .spawn(|| {
+                loop {
+                    crate::features::capture::cache::sweep(
+                        &crate::features::capture::cache_root(),
+                        std::time::SystemTime::now(),
+                    );
+                    std::thread::sleep(crate::features::capture::cache::SWEEP_EVERY);
+                }
+            });
         // Nothing records yet: app-shot spools of captures that never finished go.
         crate::appshot::sweep_spools(&crate::handoff::default_captures_dir());
         crate::recover::start();
@@ -6098,6 +6147,9 @@ pub fn run_app(
                         record_external_frontmost_app();
                         loop_coord.update(cx, |coord, cx| coord.island_tick(cx));
                     }
+                    if !loop_coord.read(cx).capture_waiting.0.is_empty() {
+                        loop_coord.update(cx, |coord, cx| coord.show_waiting_capture_message(cx));
+                    }
                 });
                 if should_quit {
                     let _ = cx.update(|cx| cx.quit());
@@ -6112,6 +6164,23 @@ pub fn run_app(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Capture message that comes while Annotate has the bar is never lost: it waits, with any
+    /// that come after it, and each shows in order once the bar is free.
+    #[test]
+    fn a_capture_message_waits_for_a_busy_bar_and_shows_once_it_is_free() {
+        let mut messages = CaptureMessages::default();
+        let failed = ("Not sent: the Knowledge server did not answer".to_owned(), true);
+        let sent = ("Sent to Intake".to_owned(), false);
+        assert_eq!(messages.arrive(failed.clone(), false), None);
+        assert_eq!(messages.next(false), None);
+        // A free bar still shows the one that waited first.
+        assert_eq!(messages.arrive(sent.clone(), true), None);
+        assert_eq!(messages.next(true), Some(failed));
+        assert_eq!(messages.next(true), Some(sent.clone()));
+        assert_eq!(messages.next(true), None);
+        assert_eq!(messages.arrive(sent.clone(), true), Some(sent));
+    }
 
     #[test]
     fn island_geometry_is_concentric() {
