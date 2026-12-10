@@ -1,7 +1,7 @@
 #!/bin/bash
-# Proves `scrawl-helper cut` (a paused recording without its pauses) on a movie made for it.
+# Proves `parley-helper cut` (a paused recording without its pauses) on a movie made for it.
 #
-#   scripts/check-movie-cut.sh [path/to/scrawl-helper]
+#   scripts/check-movie-cut.sh [path/to/parley-helper]
 #
 # ffmpeg writes a 10 s, 30 fps H.264 movie (a keyframe every 2 s) with a tone, in which every
 # frame shows its own number as ten black or white blocks. The helper keeps 0 to 2.3 s and
@@ -9,10 +9,10 @@
 # the helper (AVFoundation) and with ffmpeg and reads their numbers: the frame after number 68
 # must be number 171, and the movie and its audio must be 6.6 s long. Needs ffmpeg and python3.
 set -euo pipefail
-helper="${1:-$(dirname "$0")/../target/debug/scrawl-helper}"
-[ -x "$helper" ] || { echo "no scrawl-helper at $helper (cargo build first)" >&2; exit 1; }
+helper="${1:-$(dirname "$0")/../target/debug/parley-helper}"
+[ -x "$helper" ] || { echo "no parley-helper at $helper (cargo build first)" >&2; exit 1; }
 command -v ffmpeg >/dev/null || { echo "ffmpeg is needed" >&2; exit 1; }
-dir="$(mktemp -d "${TMPDIR:-/tmp}/scrawl-cut.XXXXXX")"
+dir="$(mktemp -d "${TMPDIR:-/tmp}/parley-cut.XXXXXX")"
 ffmpeg -v error -y \
   -f lavfi -i "nullsrc=s=320x240:r=30,format=yuv420p,geq=lum='255*mod(floor(N/pow(2,floor(X/32))),2)':cb=128:cr=128" \
   -f lavfi -i "sine=frequency=440:sample_rate=48000" \

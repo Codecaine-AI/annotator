@@ -1,8 +1,8 @@
 [package]
-name = "scrawl"
+name = "parley"
 version = "0.3.14"
 edition = "2024"
-default-run = "scrawl"
+default-run = "parley"
 license = "MIT"
 
 [dependencies]

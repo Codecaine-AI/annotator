@@ -1,7 +1,7 @@
 //! The app-state text of the paste (`paste_xml`): what happened during a capture as event lines
 //! (clicks, drags, shortcuts, windows opening and closing, app events), and what each mark is.
-//! Marks sharing a keyframe are numbered ①②③ in drawing order for `scrawl zoom --mark` and
-//! `scrawl inspect --marks`. Nothing here gives raw coordinates: the images show where, so a
+//! Marks sharing a keyframe are numbered ①②③ in drawing order for `parley zoom --mark` and
+//! `parley inspect --marks`. Nothing here gives raw coordinates: the images show where, so a
 //! place is only written when something names it (an Accessibility label, the dev page's element).
 
 use crate::model::*;
@@ -70,7 +70,7 @@ impl MarkEntry<'_> {
 }
 
 /// Every mark, in time order, numbered the way the summary numbers them.
-pub fn mark_entries(bundle: &ScrawlBundle) -> Vec<MarkEntry<'_>> {
+pub fn mark_entries(bundle: &ParleyBundle) -> Vec<MarkEntry<'_>> {
     let mut entries: Vec<MarkEntry> = bundle
         .marks
         .iter()
@@ -96,7 +96,7 @@ pub fn mark_entries(bundle: &ScrawlBundle) -> Vec<MarkEntry<'_>> {
 /// keyframe `keyframe` when given. A number on several keyframes needs the keyframe; numbers
 /// shown as ①②③ win over single, unnumbered marks.
 pub fn find_mark<'a>(
-    bundle: &'a ScrawlBundle,
+    bundle: &'a ParleyBundle,
     query: &str,
     keyframe: Option<usize>,
 ) -> Result<MarkEntry<'a>, String> {
@@ -132,7 +132,7 @@ pub fn find_mark<'a>(
 
 /// Everything besides marks that the summary shows inline, in time order, with repeats of one
 /// thing (a shortcut, a click on one control) folded into `×N` and a run of drags into one line.
-pub(crate) fn events(bundle: &ScrawlBundle) -> Vec<(u64, String)> {
+pub(crate) fn events(bundle: &ParleyBundle) -> Vec<(u64, String)> {
     let settled = settled_events(&bundle.events);
     // On a Mac capture these come from the dev page (`crate::page`), not an app.
     let page_scrubs: Vec<u64> = settled
@@ -168,7 +168,7 @@ pub(crate) fn events(bundle: &ScrawlBundle) -> Vec<(u64, String)> {
             InteractionEvent::AppEvent { t, label } if bundle.device.is_none() => {
                 Some((*t, label.clone()))
             }
-            // Window titles stay in scrawl.json; the summary names apps only.
+            // Window titles stay in parley.json; the summary names apps only.
             InteractionEvent::AppChange { t, app, .. } => Some((*t, format!("switched to {app}"))),
             other => event_text(other).map(|text| (other.timestamp_ms(), text)),
         };
@@ -417,7 +417,7 @@ fn window_changes(snapshots: &[WindowSnapshot]) -> Vec<(u64, String)> {
         snapshot
             .windows
             .iter()
-            .filter(|w| w.layer == 0 && w.regular && w.app != "Annotator")
+            .filter(|w| w.layer == 0 && w.regular && w.app != "Parley")
             .map(|w| (w.id, w.app.clone()))
             .collect()
     };
@@ -506,8 +506,8 @@ mod tests {
         }
     }
 
-    fn bundle(words: Vec<WordTiming>, keyframes: Vec<Keyframe>) -> ScrawlBundle {
-        ScrawlBundle {
+    fn bundle(words: Vec<WordTiming>, keyframes: Vec<Keyframe>) -> ParleyBundle {
+        ParleyBundle {
             version: 1,
             id: "t".into(),
             created_at_ms: 0,
@@ -825,7 +825,7 @@ mod tests {
         );
     }
 
-    fn paste(b: &ScrawlBundle) -> String {
+    fn paste(b: &ParleyBundle) -> String {
         crate::paste_xml::summary_xml(b, std::path::Path::new("/b"), true)
     }
 }

@@ -432,7 +432,7 @@ mod tests {
     /// A WAV whose path has a space and a quote, as curl's config must quote it.
     fn wav(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "scrawl-deepgram-test-{}-{name}",
+            "parley-deepgram-test-{}-{name}",
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();

@@ -12,7 +12,7 @@ import Speech
 /// are the same either way. Guesses come about every 4 s of speech; `--fast` (SpeechTranscriber's
 /// `fastResults`) makes it about every second, at some cost to the finalized results, so only a
 /// stream whose transcript is thrown away asks for it. It never downloads a model: one that isn't
-/// installed fails at once, and Scrawl transcribes the finished recording instead.
+/// installed fails at once, and Parley transcribes the finished recording instead.
 /// Before macOS 26 there is no SpeechAnalyzer to stream to, so it fails at once the same way.
 enum LiveTranscriber {
   static func run(preferred: String? = nil, volatile: Bool = false, fast: Bool = false) async throws {

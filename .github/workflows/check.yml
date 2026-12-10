@@ -25,6 +25,6 @@ jobs:
         run: xcrun --sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
       - run: cargo build --locked
       - name: No compromised eMudhra CA roots
-        run: scripts/check-ca-roots.sh target/debug/scrawl
+        run: scripts/check-ca-roots.sh target/debug/parley
       - run: cargo test --locked
 

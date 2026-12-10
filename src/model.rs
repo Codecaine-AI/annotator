@@ -57,7 +57,7 @@ pub fn parse_clock_ms(input: &str) -> Option<u64> {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ScrawlBundle {
+pub struct ParleyBundle {
     pub version: u32,
     pub id: String,
     pub created_at_ms: u64,
@@ -83,13 +83,13 @@ pub struct ScrawlBundle {
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceInfo>,
-    /// App-defined values when the recording started (ScrawlKit `Scrawl.context`).
+    /// App-defined values when the recording started (ParleyKit `Parley.context`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub context: BTreeMap<String, String>,
     /// Changes to `context` during the recording.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub context_changes: Vec<ContextChange>,
-    /// Which screen the app said it was on, and when (ScrawlKit `Scrawl.screen`).
+    /// Which screen the app said it was on, and when (ParleyKit `Parley.screen`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub screens: Vec<ScreenSpan>,
     /// Screen and Area modes: the on-screen windows over time, front to back, stored only when
@@ -104,7 +104,7 @@ pub struct ScrawlBundle {
     /// the full frames are kept beside them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub autocrop: Option<AutocropInfo>,
-    /// The OpenCode session a Mac capture of a dev site was sent to (`routing`), so `scrawl send`
+    /// The OpenCode session a Mac capture of a dev site was sent to (`routing`), so `parley send`
     /// recovers to the same place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination: Option<Destination>,
@@ -175,7 +175,7 @@ impl KeyframeCrop {
     }
 }
 
-impl ScrawlBundle {
+impl ParleyBundle {
     /// The apps the capture showed, in first-seen order: a Screen or Area capture names the app
     /// of each window-log snapshot's top window (`windows::top_window`), a Window capture its
     /// window's app, an iPhone capture the app on the phone. A capture with no window log (made
@@ -277,7 +277,7 @@ pub struct ContextChange {
 #[serde(rename_all = "camelCase")]
 pub struct DeviceInfo {
     pub name: String,
-    /// `"mirror"` for a cabled capture through Scrawl, `"scrawlkit"` for an in-app SDK recording.
+    /// `"mirror"` for a cabled capture through Parley, `"parleykit"` for an in-app SDK recording.
     pub capture: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -375,7 +375,7 @@ impl TranscriptData {
 pub struct MissingTranscript {
     /// One plain sentence for the summary.
     pub reason: String,
-    /// Scrawl transcribes the bundle again once the speech model is installed.
+    /// Parley transcribes the bundle again once the speech model is installed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retry: bool,
 }
@@ -516,7 +516,7 @@ pub enum Shape {
     Tap,
     Pin,
     Mark,
-    /// A time-only "look here" marker (M in the mirror, or a ScrawlKit marker).
+    /// A time-only "look here" marker (M in the mirror, or a ParleyKit marker).
     Flag,
     /// A rectangle dragged over a screen section (a boxed stroke).
     Box,
@@ -604,7 +604,7 @@ pub enum InteractionEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window_title: Option<String>,
     },
-    /// Something the recorded app reported about itself (ScrawlKit `events[]`).
+    /// Something the recorded app reported about itself (ParleyKit `events[]`).
     AppEvent {
         t: u64,
         label: String,
@@ -751,10 +751,10 @@ mod tests {
             "transcript": {"source": "test", "text": "", "segments": []},
             "strokes": [], "marks": [], "events": [], "keyframes": [], "contactSheet": "c.png",
             "source": "iphone",
-            "device": {"name": "iPhone", "capture": "scrawlkit", "width": 10, "height": 20,
+            "device": {"name": "iPhone", "capture": "parleykit", "width": 10, "height": 20,
                 "app": "OpenCode", "appVersion": "354"}
         });
-        let mut bundle: ScrawlBundle = serde_json::from_value(old).unwrap();
+        let mut bundle: ParleyBundle = serde_json::from_value(old).unwrap();
         assert!(bundle.context.is_empty() && bundle.screens.is_empty());
         assert_eq!(bundle.device.as_ref().unwrap().app_short_version, None);
         let json = serde_json::to_value(&bundle).unwrap();
@@ -773,7 +773,7 @@ mod tests {
         let json = serde_json::to_value(&bundle).unwrap();
         assert_eq!(json["screens"][1]["name"], "Settings");
         assert_eq!(json["contextChanges"][0]["value"], serde_json::Value::Null);
-        let back: ScrawlBundle = serde_json::from_value(json).unwrap();
+        let back: ParleyBundle = serde_json::from_value(json).unwrap();
         assert_eq!(back, bundle);
     }
 
@@ -856,7 +856,7 @@ mod tests {
         }
     }
 
-    fn bundle(mode: CaptureMode, app: Option<&str>) -> ScrawlBundle {
+    fn bundle(mode: CaptureMode, app: Option<&str>) -> ParleyBundle {
         serde_json::from_value(serde_json::json!({
             "version": 1, "id": "t", "createdAtMs": 0, "durationMs": 1_000,
             "target": {"mode": mode, "app": app, "displayId": 0,
@@ -886,7 +886,7 @@ mod tests {
             snapshot(500, &[("T3 Code", true), ("Safari", false)]),
             snapshot(900, &[("Safari", true), ("T3 Code", false)]),
             snapshot(1_200, &[("T3 Code", false), ("Finder", true)]),
-            // Annotator itself in front: no app for this moment.
+            // Parley itself in front: no app for this moment.
             snapshot(1_400, &[("Finder", false)]),
             snapshot(1_600, &[("Xcode", true), ("Finder", false)]),
         ];

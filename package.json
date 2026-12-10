@@ -1,8 +1,8 @@
 {
-  "name": "scrawl",
+  "name": "parley",
   "private": true,
   "type": "module",
-  "description": "The repo's TypeScript scripts (scripts/bench-*.ts). The site has its own package in site/.",
+  "description": "The repo's TypeScript scripts (scripts/bench-*.ts).",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

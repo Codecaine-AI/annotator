@@ -28,9 +28,9 @@ impl PillStyle {
         }
     }
 
-    /// Resolves the active `PillStyle` from `SCRAWL_PILL_STYLE`, `tune.json`, or `config.json`.
+    /// Resolves the active `PillStyle` from `PARLEY_PILL_STYLE`, `tune.json`, or `config.json`.
     pub fn current() -> Self {
-        if let Ok(env) = std::env::var("SCRAWL_PILL_STYLE")
+        if let Ok(env) = crate::app_identity::env_var("PARLEY_PILL_STYLE")
             && let Some(style) = Self::from_str_opt(&env)
         {
             return style;

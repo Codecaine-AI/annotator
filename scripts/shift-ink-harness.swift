@@ -1,17 +1,17 @@
-// Proves that ⇧ ink and ⇧-click pins work in Annotator Dev.app, end to end, with real system
+// Proves that ⇧ ink and ⇧-click pins work in Parley Dev.app, end to end, with real system
 // input events.
 //
 //   swiftc -O scripts/shift-ink-harness.swift -o /tmp/shift-ink-harness
 //   /tmp/shift-ink-harness [--scenario <name>] [--screenshot <png>]
 //
 // It opens a small window of its own (so the test clicks land on nothing of yours), starts a
-// recording with Annotator Dev's ⌃⌥S, posts ⇧, moves, drags and clicks at the HID event tap,
-// stops with ⌃⌥S, and counts the strokes, pins and marks in the new bundle's `scrawl.json`.
-// ⇧ below is the draw modifier: the harness posts the one Annotator Dev's config names
-// (`"shortcuts": {"draw": "option"}` in ~/.config/scrawl-dev/config.json), else ⇧.
+// recording with Parley Dev's ⌃⌥S, posts ⇧, moves, drags and clicks at the HID event tap,
+// stops with ⌃⌥S, and counts the strokes, pins and marks in the new bundle's `parley.json`.
+// ⇧ below is the draw modifier: the harness posts the one Parley Dev's config names
+// (`"shortcuts": {"draw": "option"}` in ~/.config/parley-dev/config.json), else ⇧.
 //
 // Exit codes: 0 the scenario left what it should; 1 it did not; 2 it could not run (no
-// Accessibility for this terminal, Dev not running, or the live Annotator is recording, which
+// Accessibility for this terminal, Dev not running, or the live Parley is recording, which
 // the test's ⇧ would draw into); 3 real input kept interrupting the posted ⇧ (see `disturbed`).
 //
 // Scenarios (one recording each):
@@ -25,7 +25,7 @@
 //   button-first press the left button, then hold ⇧ and drag: 1 stroke
 //   late-shift   press the left button, tap ⇧ without moving, let go: nothing (by design)
 //   blocked      ⇧-click, ⇧-drag, then a plain click: pin 1 and 1 stroke, and the window gets
-//                only the plain click (Annotator keeps a draw-press from the app)
+//                only the plain click (Parley keeps a draw-press from the app)
 //   chord-drag   hold ⌘⇧ (⌥ with ⇧ when ⌘ draws), let ⌘ go, ⇧-drag: nothing drawn, and the
 //                window gets the press (⇧ left over from a chord neither draws nor is kept)
 //   box          hold ⇧, move to a corner, press, drag a box, let go: 1 box and no ink with
@@ -43,7 +43,7 @@
 // show the live overlay's pins. In `box` it saves the outline mid-drag to <png>, and the kept
 // box just after the release to <png> with `-after` before its extension.
 //
-// The terminal that runs it needs Accessibility (to post events). Annotator Dev must be running.
+// The terminal that runs it needs Accessibility (to post events). Parley Dev must be running.
 
 import AppKit
 import CoreGraphics
@@ -89,9 +89,9 @@ guard let baseWant = wanted[scenario] else { stop(2, usage) }
 let wantPresses = wantedPresses[scenario] ?? (0, 0)
 
 let home = FileManager.default.homeDirectoryForCurrentUser
-let devLog = home.appendingPathComponent("Library/Logs/Scrawl Dev/scrawl.log")
-let liveLog = home.appendingPathComponent("Library/Logs/Scrawl/scrawl.log")
-let captures = home.appendingPathComponent("Library/Application Support/scrawl-dev/captures")
+let devLog = home.appendingPathComponent("Library/Logs/Parley Dev/parley.log")
+let liveLog = home.appendingPathComponent("Library/Logs/Parley/parley.log")
+let captures = home.appendingPathComponent("Library/Application Support/parley-dev/captures")
 
 /// The log's lines from byte `offset` on.
 func logLines(_ url: URL, from offset: UInt64 = 0) -> [String] {
@@ -132,17 +132,17 @@ guard AXIsProcessTrusted() else {
   stop(2, "this terminal has no Accessibility, so it cannot post input events")
 }
 let devRunning = NSWorkspace.shared.runningApplications.contains {
-  $0.bundleIdentifier == "ai.codecaine.annotator.dev"
+  $0.bundleIdentifier == "ai.codecaine.parley.dev"
 }
-guard devRunning else { stop(2, "Annotator Dev.app is not running") }
+guard devRunning else { stop(2, "Parley Dev.app is not running") }
 
-/// The draw modifier Annotator Dev uses: its key, its event flag and its name in the log.
+/// The draw modifier Parley Dev uses: its key, its event flag and its name in the log.
 let drawModifiers: [String: (key: CGKeyCode, flag: CGEventFlags, log: String)] = [
   "shift": (56, .maskShift, "shift"), "option": (58, .maskAlternate, "alt"),
   "control": (59, .maskControl, "ctrl"), "command": (55, .maskCommand, "cmd"),
 ]
 let devConfig: [String: Any] = {
-  let config = home.appendingPathComponent(".config/scrawl-dev/config.json")
+  let config = home.appendingPathComponent(".config/parley-dev/config.json")
   guard let data = try? Data(contentsOf: config),
     let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
   else { return [:] }
@@ -156,7 +156,7 @@ let want: (ink: Int, pins: [Int], boxes: Int) =
   boxMark && boxedDrags.contains(scenario)
   ? (baseWant.ink - 1, baseWant.pins, 1) : (baseWant.ink, baseWant.pins, 0)
 guard let draw = drawModifiers[configured ?? "shift"] else {
-  stop(2, "unknown draw modifier \(configured ?? "") in Annotator Dev's config")
+  stop(2, "unknown draw modifier \(configured ?? "") in Parley Dev's config")
 }
 /// The poller's log line while the draw modifier alone is down.
 let drawAloneLine = "hid_poller: " + ["cmd", "ctrl", "alt", "shift"]
@@ -228,8 +228,8 @@ func capture(suffix: String = "") {
   task.waitUntilExit()
 }
 
-/// ⌃⌥S, Annotator Dev's record shortcut. The modifiers go down and come up as keys of their
-/// own: Annotator starts recording only once it sees them let go.
+/// ⌃⌥S, Parley Dev's record shortcut. The modifiers go down and come up as keys of their
+/// own: Parley starts recording only once it sees them let go.
 func recordShortcut() {
   let control: CGKeyCode = 59
   let option: CGKeyCode = 58
@@ -277,9 +277,9 @@ func ownsPoint(_ at: CGPoint) -> Bool {
       (info[kCGWindowAlpha as String] as? Double ?? 1) > 0
     else { continue }
     let owner = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
-    // Annotator Dev's click-through ink overlay covers the display while it records.
+    // Parley Dev's click-through ink overlay covers the display while it records.
     let name = info[kCGWindowOwnerName as String] as? String ?? ""
-    if name.hasPrefix("Annotator") { continue }
+    if name.hasPrefix("Parley") { continue }
     return owner == ProcessInfo.processInfo.processIdentifier
   }
   return false
@@ -446,16 +446,16 @@ struct Outcome {
   /// The poller saw ⇧ go down more often than this run pressed it. The posted ⇧ lasts only
   /// until the next real input event (the real ⇧ key is up), so on a Mac in use it can drop out
   /// for a few milliseconds, which ends the stroke or the hold early. A real ⇧ key never does
-  /// that, so such a run says nothing about Annotator and is made again.
+  /// that, so such a run says nothing about Parley and is made again.
   let disturbed: Bool
 }
 
 /// One recording of the scenario.
 func record() -> Outcome {
   guard !recording(liveLog) else {
-    stop(2, "the live Annotator is recording; the test's ⇧ would draw into it. Try again later")
+    stop(2, "the live Parley is recording; the test's ⇧ would draw into it. Try again later")
   }
-  guard !recording(devLog) else { stop(2, "Annotator Dev is already recording") }
+  guard !recording(devLog) else { stop(2, "Parley Dev is already recording") }
   showWindow()
   _ = presses()
   let pointerBefore = CGEvent(source: nil)?.location
@@ -468,7 +468,7 @@ func record() -> Outcome {
   Thread.sleep(forTimeInterval: 0.2)
   recordShortcut()
   guard waitFor(devLog, from: start, seconds: 8, "start_recording_with_target") else {
-    stop(2, "Annotator Dev did not start recording on ⌃⌥S (see \(devLog.path))")
+    stop(2, "Parley Dev did not start recording on ⌃⌥S (see \(devLog.path))")
   }
   Thread.sleep(forTimeInterval: 1.0)
   let played = logSize(devLog)
@@ -481,15 +481,15 @@ func record() -> Outcome {
   let finished = waitFor(devLog, from: stopAt, seconds: 30, "finish timings")
   window.orderOut(nil)
   if let pointerBefore { CGWarpMouseCursorPosition(pointerBefore) }
-  guard finished else { stop(2, "Annotator Dev did not finish the recording (see \(devLog.path))") }
+  guard finished else { stop(2, "Parley Dev did not finish the recording (see \(devLog.path))") }
 
   guard let name = bundles().subtracting(before).sorted().last else {
     stop(2, "no new bundle in \(captures.path)")
   }
   let bundle = captures.appendingPathComponent(name)
-  guard let data = try? Data(contentsOf: bundle.appendingPathComponent("scrawl.json")),
+  guard let data = try? Data(contentsOf: bundle.appendingPathComponent("parley.json")),
     let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-  else { stop(2, "could not read \(bundle.path)/scrawl.json") }
+  else { stop(2, "could not read \(bundle.path)/parley.json") }
   let strokes = root["strokes"] as? [[String: Any]] ?? []
   let pins = strokes.compactMap { ($0["pin"] as? NSNumber)?.intValue }
   let boxes = strokes.filter { ($0["boxed"] as? Bool) == true }.count

@@ -1,7 +1,7 @@
-//! First-run onboarding: a welcome, one screen on how Scrawl works, one screen with every
-//! permission it needs, and a first capture. The window is SwiftUI in `scrawl-helper onboarding`;
+//! First-run onboarding: a welcome, one screen on how Parley works, one screen with every
+//! permission it needs, and a first capture. The window is SwiftUI in `parley-helper onboarding`;
 //! this module decides what it shows (`Flow`) and remembers progress in
-//! `~/.config/scrawl/config.json` (`"onboarding"`, see `Progress`).
+//! `~/.config/parley/config.json` (`"onboarding"`, see `Progress`).
 //!
 //! Screen Recording, Microphone and Accessibility are required and asked for together on the
 //! permissions screen, Screen Recording first. Camera (the cabled iPhone) is asked for the first
@@ -10,10 +10,10 @@
 //! its prompt comes up here rather than after the first capture. Until the required ones
 //! are on, ⌥⇧S starts nothing: it brings this window forward once the keys are up (`Gate`).
 //!
-//! A Screen Recording grant may only reach a running copy of Scrawl after it relaunches, and
+//! A Screen Recording grant may only reach a running copy of Parley after it relaunches, and
 //! macOS offers "Quit & Reopen" the moment it's granted. Whatever the user picks there, nobody
-//! reopens Scrawl by hand: when a fresh helper says it's granted but this process still can't
-//! capture, the window relaunches Scrawl by itself (once, see `Progress::relaunched_at`) and the
+//! reopens Parley by hand: when a fresh helper says it's granted but this process still can't
+//! capture, the window relaunches Parley by itself (once, see `Progress::relaunched_at`) and the
 //! tour comes back on the same screen. Input Monitoring is never asked for: clicks come from an
 //! AppKit mouse monitor that needs no permission, keys from an Accessibility event tap.
 
@@ -39,7 +39,7 @@ pub enum Permission {
 
 impl Permission {
     /// What a capture needs, in the order the checklist shows them. Screen Recording comes first
-    /// because it's the one that may relaunch Scrawl. Accessibility drives the key event tap
+    /// because it's the one that may relaunch Parley. Accessibility drives the key event tap
     /// (⌘Z, Esc, ⇧-draw click blocking). Camera is asked for when first used.
     pub const REQUIRED: [Permission; 3] = [
         Permission::ScreenRecording,
@@ -67,7 +67,7 @@ impl Permission {
     }
 
     /// Privacy lists the app can be dragged into: Grant flies the drag panel to System
-    /// Settings (`scrawl-helper permission-panel`) instead of raising Apple's prompt.
+    /// Settings (`parley-helper permission-panel`) instead of raising Apple's prompt.
     pub fn draggable(self) -> bool {
         matches!(
             self,
@@ -139,11 +139,11 @@ pub enum Status {
     Granted,
 }
 
-/// What macOS has granted Scrawl, from a fresh `scrawl-helper permissions`.
+/// What macOS has granted Parley, from a fresh `parley-helper permissions`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Grants {
     pub statuses: BTreeMap<Permission, Status>,
-    /// Screen recording is granted, but this running copy of Scrawl can't use it until it
+    /// Screen recording is granted, but this running copy of Parley can't use it until it
     /// relaunches.
     pub screen_needs_relaunch: bool,
 }
@@ -167,16 +167,16 @@ impl Grants {
 /// Once everything a fix asks for is on, its window shows the checks this long, then closes.
 pub const AUTO_ADVANCE_MS: u64 = 800;
 
-/// Screen Recording's check shows this long before Scrawl relaunches to use it.
+/// Screen Recording's check shows this long before Parley relaunches to use it.
 pub const RELAUNCH_AFTER_MS: u64 = 1_000;
 
-/// After relaunching itself, Scrawl doesn't do it again by itself for this long; the row offers
+/// After relaunching itself, Parley doesn't do it again by itself for this long; the row offers
 /// Reopen instead. Stops a loop if a fresh copy still can't capture.
 pub const RELAUNCH_GUARD_MS: u64 = 120_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// The whole tour, first launch or "Welcome to Scrawl…".
+    /// The whole tour, first launch or "Welcome to Parley…".
     Tour,
     /// Just the permissions screen, for permissions that are missing now: required ones that
     /// went away or that ⌥⇧S found off, or Accessibility or Camera on first use. Closes once
@@ -222,7 +222,7 @@ pub enum Effect {
     Request(Permission),
     /// Already asked or denied: open its System Settings pane.
     OpenSettings(Permission),
-    /// Relaunch Scrawl so Screen Recording works. The tour comes back at `resume`; a fix (no
+    /// Relaunch Parley so Screen Recording works. The tour comes back at `resume`; a fix (no
     /// `resume`) opens again.
     Relaunch {
         resume: Option<Step>,
@@ -247,10 +247,10 @@ pub struct Row {
     /// The button was pressed once already: it now opens System Settings.
     pub requested: bool,
     pub required: bool,
-    /// Granted, and Scrawl is about to relaunch by itself to use it.
+    /// Granted, and Parley is about to relaunch by itself to use it.
     pub reopening: bool,
     /// Granted, but this copy can't use it and won't relaunch by itself again: the row's
-    /// button reopens Scrawl.
+    /// button reopens Parley.
     pub relaunch: bool,
 }
 
@@ -334,7 +334,7 @@ impl Flow {
         }
     }
 
-    /// Whether this window may relaunch Scrawl by itself (`relaunch_allowed`).
+    /// Whether this window may relaunch Parley by itself (`relaunch_allowed`).
     pub fn with_auto_relaunch(mut self, allowed: bool) -> Self {
         self.auto_relaunch = allowed;
         self
@@ -363,7 +363,7 @@ impl Flow {
         self.mode
     }
 
-    /// Where a tour picks up if Scrawl quits now (macOS's own "Quit & Reopen" included).
+    /// Where a tour picks up if Parley quits now (macOS's own "Quit & Reopen" included).
     pub fn resume_point(&self) -> Option<Step> {
         (self.mode == Mode::Tour && self.step != Step::Done).then_some(self.step)
     }
@@ -483,7 +483,7 @@ impl Flow {
             .filter(|p| self.mode == Mode::Fix || p.required())
     }
 
-    /// Screen Recording is on the screen and granted, but this copy of Scrawl can't capture yet.
+    /// Screen Recording is on the screen and granted, but this copy of Parley can't capture yet.
     fn screen_relaunch(&self) -> bool {
         self.asks.contains(&Permission::ScreenRecording)
             && self.granted(Permission::ScreenRecording)
@@ -579,7 +579,7 @@ impl Flow {
         Effect::Relaunch { resume }
     }
 
-    /// A Screen Recording grant this copy can't use relaunches Scrawl a moment after its check
+    /// A Screen Recording grant this copy can't use relaunches Parley a moment after its check
     /// shows, whatever was picked in macOS's "Quit & Reopen" sheet. Otherwise a fix closes by
     /// itself once everything it asked for works; the tour waits for Continue.
     fn tick(&mut self, now_ms: u64) -> Effect {
@@ -675,7 +675,7 @@ impl Gate {
     }
 }
 
-/// Onboarding progress, under `"onboarding"` in `~/.config/scrawl/config.json`.
+/// Onboarding progress, under `"onboarding"` in `~/.config/parley/config.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
@@ -688,11 +688,11 @@ pub struct Progress {
     /// Every permission seen granted, so a later loss reopens the permissions screen.
     #[serde(default)]
     pub granted: BTreeSet<Permission>,
-    /// When Scrawl last relaunched itself for Screen Recording (Unix ms), so it never does it
+    /// When Parley last relaunched itself for Screen Recording (Unix ms), so it never does it
     /// twice in a row (`relaunch_allowed`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relaunched_at: Option<u64>,
-    /// A permissions fix was open when Scrawl relaunched itself; it opens again at launch.
+    /// A permissions fix was open when Parley relaunched itself; it opens again at launch.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reopen_fix: bool,
     /// The how-it-works demo was skipped, watched or drawn on.
@@ -736,7 +736,7 @@ impl Progress {
         self.granted.len() != before
     }
 
-    /// Notes a relaunch Scrawl is about to do by itself, so the next launch comes back to the
+    /// Notes a relaunch Parley is about to do by itself, so the next launch comes back to the
     /// same window: the tour at `resume`, or the fix.
     pub fn relaunching(&mut self, resume: Option<Step>, now_ms: u64) {
         self.relaunched_at = Some(now_ms);
@@ -750,7 +750,7 @@ impl Progress {
     }
 }
 
-/// Whether Scrawl may relaunch itself now: not within `RELAUNCH_GUARD_MS` of the last time.
+/// Whether Parley may relaunch itself now: not within `RELAUNCH_GUARD_MS` of the last time.
 pub fn relaunch_allowed(progress: &Progress, now_ms: u64) -> bool {
     progress
         .relaunched_at
@@ -765,7 +765,7 @@ pub fn unix_ms() -> u64 {
 }
 
 /// What opens at launch: the tour until it's been seen (resuming where it was left), else a fix
-/// that was open when Scrawl relaunched itself, else the permissions screen when a required
+/// that was open when Parley relaunched itself, else the permissions screen when a required
 /// permission that was granted once is gone, else nothing.
 pub fn launch_plan(progress: &Progress, grants: &Grants) -> Option<Flow> {
     if !progress.seen {
@@ -795,7 +795,7 @@ pub enum Event {
 /// ScreenCaptureKit capture (`capture::screen_capture_usable`), so no prompt can come of it.
 pub fn read_grants() -> Option<Grants> {
     let statuses = crate::helper::permissions()
-        .inspect_err(|error| crate::capture::scrawl_log(format!("permissions: {error:#}")))
+        .inspect_err(|error| crate::capture::parley_log(format!("permissions: {error:#}")))
         .ok()?;
     let screen = statuses.get(&Permission::ScreenRecording) == Some(&Status::Granted);
     let grants = Grants {
@@ -806,7 +806,7 @@ pub fn read_grants() -> Option<Grants> {
     Some(grants)
 }
 
-/// What draws the welcome window: the SwiftUI `scrawl-helper onboarding` process.
+/// What draws the welcome window: the SwiftUI `parley-helper onboarding` process.
 enum Transport {
     Helper {
         child: std::process::Child,
@@ -880,7 +880,7 @@ impl Session {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let dev_icon = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/app-icon.png");
+        let dev_icon = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/AppIcon-1024.png");
         if Path::new(dev_icon).is_file() {
             command.args(["--icon", dev_icon]);
         }
@@ -920,9 +920,9 @@ impl Session {
     /// app: `Close` or `Relaunch`.
     pub fn input(&mut self, input: Input) -> Effect {
         let effect = self.flow.on(input);
-        crate::capture::scrawl_log(format!("onboarding: {:?} -> {effect:?}", self.flow.step()));
+        crate::capture::parley_log(format!("onboarding: {:?} -> {effect:?}", self.flow.step()));
         let result = match effect {
-            // Attributed to whichever process asks, so Scrawl itself asks.
+            // Attributed to whichever process asks, so Parley itself asks.
             Effect::Request(Permission::ScreenRecording) => {
                 crate::capture::request_screen_capture();
                 Effect::None
@@ -958,7 +958,7 @@ impl Session {
                     }
                     std::thread::sleep(std::time::Duration::from_millis(1_200));
                     let result = crate::capture::screen_capture_probe();
-                    crate::capture::scrawl_log(format!(
+                    crate::capture::parley_log(format!(
                         "onboarding: listed the screen once for macOS's window picker question: {result:?}"
                     ));
                 });
@@ -1010,7 +1010,7 @@ impl Session {
             self.send(&view);
             self.last_view = text;
         }
-        // Remember the step, so whatever quits Scrawl, the tour comes back here.
+        // Remember the step, so whatever quits Parley, the tour comes back here.
         let resume = self.flow.resume_point();
         let tutorial = self.flow.tutorial();
         let new_resume = resume.is_some() && resume != self.saved_resume;
@@ -1060,7 +1060,7 @@ impl Drop for Session {
 const AFTER_EXIT: &str = "pid=$1; shift; i=0; \
     while kill -0 \"$pid\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; ";
 
-/// Starts Scrawl again once this copy has quit (after a Screen Recording grant). The app is
+/// Starts Parley again once this copy has quit (after a Screen Recording grant). The app is
 /// opened without `-n`: if macOS's own "Quit & Reopen" already started a new copy, `open` only
 /// brings that one forward, so there are never two.
 pub fn relaunch() {
@@ -1076,12 +1076,12 @@ pub fn relaunch() {
         Some(app) => command
             .arg("-c")
             .arg(format!("{AFTER_EXIT}exec /usr/bin/open \"$1\""))
-            .args(["scrawl-relaunch", &pid])
+            .args(["parley-relaunch", &pid])
             .arg(app),
         None => command
             .arg("-c")
             .arg(format!("{AFTER_EXIT}exec \"$@\""))
-            .args(["scrawl-relaunch", &pid])
+            .args(["parley-relaunch", &pid])
             .arg(&exe)
             .args(std::env::args_os().skip(1)),
     };
@@ -1270,7 +1270,7 @@ mod tests {
         assert!(!rows(&flow).contains(&InputMonitoring));
         assert_eq!(flow.on(Input::Grant(InputMonitoring)), Effect::None);
         assert!(missing_to_record(Some(&grants(&ALL)), true, true).is_empty());
-        // Nothing in Scrawl or its helper asks macOS for it.
+        // Nothing in Parley or its helper asks macOS for it.
         let sources = [
             include_str!("capture.rs"),
             include_str!("capture/macos.rs"),
@@ -1373,7 +1373,7 @@ mod tests {
     #[test]
     fn a_screen_recording_grant_this_copy_cant_use_relaunches_by_itself_once() {
         let mut flow = Flow::tour(Step::Permissions, Some(grants(&[])));
-        // The user drags Scrawl into Screen Recording; macOS offers Quit & Reopen and the user
+        // The user drags Parley into Screen Recording; macOS offers Quit & Reopen and the user
         // picks Later (or nothing): the helper says granted, this process still can't capture.
         let granted = stale(&[ScreenRecording]);
         assert_eq!(tick(&mut flow, &granted, 1_000), Effect::None);
@@ -1382,7 +1382,7 @@ mod tests {
         assert!(row.reopening && !row.relaunch);
         // Not ready: Continue can't skip past a grant that doesn't work yet.
         assert_eq!(flow.on(Input::Continue), Effect::None);
-        // The check shows a moment, then Scrawl relaunches, back on this screen, even though
+        // The check shows a moment, then Parley relaunches, back on this screen, even though
         // the other two rows are still off.
         assert_eq!(tick(&mut flow, &granted, 1_500), Effect::None);
         let relaunch = Effect::Relaunch {
@@ -1501,7 +1501,7 @@ mod tests {
 
     #[test]
     fn after_either_kind_of_relaunch_the_tour_resumes_on_the_permissions_screen() {
-        // Scrawl's own relaunch (the user picked Later, or nothing).
+        // Parley's own relaunch (the user picked Later, or nothing).
         let mut progress = Progress::default();
         progress.relaunching(Some(Step::Permissions), 7);
         assert_eq!(progress.resume, Some(Step::Permissions));
@@ -1520,7 +1520,7 @@ mod tests {
                 .map(|r| r.permission),
             Some(Microphone)
         );
-        // macOS's Quit & Reopen: Scrawl never noted a relaunch, but the step it saved while
+        // macOS's Quit & Reopen: Parley never noted a relaunch, but the step it saved while
         // the window was open brings it back to the same place.
         let progress = Progress {
             resume: Flow::tour(Step::Permissions, Some(grants(&[]))).resume_point(),
@@ -1673,7 +1673,7 @@ mod tests {
 
     #[test]
     fn progress_is_kept_beside_the_rest_of_the_config() {
-        let dir = std::env::temp_dir().join(format!("scrawl-onboarding-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("parley-onboarding-{}", std::process::id()));
         let path = dir.join("config.json");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, r#"{"agentHost":"studio","autocrop":false}"#).unwrap();

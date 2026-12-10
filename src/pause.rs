@@ -309,7 +309,7 @@ impl Cuts {
 
     /// Rewrites `movie` without the pauses, which must be on the movie's own clock
     /// (`on_clock_from`). Every track loses the same ranges and no sample is re-encoded
-    /// (`scrawl-helper cut`), so minutes of video take a tenth
+    /// (`parley-helper cut`), so minutes of video take a tenth
     /// of a second. On an error `movie` is
     /// left as it was, pauses included.
     pub fn cut_movie(&self, movie: &std::path::Path) -> anyhow::Result<()> {

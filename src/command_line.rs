@@ -1,16 +1,16 @@
-//! `scrawl` on PATH. Settings › Agents links the binary inside Scrawl.app into a folder on PATH,
+//! `parley` on PATH. Settings › Agents links the binary inside Parley.app into a folder on PATH,
 //! so agents and terminals run the app's own copy and it updates with the app. The binary finds
-//! `scrawl-helper` through its real path (`helper::path`), so it works through the link.
-//! Homebrew's cask (`binary "#{appdir}/Scrawl.app/Contents/MacOS/scrawl"`) makes the same link,
-//! and `brew` accepts one Scrawl made because it points at the same file.
+//! `parley-helper` through its real path (`helper::path`), so it works through the link.
+//! Homebrew's cask (`binary "#{appdir}/Parley.app/Contents/MacOS/parley"`) makes the same link,
+//! and `brew` accepts one Parley made because it points at the same file.
 //!
-//! Windows has no Scrawl.app (`State::Unavailable`); `scrawl.exe` is a console program already.
+//! Windows has no Parley.app (`State::Unavailable`); `parley.exe` is a console program already.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-/// `scrawl`, or `scrawl-dev` in Annotator Dev so it never replaces the live app's link.
+/// `parley`, or `parley-dev` in Parley Dev so it never replaces the live app's link.
 fn name() -> &'static str {
     crate::app_identity::Variant::current().command_name()
 }
@@ -18,7 +18,7 @@ fn name() -> &'static str {
 /// The binary to link and the folders to look in.
 #[derive(Clone, Debug)]
 pub struct Places {
-    /// This executable's real path, when it is inside Scrawl.app.
+    /// This executable's real path, when it is inside Parley.app.
     pub target: Option<PathBuf>,
     /// Where a new link may go, in order. The first that exists and is writable is used; the
     /// last is created if needed.
@@ -52,17 +52,17 @@ impl Places {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    /// Not running from Scrawl.app (a development build).
+    /// Not running from Parley.app (a development build).
     Unavailable,
-    /// `link` points at this Scrawl. `homebrew` when the cask made it.
+    /// `link` points at this Parley. `homebrew` when the cask made it.
     Installed { link: PathBuf, homebrew: bool },
     /// Install would make `link`.
     Missing { link: PathBuf },
-    /// `link` points at another copy of Scrawl or at nothing; Install replaces it.
+    /// `link` points at another copy of Parley or at nothing; Install replaces it.
     Stale { link: PathBuf },
-    /// Something else is called `scrawl` there, and Scrawl leaves it alone.
+    /// Something else is called `parley` there, and Parley leaves it alone.
     Taken { link: PathBuf },
-    /// No folder Scrawl may write to.
+    /// No folder Parley may write to.
     Nowhere,
 }
 
@@ -74,9 +74,9 @@ fn writable(dir: &Path) -> bool {
     dir.is_dir() && unsafe { libc::access(path.as_ptr(), libc::W_OK) } == 0
 }
 
-/// A symlink to some copy of Scrawl.app's binary, whether or not it still exists.
-fn scrawl_link(link: &Path) -> bool {
-    std::fs::read_link(link).is_ok_and(|to| to.ends_with("Contents/MacOS/scrawl"))
+/// A symlink to some copy of Parley.app's binary, whether or not it still exists.
+fn parley_link(link: &Path) -> bool {
+    std::fs::read_link(link).is_ok_and(|to| to.ends_with("Contents/MacOS/parley"))
 }
 
 fn links_to(link: &Path, target: &Path) -> bool {
@@ -119,24 +119,24 @@ pub fn state(places: &Places) -> State {
     let link = dir.join(name());
     if link.symlink_metadata().is_err() {
         State::Missing { link }
-    } else if scrawl_link(&link) {
+    } else if parley_link(&link) {
         State::Stale { link }
     } else {
         State::Taken { link }
     }
 }
 
-/// Links `scrawl` and returns where. A link that's already right is left alone.
+/// Links `parley` and returns where. A link that's already right is left alone.
 pub fn install(places: &Places) -> Result<PathBuf> {
     let target = places.target.as_ref();
     let link = match state(places) {
         State::Installed { link, .. } => return Ok(link),
         State::Missing { link } | State::Stale { link } => link,
         State::Taken { link } => bail!("{} is another program", tilde(&link)),
-        State::Unavailable => bail!("the command-line tool works in the installed Annotator.app"),
-        State::Nowhere => bail!("there's no folder Annotator can write to"),
+        State::Unavailable => bail!("the command-line tool works in the installed Parley.app"),
+        State::Nowhere => bail!("there's no folder Parley can write to"),
     };
-    let target = target.context("no Annotator binary")?;
+    let target = target.context("no Parley binary")?;
     let dir = link.parent().context("no folder")?;
     std::fs::create_dir_all(dir).with_context(|| format!("couldn't create {}", tilde(dir)))?;
     // Made beside it and renamed over, so a stale link is replaced in one step.
@@ -153,19 +153,19 @@ fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)
 }
 
-/// Removes the link Install made (or a stale one). Anything that isn't a link to Scrawl stays.
+/// Removes the link Install made (or a stale one). Anything that isn't a link to Parley stays.
 pub fn uninstall(places: &Places) -> Result<()> {
     let link = match state(places) {
         State::Installed { link, .. } | State::Stale { link } => link,
         _ => return Ok(()),
     };
-    if scrawl_link(&link) {
+    if parley_link(&link) {
         std::fs::remove_file(&link).with_context(|| format!("couldn't remove {}", tilde(&link)))?;
     }
     Ok(())
 }
 
-/// `~/.local/bin/scrawl` rather than `/Users/kit/.local/bin/scrawl`.
+/// `~/.local/bin/parley` rather than `/Users/kit/.local/bin/parley`.
 pub fn tilde(path: &Path) -> String {
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
         && let Ok(rest) = path.strip_prefix(&home)
@@ -192,7 +192,7 @@ mod tests {
     impl Sandbox {
         fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!(
-                "scrawl-cli-{name}-{}-{}",
+                "parley-cli-{name}-{}-{}",
                 std::process::id(),
                 crate::now_epoch_ms()
             ));
@@ -200,14 +200,14 @@ mod tests {
             Self(std::fs::canonicalize(dir).unwrap())
         }
 
-        /// A fake `Scrawl.app` at `name` with an executable `scrawl` and `scrawl-helper`.
+        /// A fake `Parley.app` at `name` with an executable `parley` and `parley-helper`.
         fn app(&self, name: &str) -> PathBuf {
             let macos = self.0.join(name).join("Contents/MacOS");
             std::fs::create_dir_all(&macos).unwrap();
-            for file in ["scrawl", "scrawl-helper"] {
+            for file in ["parley", "parley-helper"] {
                 std::fs::write(macos.join(file), "#!/bin/sh\n").unwrap();
             }
-            macos.join("scrawl")
+            macos.join("parley")
         }
 
         fn places(&self, target: &Path, install: &[&str]) -> Places {
@@ -228,11 +228,11 @@ mod tests {
     #[test]
     fn installs_into_the_first_writable_folder_and_uninstalls() {
         let sb = Sandbox::new("install");
-        let target = sb.app("Annotator.app");
+        let target = sb.app("Parley.app");
         std::fs::create_dir_all(sb.0.join("brew/bin")).unwrap();
         // The first folder doesn't exist, so the second (which does) is used.
         let places = sb.places(&target, &["missing/bin", "brew/bin", "local/bin"]);
-        let link = sb.0.join("brew/bin/scrawl");
+        let link = sb.0.join("brew/bin/parley");
         assert_eq!(state(&places), State::Missing { link: link.clone() });
         assert_eq!(install(&places).unwrap(), link);
         assert_eq!(std::fs::read_link(&link).unwrap(), target);
@@ -253,114 +253,114 @@ mod tests {
     #[test]
     fn the_last_folder_is_created_when_nothing_else_is_writable() {
         let sb = Sandbox::new("local");
-        let target = sb.app("Annotator.app");
+        let target = sb.app("Parley.app");
         let places = sb.places(&target, &["opt/bin", "local/bin"]);
-        let link = sb.0.join("local/bin/scrawl");
+        let link = sb.0.join("local/bin/parley");
         assert_eq!(state(&places), State::Missing { link: link.clone() });
         install(&places).unwrap();
         assert!(links_to(&link, &target));
         assert!(!usually_on_path(&link));
-        assert!(usually_on_path(Path::new("/opt/homebrew/bin/scrawl")));
+        assert!(usually_on_path(Path::new("/opt/homebrew/bin/parley")));
     }
 
     #[test]
     fn a_read_only_folder_is_skipped() {
         use std::os::unix::fs::PermissionsExt;
         let sb = Sandbox::new("readonly");
-        let target = sb.app("Annotator.app");
+        let target = sb.app("Parley.app");
         let locked = sb.0.join("locked/bin");
         std::fs::create_dir_all(&locked).unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
         let places = sb.places(&target, &["locked/bin", "local/bin"]);
         let result = install(&places);
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(result.unwrap(), sb.0.join("local/bin/scrawl"));
+        assert_eq!(result.unwrap(), sb.0.join("local/bin/parley"));
     }
 
     #[test]
-    fn another_program_called_scrawl_is_left_alone() {
+    fn another_program_called_parley_is_left_alone() {
         let sb = Sandbox::new("taken");
-        let target = sb.app("Annotator.app");
+        let target = sb.app("Parley.app");
         let bin = sb.0.join("brew/bin");
         std::fs::create_dir_all(&bin).unwrap();
-        std::fs::write(bin.join("scrawl"), "someone else's").unwrap();
+        std::fs::write(bin.join("parley"), "someone else's").unwrap();
         let places = sb.places(&target, &["brew/bin", "local/bin"]);
         assert_eq!(
             state(&places),
             State::Taken {
-                link: bin.join("scrawl")
+                link: bin.join("parley")
             }
         );
         assert!(install(&places).is_err());
         uninstall(&places).unwrap();
         assert_eq!(
-            std::fs::read_to_string(bin.join("scrawl")).unwrap(),
+            std::fs::read_to_string(bin.join("parley")).unwrap(),
             "someone else's"
         );
         // A symlink to some other tool counts as taken too.
-        std::fs::remove_file(bin.join("scrawl")).unwrap();
-        std::os::unix::fs::symlink("/usr/bin/true", bin.join("scrawl")).unwrap();
+        std::fs::remove_file(bin.join("parley")).unwrap();
+        std::os::unix::fs::symlink("/usr/bin/true", bin.join("parley")).unwrap();
         assert!(matches!(state(&places), State::Taken { .. }));
     }
 
     #[test]
     fn a_link_to_another_or_a_deleted_copy_is_replaced() {
         let sb = Sandbox::new("stale");
-        let target = sb.app("Annotator.app");
-        let old = sb.app("Old/Annotator.app");
+        let target = sb.app("Parley.app");
+        let old = sb.app("Old/Parley.app");
         let bin = sb.0.join("brew/bin");
         std::fs::create_dir_all(&bin).unwrap();
-        std::os::unix::fs::symlink(&old, bin.join("scrawl")).unwrap();
+        std::os::unix::fs::symlink(&old, bin.join("parley")).unwrap();
         let places = sb.places(&target, &["brew/bin"]);
         assert_eq!(
             state(&places),
             State::Stale {
-                link: bin.join("scrawl")
+                link: bin.join("parley")
             }
         );
         install(&places).unwrap();
-        assert_eq!(std::fs::read_link(bin.join("scrawl")).unwrap(), target);
+        assert_eq!(std::fs::read_link(bin.join("parley")).unwrap(), target);
         // A link whose app was deleted is stale as well.
-        std::fs::remove_file(bin.join("scrawl")).unwrap();
+        std::fs::remove_file(bin.join("parley")).unwrap();
         std::os::unix::fs::symlink(
-            sb.0.join("Gone.app/Contents/MacOS/scrawl"),
-            bin.join("scrawl"),
+            sb.0.join("Gone.app/Contents/MacOS/parley"),
+            bin.join("parley"),
         )
         .unwrap();
         assert!(matches!(state(&places), State::Stale { .. }));
         uninstall(&places).unwrap();
-        assert!(bin.join("scrawl").symlink_metadata().is_err());
+        assert!(bin.join("parley").symlink_metadata().is_err());
     }
 
     #[test]
     fn existing_links_in_home_bin_and_from_homebrew_count_as_installed() {
         let sb = Sandbox::new("found");
-        let target = sb.app("Annotator.app");
+        let target = sb.app("Parley.app");
         let home_bin = sb.0.join("home-bin");
         std::fs::create_dir_all(&home_bin).unwrap();
         // A link through a relative path still resolves to this binary.
         std::os::unix::fs::symlink(
-            "../Annotator.app/Contents/MacOS/scrawl",
-            home_bin.join("scrawl"),
+            "../Parley.app/Contents/MacOS/parley",
+            home_bin.join("parley"),
         )
         .unwrap();
         let places = sb.places(&target, &["brew/bin", "local/bin"]);
         assert_eq!(
             state(&places),
             State::Installed {
-                link: home_bin.join("scrawl"),
+                link: home_bin.join("parley"),
                 homebrew: false
             }
         );
-        std::fs::remove_file(home_bin.join("scrawl")).unwrap();
+        std::fs::remove_file(home_bin.join("parley")).unwrap();
         let bin = sb.0.join("brew/bin");
         std::fs::create_dir_all(&bin).unwrap();
-        std::fs::create_dir_all(sb.0.join("brew/Caskroom/scrawl/0.4.0")).unwrap();
-        std::os::unix::fs::symlink(&target, bin.join("scrawl")).unwrap();
+        std::fs::create_dir_all(sb.0.join("brew/Caskroom/parley/0.4.0")).unwrap();
+        std::os::unix::fs::symlink(&target, bin.join("parley")).unwrap();
         assert_eq!(
             state(&places),
             State::Installed {
-                link: bin.join("scrawl"),
+                link: bin.join("parley"),
                 homebrew: true
             }
         );

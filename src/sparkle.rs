@@ -13,7 +13,7 @@ use objc2::{AnyThread, DefinedClass, MainThreadMarker, msg_send};
 use objc2_app_kit::NSApplication;
 use objc2_foundation::{NSError, NSInteger, NSObject};
 
-use crate::capture::scrawl_log;
+use crate::capture::parley_log;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
@@ -34,7 +34,7 @@ objc2::extern_protocol!(
 
 objc2::define_class!(
     #[unsafe(super = NSObject)]
-    #[name = "ScrawlSparkleUpdaterDelegate"]
+    #[name = "ParleySparkleUpdaterDelegate"]
     #[ivars = &'static AtomicU8]
     struct SparkleDelegate;
 
@@ -89,7 +89,7 @@ thread_local! {
 
 pub fn start() {
     if let Err(error) = start_inner() {
-        scrawl_log(format!("Sparkle updater failed to start: {error:#}"));
+        parley_log(format!("Sparkle updater failed to start: {error:#}"));
     }
 }
 
@@ -152,7 +152,7 @@ pub fn available() -> bool {
     UPDATE_STATUS.load(Ordering::Acquire) != UpdateStatus::Unavailable as u8
 }
 
-/// Whether this bundle ships Sparkle at all. Annotator.app does not, so its update UI stays hidden.
+/// Whether this bundle ships Sparkle at all. Parley.app does not, so its update UI stays hidden.
 pub fn bundled() -> bool {
     matches!(framework_path(), Ok(Some(_)))
 }
@@ -164,7 +164,7 @@ pub fn check_for_updates() {
     UPDATER.with(|u| {
         let borrow = u.borrow();
         let Some(updater) = borrow.as_ref() else {
-            scrawl_log("Sparkle updater is not available");
+            parley_log("Sparkle updater is not available");
             return;
         };
         unsafe {

@@ -1,4 +1,4 @@
-//! `scrawl measure`: exact sizes and gaps of what a keyframe shows, so an agent reads them
+//! `parley measure`: exact sizes and gaps of what a keyframe shows, so an agent reads them
 //! instead of estimating them from the image (a screen ruler the agent points).
 //!
 //! The agent gives a point or a region as fractions of the keyframe image it sees
@@ -17,7 +17,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 
 use crate::autocrop::{FULL, Rect};
-use crate::model::{CaptureMode, RgbaFrame, ScrawlBundle};
+use crate::model::{CaptureMode, RgbaFrame, ParleyBundle};
 
 /// Largest per-channel difference from the start color a filled pixel may have.
 const FILL_TOLERANCE: u8 = 10;
@@ -2002,7 +2002,7 @@ fn decode_movie(movie: &Path, times: &[u64], offset_ms: u64) -> Result<Vec<RgbaF
 /// The `k`th keyframe's pixels (0-based): the movie, else `frames-full/`, else `frames/`.
 pub fn load_picture(
     dir: &Path,
-    bundle: &ScrawlBundle,
+    bundle: &ParleyBundle,
     k: usize,
     decode: Decode,
 ) -> Result<Picture> {
@@ -2077,7 +2077,7 @@ fn read_png(path: &Path) -> Result<RgbaFrame> {
 
 /// The capture's width in points, when known: a phone's screen width (its target frame is
 /// video pixels), else the target frame's width.
-pub fn width_pt(bundle: &ScrawlBundle) -> Option<f64> {
+pub fn width_pt(bundle: &ParleyBundle) -> Option<f64> {
     let w = if bundle.target.mode == CaptureMode::Device || bundle.device.is_some() {
         bundle.device.as_ref()?.screen?[0]
     } else {
@@ -2384,7 +2384,7 @@ pub fn measure_picture(
 /// frame is out of range.
 pub fn measure(
     dir: &Path,
-    bundle: &ScrawlBundle,
+    bundle: &ParleyBundle,
     frame_n: usize,
     query: &Query,
     decode: Decode,
@@ -2477,10 +2477,10 @@ pub fn render_text(m: &Measurement) -> String {
     out
 }
 
-/// `scrawl measure`: what to print, and the exit code.
+/// `parley measure`: what to print, and the exit code.
 pub fn report(
     dir: &Path,
-    bundle: &ScrawlBundle,
+    bundle: &ParleyBundle,
     frame_n: usize,
     query: &Query,
     json: bool,
@@ -3002,7 +3002,7 @@ mod tests {
         assert_eq!(s.ppp, Some(2.0));
     }
 
-    fn mac_bundle() -> ScrawlBundle {
+    fn mac_bundle() -> ParleyBundle {
         serde_json::from_value(serde_json::json!({
             "version": 1, "id": "m", "createdAtMs": 0, "durationMs": 5_000,
             "target": {"mode": "display", "displayId": 1,
@@ -3082,14 +3082,14 @@ mod tests {
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("scrawl-measure-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("parley-measure-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("frames")).unwrap();
         dir
     }
 
     /// A Mac bundle whose keyframe 1 is cropped to the right half (300×400 pt of 600×400).
-    fn cropped_bundle(dir: &Path, with_full: bool) -> ScrawlBundle {
+    fn cropped_bundle(dir: &Path, with_full: bool) -> ParleyBundle {
         let mut bundle = mac_bundle();
         bundle.keyframes.push(Keyframe {
             index: 2,
@@ -3128,7 +3128,7 @@ mod tests {
             crate::render::save_png(&full, &dir.join("frames-full/frame-01.png")).unwrap();
         }
         std::fs::write(
-            dir.join("scrawl.json"),
+            crate::app_identity::manifest_path(&dir),
             serde_json::to_vec(&bundle).unwrap(),
         )
         .unwrap();
@@ -3437,12 +3437,12 @@ mod tests {
             .join(name)
     }
 
-    /// With `SCRAWL_MEASURE_FIXTURES=write`, makes the fixture `name` again: the PNG `source`
+    /// With `PARLEY_MEASURE_FIXTURES=write`, makes the fixture `name` again: the PNG `source`
     /// encoded to H.264 4:2:0 by `encoder` (`x264`, or `vt`, Apple's VideoToolbox, which
     /// records every capture, at `bitrate`) and one frame of that movie decoded again. Needs
     /// ffmpeg.
     fn encode_fixture(source: &Path, name: &str, encoder: &str, bitrate: &str) {
-        if std::env::var("SCRAWL_MEASURE_FIXTURES").as_deref() != Ok("write") {
+        if crate::app_identity::env_var("PARLEY_MEASURE_FIXTURES").as_deref() != Ok("write") {
             return;
         }
         // Tests run side by side, and more than one asks for a fixture.
@@ -3492,11 +3492,11 @@ mod tests {
     }
 
     /// `ui` as a movie gives it back: encoded by `encoder` (`x264` or `vt`) and decoded again,
-    /// saved in `Tests/fixtures/measure/`. `SCRAWL_MEASURE_FIXTURES=write cargo test measure`
+    /// saved in `Tests/fixtures/measure/`. `PARLEY_MEASURE_FIXTURES=write cargo test measure`
     /// makes the files again with ffmpeg, after a change to `ui`.
     fn encoded_ui(encoder: &str) -> RgbaFrame {
         let name = format!("ui-{encoder}.png");
-        if std::env::var("SCRAWL_MEASURE_FIXTURES").as_deref() == Ok("write") {
+        if crate::app_identity::env_var("PARLEY_MEASURE_FIXTURES").as_deref() == Ok("write") {
             static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
             let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let dir = temp_dir(&format!("source-{call}-{encoder}"));

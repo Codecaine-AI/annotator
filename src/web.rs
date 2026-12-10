@@ -1,4 +1,4 @@
-//! Dev pages telling Scrawl which OpenCode session they belong to.
+//! Dev pages telling Parley which OpenCode session they belong to.
 //!
 //! A project adds `<script src="http://127.0.0.1:47777/sdk.js" data-session="ses_…"></script>`
 //! (or `data-directory`) to its dev build. The script registers the page with the ingest server
@@ -125,8 +125,8 @@ pub fn lookup(url: &str) -> Option<Registration> {
     if SERVING.load(Ordering::Acquire) {
         return registry().lookup(url, &token, now);
     }
-    // `SCRAWL_INGEST_PORT` points at a `scrawl serve --port` other than the app's.
-    let port = std::env::var("SCRAWL_INGEST_PORT")
+    // `PARLEY_INGEST_PORT` points at a `parley serve --port` other than the app's.
+    let port = crate::app_identity::env_var("PARLEY_INGEST_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(crate::app_identity::Variant::current().ingest_port());
@@ -141,7 +141,7 @@ pub fn lookup(url: &str) -> Option<Registration> {
 pub fn fetch_registrations(port: u16, token: &str) -> Result<Vec<Registration>> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(400))
-        .with_context(|| format!("Annotator isn't listening on port {port}"))?;
+        .with_context(|| format!("Parley isn't listening on port {port}"))?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     write!(
         stream,
@@ -155,7 +155,7 @@ pub fn fetch_registrations(port: u16, token: &str) -> Result<Vec<Registration>> 
         .context("Malformed response")?;
     anyhow::ensure!(
         head.starts_with("HTTP/1.1 200"),
-        "Annotator answered {}",
+        "Parley answered {}",
         head.lines().next().unwrap_or("")
     );
     let value: serde_json::Value = serde_json::from_str(body)?;
@@ -327,7 +327,7 @@ impl PageSettings {
     }
 }
 
-/// Answers the SDK's routes; `false` when the request is for something else (the ScrawlKit
+/// Answers the SDK's routes; `false` when the request is for something else (the ParleyKit
 /// routes, which need the token).
 pub fn handle(stream: &mut TcpStream, header: &str, expected_token: &str) -> Result<bool> {
     handle_with(stream, header, expected_token, &PageSettings::current)
@@ -442,7 +442,7 @@ fn handle_with(
                     respond_json(stream, "200 OK", &serde_json::json!({"ok": true}), origin);
                 }
                 Ok(reg) => {
-                    crate::capture::scrawl_log(format!(
+                    crate::capture::parley_log(format!(
                         "web: {} registered (session {}, directory {})",
                         reg.url,
                         reg.session.as_deref().unwrap_or("-"),
@@ -870,7 +870,7 @@ mod tests {
         listener.set_nonblocking(true).unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let profile = std::env::temp_dir().join(format!(
-            "scrawl-sdk-chrome-{}-{}",
+            "parley-sdk-chrome-{}-{}",
             std::process::id(),
             crate::now_epoch_ms()
         ));

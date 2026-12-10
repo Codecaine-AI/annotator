@@ -37,9 +37,9 @@ const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const binary = path.resolve(yield* Config.String("SCRAWL_BIN").pipe(Config.withDefault("target/debug/scrawl")));
+  const binary = path.resolve(yield* Config.String("PARLEY_BIN").pipe(Config.withDefault("target/debug/parley")));
   const quickStop = process.argv.includes("--quick-stop");
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "scrawl-start-" });
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "parley-start-" });
   // Runs a command to its end and returns its exit code, stdout and stderr.
   const run = (command: string, args: ReadonlyArray<string>, options: ChildProcess.CommandOptions = {}) =>
     Effect.scoped(Effect.gen(function* () {
@@ -58,7 +58,7 @@ const program = Effect.gen(function* () {
   // killed after two minutes, which ends it with a non-zero exit code.
   const [code, stdout, stderr] = yield* Effect.scoped(Effect.gen(function* () {
     const child = yield* spawner.spawn(ChildProcess.make("caffeinate", ["-i", binary], {
-      env: { SCRAWL_BENCH_START: root, SCRAWL_BENCH_QUICK_STOP: quickStop ? "1" : "0" }, extendEnv: true,
+      env: { PARLEY_BENCH_START: root, PARLEY_BENCH_QUICK_STOP: quickStop ? "1" : "0" }, extendEnv: true,
     }));
     yield* Effect.forkScoped(Effect.sleep("120 seconds").pipe(Effect.andThen(child.kill()), Effect.ignore));
     return yield* Effect.all([child.exitCode, text(child.stdout), text(child.stderr)], { concurrency: "unbounded" });

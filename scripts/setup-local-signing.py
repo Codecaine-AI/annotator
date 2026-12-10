@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create or reuse Annotator's local code-signing identity in the login Keychain."""
+"""Create or reuse Parley's local code-signing identity in the login Keychain."""
 import json
 import os
 from pathlib import Path
@@ -28,16 +28,16 @@ def main():
         saved = json.loads(CONFIG.read_text())
         print('Using the configured identity:', saved['identity'])
         return
-    with tempfile.TemporaryDirectory(prefix='annotator-signing-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='parley-signing-') as temporary:
         root = Path(temporary)
         cert = root / 'certificate.pem'
         existing = subprocess.run(['security', 'find-certificate', '-a', '-c', NAME, '-p', str(KEYCHAIN)],
                                   capture_output=True, text=True)
         if existing.returncode == 0 and existing.stdout.count('BEGIN CERTIFICATE') == 1:
             cert.write_text(existing.stdout)
-            print('Reusing the existing Annotator certificate.')
+            print('Reusing the existing Parley certificate.')
         elif existing.returncode == 0 and existing.stdout.count('BEGIN CERTIFICATE') > 1:
-            raise SystemExit('Multiple Annotator certificates exist. Select one explicitly; no identity was changed.')
+            raise SystemExit('Multiple Parley certificates exist. Select one explicitly; no identity was changed.')
         else:
             config = root / 'certificate.cnf'
             config.write_text('''[req]
@@ -78,9 +78,9 @@ subjectKeyIdentifier = hash
             binary = root / f'probe-{version}'
             source.write_text(f'int main(void) {{ return {version}; }}\n')
             run('xcrun', 'clang', str(source), '-o', str(binary))
-            requirement = f'=designated => identifier "ai.codecaine.annotator.signing-probe" and certificate leaf = H"{fingerprint}"'
+            requirement = f'=designated => identifier "ai.codecaine.parley.signing-probe" and certificate leaf = H"{fingerprint}"'
             run('codesign', '--force', '--sign', fingerprint, '--keychain', str(KEYCHAIN),
-                '--identifier', 'ai.codecaine.annotator.signing-probe', '--requirements', requirement, str(binary))
+                '--identifier', 'ai.codecaine.parley.signing-probe', '--requirements', requirement, str(binary))
             run('codesign', '--verify', '--strict', str(binary))
             detail = subprocess.run(['codesign', '-d', '-r-', str(binary)], check=True, capture_output=True, text=True)
             requirements.append(next(line for line in (detail.stdout + detail.stderr).splitlines() if line.startswith('designated =>')))

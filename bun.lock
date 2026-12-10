@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "scrawl",
+      "name": "parley",
       "devDependencies": {
         "@effect/platform-bun": "4.1.6",
         "@effect/tsgo": "0.73.4",
