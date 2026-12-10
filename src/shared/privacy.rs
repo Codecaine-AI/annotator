@@ -44,7 +44,15 @@ pub const SENSITIVE_APPS: [&str; 5] = [
 ];
 
 /// URL schemes of a browser's own pages (settings, history, saved passwords).
-const INTERNAL_URLS: [&str; 4] = ["chrome://", "edge://", "about:", "safari-resource:"];
+const INTERNAL_URLS: [&str; 7] = [
+    "chrome://",
+    "edge://",
+    "brave://",
+    "vivaldi://",
+    "chrome-extension://",
+    "about:",
+    "safari-resource:",
+];
 
 /// A sensitive app gives no title, URL, tree, label, identifier or document.
 pub fn is_sensitive_app(bundle_id: Option<&str>) -> bool {
@@ -298,13 +306,15 @@ fn mask_spans(text: &str, spans: &[std::ops::Range<usize>]) -> String {
     spans.sort_by_key(|span| span.start);
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
+    let mut masked = false;
     for span in spans {
         if span.end <= copied {
             continue;
         }
-        if span.start >= copied {
+        if !masked || span.start > copied {
             out.push_str(&text[copied..span.start]);
             out.push_str(KEY_MARKER);
+            masked = true;
         }
         copied = span.end;
     }
@@ -312,24 +322,85 @@ fn mask_spans(text: &str, spans: &[std::ops::Range<usize>]) -> String {
     out
 }
 
-/// `mask_keys` for text with line breaks: a key that a line break wraps is masked too, each
-/// piece of it on its own line, as is a key inside one line. The keys are found once in `text`
-/// and once in a view of it with the breaks taken out, and both are masked. A key that ends at
-/// a line's end can take the first word of the next line with it: more is masked, never less.
+/// How a key of a listed shape starts (`key_at`). A key that a line break wraps can have this
+/// split too, so it is matched in the text with the breaks taken out.
+const KEY_STARTS: [&str; 13] = [
+    "AKIA",
+    "ASIA",
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "xox",
+    "AIza",
+    "sk-",
+    "eyJ",
+    "-----BEGIN ",
+];
+
+/// How far past its start a wrapped key is looked for: longer than any listed shape but a PEM
+/// block.
+const WRAPPED_KEY_MAX: usize = 16 * 1024;
+
+/// `mask_keys` for text with line breaks: a key that line breaks wrap is masked too, each piece
+/// of it on its own line, as is a key inside one line. Keys are matched in a view of `text` with
+/// the breaks taken out, under these rules:
+///
+/// - A line's start is always a key's start boundary, whatever ends the line before it.
+/// - A break is always a key's end: a key that ends where a line ends is a key, even when the
+///   next line goes on with letters (`AKIA…` exactly 20 long, then a line that starts a word).
+/// - Each start is tried, also one inside a key found before, so a key at a line's end never
+///   hides one that starts the next line.
+/// - Of the ends a key can have (each break after it, or the end of its run), the longest wins.
+///   A key of no fixed length (`ghp_`, `sk-`, `xox`, `eyJ`) that ends a line so takes the next
+///   line's first word with it: more is masked, never less.
 fn mask_wrapped_keys(text: &str) -> String {
-    let mut spans = key_spans(text);
     let mut view = String::with_capacity(text.len());
     let mut origin = Vec::with_capacity(text.len());
-    for (at, ch) in text.char_indices().filter(|(_, ch)| *ch != '\n') {
+    // Where in `view` each line after the first starts.
+    let mut breaks: Vec<usize> = Vec::new();
+    for (at, ch) in text.char_indices() {
+        if ch == '\n' {
+            if breaks.last() != Some(&view.len()) {
+                breaks.push(view.len());
+            }
+            continue;
+        }
         view.push(ch);
         origin.extend((0..ch.len_utf8()).map(|i| at + i));
     }
-    for span in key_spans(&view) {
-        let (start, end) = (origin[span.start], origin[span.end - 1] + 1);
+    let bytes = view.as_bytes();
+    let mut spans = Vec::new();
+    for at in 0..bytes.len() {
+        if !bytes[at].is_ascii() {
+            continue;
+        }
+        let line_start = at == 0 || breaks.binary_search(&at).is_ok();
+        let before = (!line_start).then(|| bytes[at - 1]);
+        if before.is_some_and(|b| b.is_ascii_alphanumeric())
+            || !KEY_STARTS.iter().any(|start| view[at..].starts_with(start))
+        {
+            continue;
+        }
+        let after_hyphen = before == Some(b'-');
+        let first = breaks.partition_point(|&b| b <= at);
+        let len = breaks[first..]
+            .iter()
+            .copied()
+            .take_while(|&end| end - at <= WRAPPED_KEY_MAX)
+            .chain([bytes.len()])
+            .filter_map(|end| key_at(&view[at..end], after_hyphen))
+            .max();
+        let Some(len) = len else {
+            continue;
+        };
+        let (start, end) = (origin[at], origin[at + len - 1] + 1);
         let mut from = start;
-        for (at, _) in text[start..end].match_indices('\n') {
-            spans.push(from..start + at);
-            from = start + at + 1;
+        for (cut, _) in text[start..end].match_indices('\n') {
+            spans.push(from..start + cut);
+            from = start + cut + 1;
         }
         spans.push(from..end);
     }
@@ -661,16 +732,20 @@ impl UrlKey {
 /// The longest selection an app shot keeps.
 pub const SELECTION_MAX_CHARS: usize = 8_000;
 
+/// Whether an element is a sheet or a drawer: a dialog attached to a window. A save, sign-in,
+/// password or certificate dialog is a sheet.
+pub fn is_sheet(role: &str, subrole: &str) -> bool {
+    matches!(role, "AXSheet" | "AXDrawer") || matches!(subrole, "AXSheet" | "AXDrawer")
+}
+
 /// Whether an element is a popover, a menu, a help tag, a window inside another window, an
-/// AutoFill panel, a sheet or a drawer: something that floats over a window, or a dialog
-/// attached to it, that an outline or a selection never reads. Safari shows its AutoFill list
-/// (saved logins, cards) as a panel; a save, sign-in or certificate dialog is a sheet. The
-/// window image still shows a sheet, as the user sees it.
+/// AutoFill panel, a sheet or a drawer (`is_sheet`): something that floats over a window, or a
+/// dialog attached to it, that an outline or a selection never reads. Safari shows its AutoFill
+/// list (saved logins, cards) as a panel. A window with a sheet gives no image either: Capture
+/// asks `walk` and the window's children for one (`Outline::sheet`).
 pub fn is_popover(role: &str, subrole: &str) -> bool {
-    matches!(
-        role,
-        "AXPopover" | "AXMenu" | "AXHelpTag" | "AXWindow" | "AXSheet" | "AXDrawer"
-    ) || matches!(subrole, "AXSheet" | "AXDrawer")
+    matches!(role, "AXPopover" | "AXMenu" | "AXHelpTag" | "AXWindow")
+        || is_sheet(role, subrole)
         || subrole.to_ascii_lowercase().contains("autofill")
 }
 
@@ -888,6 +963,117 @@ mod tests {
     use super::*;
 
     const MARKER: &str = "SECRET-MARKER";
+
+    /// Whether any 8 characters in a row of `key` after its first `skip` are left in `kept`.
+    fn leaks(kept: &str, key: &str, skip: usize) -> Option<String> {
+        let body: Vec<char> = key.chars().skip(skip).collect();
+        body.windows(8)
+            .map(|w| w.iter().collect::<String>())
+            .find(|run| kept.contains(run.as_str()))
+    }
+
+    /// The selections the review found that leaked a wrapped key, each masked line by line.
+    #[test]
+    fn privacy_a_wrapped_key_is_masked_whatever_ends_the_line_before_or_starts_the_line_after() {
+        let ghp = format!("ghp_{}", "a".repeat(36));
+        let cases = [
+            (
+                "token\nghp_aaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbb".to_owned(),
+                "token\n[***]\n[***]",
+            ),
+            (
+                "Here is my key\nsk-ant-api03-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbb".to_owned(),
+                "Here is my key\n[***]\n[***]",
+            ),
+            (
+                "JWT\neyJhbGciOiJIUzI1NiJ9.\neyJzdWIiOiIxMjM0NTY3ODkwIn0.sig123".to_owned(),
+                "JWT\n[***]\n[***]",
+            ),
+            (
+                "---\nsk-ant-api03-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbb".to_owned(),
+                "---\n[***]\n[***]",
+            ),
+            (
+                "AKIA12345678\n90123456\nnext line".to_owned(),
+                "[***]\n[***]\nnext line",
+            ),
+            (
+                "AIzaSyA1234567890123\n4567890123456789012\nDONE".to_owned(),
+                "[***]\n[***]\nDONE",
+            ),
+            (
+                "sk-1234567890abcdef\n1234567890abcdef1234\nfoo-bar".to_owned(),
+                "[***]\n[***]\nfoo-bar",
+            ),
+            // The `ghp_` key ends its line and takes the `sk` that starts the next with it; the
+            // wrapped `sk-` key is still masked whole.
+            (
+                format!("KEY1={ghp}\nsk-ant-api03-bbbbbbbbbb\ncccccccccccccccccccc"),
+                "KEY1=[***]\n[***]\n[***]",
+            ),
+        ];
+        for (raw, kept) in cases {
+            assert_eq!(selection(&raw).as_deref(), Some(kept), "{raw:?}");
+        }
+    }
+
+    /// Each listed key shape, wrapped at three places and at two at once, after a line that ends
+    /// in a letter, a digit or `-`, and before a line that starts with a word: no 8 characters of
+    /// its body are left.
+    #[test]
+    fn privacy_no_run_of_a_wrapped_key_of_any_shape_is_left() {
+        let alnum = |n: usize| -> String {
+            "Q7rX2m9KD4hZp8WNc3Vb6Ty1Lf5Gs0Ja"
+                .chars()
+                .cycle()
+                .take(n)
+                .collect()
+        };
+        let keys = [
+            ("AKIA".to_owned() + "Q7RX2M9KD4HZP8WN", 4),
+            ("ASIA".to_owned() + "Z3LM8QW2RT6YP0XB", 4),
+            ("AIza".to_owned() + &alnum(30) + "_-a9z", 4),
+            ("ghp_".to_owned() + &alnum(36), 4),
+            ("github_pat_".to_owned() + &alnum(30) + "_" + &alnum(20), 11),
+            ("xoxb-1234567890-".to_owned() + &alnum(24), 5),
+            ("sk-ant-api03-".to_owned() + &alnum(60), 13),
+            ("sk-proj-".to_owned() + &alnum(48), 8),
+            ("sk-".to_owned() + &alnum(48), 3),
+            (
+                "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fw".to_owned(),
+                3,
+            ),
+        ];
+        for (key, skip) in &keys {
+            assert_eq!(mask_keys(key), KEY_MARKER, "{key} is a listed shape");
+            let n = key.len();
+            let wraps = [vec![2], vec![n / 2], vec![n - 3], vec![n / 3, 2 * n / 3]];
+            for before in ["token a", "count 7", "flag -"] {
+                for cuts in &wraps {
+                    let mut wrapped = String::new();
+                    let mut from = 0;
+                    for &cut in cuts {
+                        wrapped.push_str(&key[from..cut]);
+                        wrapped.push('\n');
+                        from = cut;
+                    }
+                    wrapped.push_str(&key[from..]);
+                    let raw = format!("{before}\n{wrapped}\nnext word");
+                    let kept = selection(&raw).unwrap();
+                    assert_eq!(leaks(&kept, key, *skip), None, "{raw:?} -> {kept:?}");
+                    assert!(kept.starts_with(before), "{kept:?}");
+                    assert!(kept.ends_with(" word"), "{kept:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn spans_that_touch_or_overlap_give_one_marker() {
+        assert_eq!(mask_spans("abcdefgh", &[2..4, 4..6]), "ab[***]gh");
+        assert_eq!(mask_spans("abcdefgh", &[0..3, 1..5]), "[***]fgh");
+        assert_eq!(mask_spans("abcdefgh", &[0..2, 3..5]), "[***]c[***]fgh");
+    }
 
     #[test]
     fn privacy_never_asks_an_input_for_its_value() {

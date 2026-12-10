@@ -1643,7 +1643,15 @@ mod tests {
         );
         tree.fail(no_subrole, "AXSubrole");
         let outline = walk(&tree, &window, &LIMITS, &never);
-        assert_eq!(outline, plain);
+        // It says it met a sheet, or what could be one; the rest is as before.
+        assert!(outline.sheet && !plain.sheet);
+        assert_eq!(
+            crate::shared::ax::walk::Outline {
+                sheet: false,
+                ..outline
+            },
+            plain
+        );
         for element in [sheet, typed, drawer, unnamed, under, no_subrole] {
             assert!(!tree.was_read(element, "AXValue"), "{element}");
             assert!(!tree.was_read(element, "AXTitle"), "{element}");

@@ -42,37 +42,58 @@ pub fn candidates(raw: &[RawWindow], pid: i32) -> Vec<&RawWindow> {
 
 /// The front window among `candidates` (front to back) and its Accessibility window: the
 /// first candidate that `find` proves (`walk::find_window`) and `popover` does not reject (a
-/// popover, an AutoFill panel or a sheet, or one whose role cannot be read).
+/// popover, an AutoFill panel or a sheet: `Some(true)`).
 ///
 /// A candidate that is not proven or is rejected is never the window, not even without its
-/// tree: the next one is tried. `None` when none is left, or when time runs out
-/// (`Miss::Stopped`).
+/// tree: the next one is tried. `None` when none is left, when time runs out
+/// (`Miss::Stopped`), or when `popover` cannot tell (`None`, its role cannot be read): a window
+/// behind it is never taken in its place.
 pub fn choose<W>(
     candidates: &[&RawWindow],
     mut find: impl FnMut(&RawWindow) -> Result<W, Miss>,
-    popover: impl Fn(&W) -> bool,
+    popover: impl Fn(&W) -> Option<bool>,
 ) -> Option<(usize, W)> {
     for (at, window) in candidates.iter().enumerate() {
         match find(window) {
-            Ok(found) if !popover(&found) => return Some((at, found)),
+            Ok(found) => match popover(&found)? {
+                false => return Some((at, found)),
+                true => continue,
+            },
             Err(Miss::Stopped) => return None,
-            _ => continue,
+            Err(_) => continue,
         }
     }
     None
 }
 
-/// Whether the Accessibility window `found` is no plain window: a sheet, a drawer, an AutoFill
-/// panel, or one whose role or subrole cannot be read. `choose` never takes it.
-pub fn not_a_window<T: Tree>(tree: &T, found: &T::Element) -> bool {
-    let (Ok(role), Ok(subrole)) = (
-        tree.try_string(found, "AXRole"),
-        tree.try_string(found, "AXSubrole"),
-    ) else {
-        return true;
-    };
-    role.as_deref() != Some("AXWindow")
-        || crate::shared::privacy::is_popover("", &subrole.unwrap_or_default())
+/// Whether the Accessibility window `found` is no plain window (a sheet, a drawer, an AutoFill
+/// panel): `Some(true)`. `None` when its role or subrole cannot be read. `choose` never takes
+/// it.
+pub fn not_a_window<T: Tree>(tree: &T, found: &T::Element) -> Option<bool> {
+    let role = tree.try_string(found, "AXRole").ok()?;
+    let subrole = tree.try_string(found, "AXSubrole").ok()?;
+    Some(
+        role.as_deref() != Some("AXWindow")
+            || crate::shared::privacy::is_popover("", &subrole.unwrap_or_default()),
+    )
+}
+
+/// Whether `window` may have a sheet or a drawer attached (`privacy::is_sheet`): a child that is
+/// one, or one whose role or subrole cannot be read. Its image could show a sign-in or password
+/// dialog, so Capture takes none.
+pub fn may_hold_sheet<T: Tree>(tree: &T, window: &T::Element) -> bool {
+    tree.children(window).iter().any(|child| {
+        match (
+            tree.try_string(child, "AXRole"),
+            tree.try_string(child, "AXSubrole"),
+        ) {
+            (Ok(role), Ok(subrole)) => crate::shared::privacy::is_sheet(
+                &role.unwrap_or_default(),
+                &subrole.unwrap_or_default(),
+            ),
+            _ => true,
+        }
+    })
 }
 
 /// The selected text of `focused`, as an app shot may keep it (`privacy::selection`), or
@@ -126,6 +147,9 @@ pub struct WindowRead {
     pub document: Option<String>,
     pub outline: Outline,
     pub selection: Option<String>,
+    /// Whether the window may have a sheet or a drawer attached (`may_hold_sheet`,
+    /// `Outline::sheet`): then it gives no image.
+    pub sheet: bool,
 }
 
 #[cfg(target_os = "macos")]
@@ -135,7 +159,7 @@ pub use mac::read;
 mod mac {
     use std::time::{Duration, Instant};
 
-    use super::{WindowRead, candidates, choose, not_a_window, selected_text};
+    use super::{WindowRead, candidates, choose, may_hold_sheet, not_a_window, selected_text};
     use crate::shared::ax::tree::{AXUIElementCreateApplication, MacTree, Owned};
     use crate::shared::ax::walk::{LIMITS, find_window, walk};
     use crate::shared::ax::window::{
@@ -208,6 +232,7 @@ mod mac {
             window: Some(window.clone()),
             ..WindowRead::default()
         };
+        read.sheet = may_hold_sheet(&tree, &element);
         read.document = tree.url(&element, "AXDocument");
         if window.title.trim().is_empty() {
             read.title = tree.string(&element, "AXTitle");
@@ -220,6 +245,17 @@ mod mac {
             return read;
         }
         read.outline = walk(&tree, &element, &LIMITS, &stop);
+        read.sheet |= read.outline.sheet;
+        // A browser's own page whose window names no document (Chrome) is known by its top web
+        // area: its selection is not read.
+        if read
+            .outline
+            .urls
+            .first()
+            .is_some_and(|url| crate::shared::privacy::is_internal_url(url))
+        {
+            return read;
+        }
         let key = tree.key(&element);
         read.selection = tree
             .element(&app, "AXFocusedUIElement")
@@ -280,12 +316,12 @@ mod tests {
                     Ok(w.id)
                 }
             },
-            |_| false,
+            |_| Some(false),
         );
         assert_eq!(chosen, Some((1, 7)));
 
         // One the app lists, but as a popover, is skipped too.
-        let chosen = choose(&found, |w| Ok(w.id), |id| *id == 9);
+        let chosen = choose(&found, |w| Ok(w.id), |id| Some(*id == 9));
         assert_eq!(chosen, Some((1, 7)));
     }
 
@@ -300,19 +336,22 @@ mod tests {
             let chosen = choose(
                 &found,
                 |w| if w.id == 9 { Err(miss) } else { Ok(w.id) },
-                |_| false,
+                |_| Some(false),
             );
             assert_eq!(chosen, Some((1, 7)), "{miss:?}");
         }
 
         // With none proven, or each one proven a popover or a sheet, there is no window at all:
         // never the first one without its tree.
-        assert_eq!(at(choose(&found, |_| Err(Miss::NoId), |_| false)), None);
         assert_eq!(
-            at(choose(&found, |_| Err(Miss::OtherPlace), |_| false)),
+            at(choose(&found, |_| Err(Miss::NoId), |_| Some(false))),
             None
         );
-        assert_eq!(at(choose(&found, |w| Ok(w.id), |_| true)), None);
+        assert_eq!(
+            at(choose(&found, |_| Err(Miss::OtherPlace), |_| Some(false))),
+            None
+        );
+        assert_eq!(at(choose(&found, |w| Ok(w.id), |_| Some(true))), None);
         assert_eq!(
             at(choose(
                 &found,
@@ -321,7 +360,7 @@ mod tests {
                 } else {
                     Err(Miss::NoWindow)
                 },
-                |_| true
+                |_| Some(true)
             )),
             None
         );
@@ -334,16 +373,16 @@ mod tests {
                 } else {
                     Ok(w.id)
                 },
-                |_| false
+                |_| Some(false)
             )),
             None
         );
         let none: Vec<&RawWindow> = Vec::new();
-        assert_eq!(at(choose(&none, |w| Ok(w.id), |_| false)), None);
+        assert_eq!(at(choose(&none, |w| Ok(w.id), |_| Some(false))), None);
     }
 
     #[test]
-    fn privacy_a_sheet_a_drawer_or_a_window_whose_role_cannot_be_read_is_not_a_window() {
+    fn privacy_a_sheet_or_a_drawer_is_not_a_window_and_one_whose_role_cannot_be_read_is_unknown() {
         let mut tree = FakeTree::default();
         let plain = tree.add(
             None,
@@ -356,11 +395,51 @@ mod tests {
         tree.fail(silent_role, "AXRole");
         let silent_subrole = tree.add(None, &[("AXRole", "AXWindow")]);
         tree.fail(silent_subrole, "AXSubrole");
-        assert!(!not_a_window(&tree, &plain));
-        assert!(!not_a_window(&tree, &no_subrole));
-        for rejected in [sheet, drawer, silent_role, silent_subrole] {
-            assert!(not_a_window(&tree, &rejected), "{rejected}");
+        assert_eq!(not_a_window(&tree, &plain), Some(false));
+        assert_eq!(not_a_window(&tree, &no_subrole), Some(false));
+        for rejected in [sheet, drawer] {
+            assert_eq!(not_a_window(&tree, &rejected), Some(true), "{rejected}");
         }
+        for unknown in [silent_role, silent_subrole] {
+            assert_eq!(not_a_window(&tree, &unknown), None, "{unknown}");
+        }
+    }
+
+    #[test]
+    fn privacy_a_front_window_whose_role_cannot_be_read_ends_the_search_with_no_window() {
+        let raw = vec![window(7, 0, MAIN), window(8, 0, MAIN)];
+        let found = candidates(&raw, 42);
+        let chosen = choose(
+            &found,
+            |w| Ok(w.id),
+            |id| if *id == 7 { None } else { Some(false) },
+        );
+        assert_eq!(chosen, None);
+    }
+
+    #[test]
+    fn privacy_a_window_with_a_sheet_a_drawer_or_a_child_it_cannot_name_may_hold_a_sheet() {
+        let plain = || {
+            let mut tree = FakeTree::default();
+            let window = tree.add(None, &[("AXRole", "AXWindow")]);
+            tree.add(Some(window), &[("AXRole", "AXToolbar")]);
+            tree.add(Some(window), &[("AXRole", "AXGroup")]);
+            (tree, window)
+        };
+        let (tree, window) = plain();
+        assert!(!may_hold_sheet(&tree, &window));
+        for child in [
+            &[("AXRole", "AXSheet")][..],
+            &[("AXRole", "AXWindow"), ("AXSubrole", "AXDrawer")][..],
+        ] {
+            let (mut tree, window) = plain();
+            tree.add(Some(window), child);
+            assert!(may_hold_sheet(&tree, &window), "{child:?}");
+        }
+        let (mut tree, window) = plain();
+        let silent = tree.add(Some(window), &[("AXRole", "AXGroup")]);
+        tree.fail(silent, "AXSubrole");
+        assert!(may_hold_sheet(&tree, &window));
     }
 
     #[test]

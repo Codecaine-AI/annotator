@@ -35,8 +35,12 @@ pub struct Outline {
     pub nodes: usize,
     /// The cap that cut the walk (`depth`, `nodes`, `bytes`) or `timeout`.
     pub truncated: Option<&'static str>,
-    /// The `AXURL` of each web area met, in order.
+    /// The `AXURL` of each web area met, in order: the first is the top one.
     pub urls: Vec<String>,
+    /// Whether the walk met a sheet or a drawer under the window, or an element it could not
+    /// name, which could be one (`privacy::is_sheet`). Its text is never read; Capture takes no
+    /// image of such a window.
+    pub sheet: bool,
 }
 
 /// `AXStaticText` → `static text`.
@@ -106,6 +110,7 @@ pub fn walk<T: Tree>(
         // An element whose role or subrole read fails could be anything, a secure field or an
         // AutoFill panel too: none of it is read. One that has none is read as before.
         let Ok(role) = tree.try_string(&element, "AXRole") else {
+            out.sheet = true;
             continue;
         };
         if stop() {
@@ -113,9 +118,13 @@ pub fn walk<T: Tree>(
             break;
         }
         let Ok(subrole) = tree.try_string(&element, "AXSubrole") else {
+            out.sheet = true;
             continue;
         };
         let (role, subrole) = (role.unwrap_or_default(), subrole.unwrap_or_default());
+        if depth > 0 && crate::shared::privacy::is_sheet(&role, &subrole) {
+            out.sheet = true;
+        }
         // A popover, an AutoFill panel or a sheet floats over the window or holds a form of
         // its own: none of it is read, not even its names.
         if depth > 0 && crate::shared::privacy::is_popover(&role, &subrole) {

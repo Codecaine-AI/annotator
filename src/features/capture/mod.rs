@@ -65,6 +65,10 @@ pub struct AppShot {
     /// Why fields are missing: `sensitive app`, `no window`, `browser page`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<String>,
+    /// Why only the image is missing: `sheet` (a sheet or a drawer, such as a sign-in or
+    /// password dialog, may be attached to the window). The text stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_withheld: Option<String>,
 }
 
 /// The file path of a `file://` URL, without its query and fragment, else `None`. They are cut
@@ -101,8 +105,9 @@ fn is_web(url: &str) -> bool {
 
 /// The app shot of the front app from what was read, under the privacy policy's last word.
 /// A sensitive app, or an app with no proven window, gives its name and bundle id only. A
-/// browser's own page (by its tab URL or its document) keeps its title and URL and loses its
-/// outline, selection and image.
+/// browser's own page (by its tab URL, its document or its top web area, never a frame in a
+/// page) keeps its title and URL and loses its outline, selection and image. A window that may
+/// have a sheet attached loses its image only.
 pub fn shot_of(front: &FrontApp, read: WindowRead, tab_url: Option<String>) -> AppShot {
     let bundle_id = front.bundle_id.clone().unwrap_or_default();
     let mut shot = AppShot {
@@ -143,11 +148,14 @@ pub fn shot_of(front: &FrontApp, read: WindowRead, tab_url: Option<String>) -> A
     let internal = tab_url
         .iter()
         .chain(read.document.iter())
-        .chain(read.outline.urls.iter())
+        .chain(read.outline.urls.first())
         .any(|u| privacy::is_internal_url(u));
     if internal {
         shot.withheld = Some("browser page".into());
         return shot;
+    }
+    if read.sheet {
+        shot.image_withheld = Some("sheet".into());
     }
     shot.selection = read.selection.as_deref().and_then(privacy::selection);
     if !read.outline.lines.is_empty() {
@@ -228,8 +236,9 @@ pub fn run(outside: &dyn Outside, cache_root: &Path, now: SystemTime) -> Outcome
         outside.read_window(front.pid)
     };
     let window_id = read.window.as_ref().map(|w| w.id);
-    let tab_url = match (&front.bundle_id, sensitive) {
-        (Some(bundle_id), false) => outside.tab_url(bundle_id),
+    // A tab URL only for a window that gives an app shot: none for a sensitive app or no window.
+    let tab_url = match (&front.bundle_id, window_id) {
+        (Some(bundle_id), Some(_)) if !sensitive => outside.tab_url(bundle_id),
         _ => None,
     };
     let mut shot = shot_of(&front, read, tab_url);
@@ -241,8 +250,8 @@ pub fn run(outside: &dyn Outside, cache_root: &Path, now: SystemTime) -> Outcome
         }
     };
     // Only a shot that withholds nothing has an image: not a sensitive app, an app with no
-    // proven window, nor a browser's own page.
-    if let (None, Some(id)) = (&shot.withheld, window_id) {
+    // proven window, a browser's own page, nor a window that may have a sheet attached.
+    if let (None, None, Some(id)) = (&shot.withheld, &shot.image_withheld, window_id) {
         match outside.window_png(id) {
             Ok(png) => {
                 let path = dir.join("window.png");
@@ -502,8 +511,10 @@ mod tests {
                 nodes: 2,
                 truncated: None,
                 urls: vec!["https://www.youtube.com/watch?v=abc".into()],
+                sheet: false,
             },
             selection: Some("small diff gates".into()),
+            sheet: false,
         }
     }
 
@@ -533,6 +544,7 @@ mod tests {
                 outline: Some("web area\n  heading \"All Code Is Slop\"".into()),
                 image_path: Some(dir.join("window.png").to_string_lossy().into_owned()),
                 withheld: None,
+                image_withheld: None,
             }
         );
         assert_eq!(std::fs::read(dir.join("window.png")).unwrap(), b"PNG");
@@ -749,6 +761,61 @@ mod tests {
             shot_of(&chrome(), read, None).selection.as_deref(),
             Some("key [***]")
         );
+    }
+
+    #[test]
+    fn privacy_a_window_with_a_sheet_keeps_its_text_but_gives_no_image() {
+        let root = temp("sheet");
+        let read = WindowRead {
+            sheet: true,
+            ..browser_window()
+        };
+        let fake = Fake::new("Google Chrome", "com.google.Chrome", read);
+        let outcome = run(&fake, &root, now());
+        assert!(!outcome.failed, "{outcome:?}");
+        let shot = saved(&outcome);
+        assert_eq!(
+            (shot.withheld.as_deref(), shot.image_withheld.as_deref()),
+            (None, Some("sheet"))
+        );
+        assert_eq!(shot.image_path, None);
+        assert_eq!(shot.selection.as_deref(), Some("small diff gates"));
+        assert!(shot.outline.is_some() && shot.url.is_some());
+        assert!(!outcome.shot_dir.unwrap().join("window.png").exists());
+        assert!(!fake.asked.borrow().iter().any(|a| a == "png"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_blank_frame_in_a_page_does_not_make_it_a_browsers_own_page() {
+        let mut read = browser_window();
+        read.outline.urls.push("about:blank".into());
+        read.outline.urls.push("about:srcdoc".into());
+        let shot = shot_of(&chrome(), read, None);
+        assert_eq!(shot.withheld, None);
+        assert_eq!(shot.selection.as_deref(), Some("small diff gates"));
+
+        for page in [
+            "brave://wallet",
+            "vivaldi://settings",
+            "chrome-extension://abc/vault.html",
+        ] {
+            let shot = shot_of(&chrome(), browser_window(), Some(page.into()));
+            assert_eq!(shot.withheld.as_deref(), Some("browser page"), "{page}");
+        }
+    }
+
+    #[test]
+    fn an_app_with_no_proven_window_is_not_asked_for_its_tab() {
+        let root = temp("no-window-tab");
+        let read = WindowRead {
+            window: None,
+            ..browser_window()
+        };
+        let fake = Fake::new("Google Chrome", "com.google.Chrome", read);
+        run(&fake, &root, now());
+        assert!(!fake.asked.borrow().iter().any(|a| a == "tab"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -373,6 +373,8 @@ waits and shows once the bar is free.
 - The app shot holds the app, bundle id, window title, the selected text (at most 8,000
   characters), the browser tab's URL or the document's path, a text outline and a PNG of the
   front window alone. Popovers, AutoFill panels, sheets and drawers are never in its text.
+- A window that may have a sheet or a drawer attached (a sign-in, password or save dialog)
+  keeps its text but gives no image: `shot.json` says `"imageWithheld": "sheet"`.
 - When no window of the front app can be proven to be the front one, the app shot has only the
   app name, marked "no window", and no image.
 - A password manager (1Password, Bitwarden, Keychain Access, Passwords, LastPass) gives only
@@ -380,8 +382,9 @@ waits and shows once the bar is free.
 - Selected text in a text field, a search field, a number field or a secure field is left out.
   Keys and URL queries are masked as everywhere else in app state, also a key that a line break
   wraps.
-- A browser's own page (`chrome://`, `edge://`, `about:`, `safari-resource:`) keeps its title
-  and URL, with no outline, selection or image.
+- A browser's own page (`chrome://`, `edge://`, `brave://`, `vivaldi://`,
+  `chrome-extension://`, `about:`, `safari-resource:`) keeps its title and URL, with no
+  outline, selection or image. A blank frame inside a normal page does not count.
 - A browser's URL needs the Automation grant for that browser. Without it the app shot has the
   page's own address or none, and is still sent.
 - `shot.json` and `window.png` stay in `~/Library/Caches/<bundle id>/capture/` for 7 days,
