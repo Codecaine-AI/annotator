@@ -203,9 +203,11 @@ pub fn status_of(prefer_deepgram: bool, key_on_device: bool, last: Option<String
     }
 }
 
-/// `status_of` on this Mac. Says only whether a key is there, never the key.
+/// `status_of` on this Mac. Says only whether a key is there, never the key. Tests never look
+/// for the key.
 pub fn status(prefer_deepgram: bool) -> Status {
-    status_of(prefer_deepgram, deepgram::key().is_some(), last_fallback())
+    let key_on_device = !cfg!(test) && deepgram::key().is_some();
+    status_of(prefer_deepgram, key_on_device, last_fallback())
 }
 
 /// A mode's audio, fed as it is heard (16 kHz mono samples) and transcribed at `finish`.
@@ -254,7 +256,7 @@ impl Stream {
     /// Transcribes what was pushed (`transcribe`), in a WAV in `dir` that is deleted after.
     /// No samples is an empty transcript, with no engine asked.
     pub fn finish(self, dir: &Path, prefer_deepgram: bool) -> anyhow::Result<Heard> {
-        if self.samples.is_empty() {
+        if self.is_empty() {
             return Ok(Heard {
                 transcript: TranscriptData {
                     source: "none".into(),

@@ -266,21 +266,28 @@ impl ShortcutKind {
     }
 }
 
-/// What starts a Record. Today only a key chord (⌥⇧S): a global hotkey (Carbon
-/// `RegisterEventHotKey`, Windows `RegisterHotKey`) that the key tap or hook also matches.
-/// A new kind, such as a double-tapped modifier or a lone F13, is a new variant here plus its
-/// listener on the platform's key tap (docs `10-capture`, "Adding a start trigger").
-/// The config stores it as `shortcuts.record` (`settings::Shortcuts::trigger`).
+/// What starts a mode, registered under its kind in the one hotkey registry
+/// (`shared::hotkeys`, `macos::register_trigger`):
+/// - `Chord`: a key chord (⌥⇧S): a global hotkey (Carbon `RegisterEventHotKey`) that the key
+///   tap also matches. Record and Capture. The config stores Record's as `shortcuts.record`
+///   (`settings::Shortcuts::trigger`).
+/// - `Modifier`: a lone modifier key, tapped or held (Right Option), which only the key event
+///   tap sees (`shared::hotkeys::modifier`). Dictate (`dictateKey`, `dictateMode`).
+///
+/// A new kind, such as a lone F13, is a new variant here plus its listener on the key tap
+/// (docs `10-capture`, "Adding a start trigger").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trigger {
     Chord(ShortcutConfig),
+    Modifier(crate::shared::hotkeys::modifier::ModifierTrigger),
 }
 
 impl Trigger {
-    /// As the menu, Settings and the capsule show it: `⌥⇧S`.
+    /// As the menu, Settings and the capsule show it: `⌥⇧S`, `Right ⌥`.
     pub fn label(&self) -> &str {
         match self {
             Self::Chord(cfg) => &cfg.label,
+            Self::Modifier(modifier) => modifier.key.label(),
         }
     }
 
@@ -288,15 +295,26 @@ impl Trigger {
     pub fn chord(&self) -> Option<&ShortcutConfig> {
         match self {
             Self::Chord(cfg) => Some(cfg),
+            Self::Modifier(_) => None,
         }
     }
 
-    /// Whether a key press that the key tap, hook or an Parley window saw starts a Record.
+    /// The lone modifier the key tap watches, when the trigger is one.
+    pub fn modifier(&self) -> Option<crate::shared::hotkeys::modifier::ModifierTrigger> {
+        match self {
+            Self::Chord(_) => None,
+            Self::Modifier(modifier) => Some(*modifier),
+        }
+    }
+
+    /// Whether a key press that the key tap or a Parley window saw starts a Record. A lone
+    /// modifier is no key press: the key tap hands its flags to the registry instead.
     pub fn matches_key(&self, keycode: u16, cmd: bool, ctrl: bool, alt: bool, shift: bool) -> bool {
         match self {
             Self::Chord(cfg) => {
                 is_capture_shortcut(cfg, layout_s_keycode(), keycode, cmd, ctrl, alt, shift)
             }
+            Self::Modifier(_) => false,
         }
     }
 }
@@ -1135,7 +1153,11 @@ impl SharedCaptureTelemetry {
 
     /// All four controls: Record as registered, the other three as last set.
     pub fn controls(&self) -> crate::settings::Shortcuts {
-        let Trigger::Chord(record) = self.trigger();
+        let record = match self.trigger() {
+            Trigger::Chord(record) => record,
+            // Record is a chord; Settings shows its default for anything else.
+            Trigger::Modifier(_) => ShortcutConfig::default_record(),
+        };
         crate::settings::Shortcuts {
             record,
             ..self

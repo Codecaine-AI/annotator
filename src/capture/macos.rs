@@ -328,16 +328,33 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     if register_record(&telemetry.trigger()).is_err() {
         parley_log("install_global_hotkeys: the record shortcut could not be registered");
     }
+    // Dictate's lone modifier: the key tap below hands its presses to the registry.
+    let dictate = crate::handoff::dictate_trigger();
+    parley_log(format!(
+        "Dictate key: {} ({:?})",
+        dictate.key.id(),
+        dictate.press
+    ));
+    let _ = register_trigger(HotkeyKind::Dictate, &Trigger::Modifier(dictate));
 }
 
-/// Registers `trigger`'s chord as Record's, if it has one. Fails when macOS refused its own
-/// combo (another app may hold it); its aliases are best effort.
+/// Registers `trigger` as `kind`'s in the one registry (`shared::hotkeys`): a chord as Carbon
+/// hotkeys (its aliases best effort), a lone modifier on the key tap. Fails when macOS refused
+/// the chord's own combo (another app may hold it).
+pub fn register_trigger(kind: HotkeyKind, trigger: &Trigger) -> Result<(), HotkeyKind> {
+    hotkeys::set_modifier(kind, trigger.modifier());
+    let combos = match (kind, trigger.chord()) {
+        (HotkeyKind::Record, Some(cfg)) => hotkey_combos(ShortcutKind::Record, cfg),
+        (HotkeyKind::Capture, Some(cfg)) => hotkey_combos(ShortcutKind::Capture, cfg),
+        (_, Some(cfg)) => vec![(cfg.key_code, cfg.carbon_modifiers)],
+        (_, None) => Vec::new(),
+    };
+    hotkeys::set_chords(kind, combos)
+}
+
+/// Registers `trigger` as Record's.
 fn register_record(trigger: &Trigger) -> Result<(), ShortcutKind> {
-    let combos = trigger
-        .chord()
-        .map(|cfg| hotkey_combos(ShortcutKind::Record, cfg))
-        .unwrap_or_default();
-    hotkeys::set_chords(HotkeyKind::Record, combos).map_err(|_| ShortcutKind::Record)
+    register_trigger(HotkeyKind::Record, trigger).map_err(|_| ShortcutKind::Record)
 }
 
 /// Sets what starts a Record and registers it. If macOS refuses it, the old one is put back and
@@ -1514,8 +1531,16 @@ unsafe extern "C" fn key_tap_callback(
     }
     telemetry.note_tap_event();
     if event_type == EVENT_FLAGS_CHANGED {
-        telemetry.note_tap_modifiers(carbon_flags(unsafe { CGEventGetFlags(event) }));
+        let flags = unsafe { CGEventGetFlags(event) };
+        telemetry.note_tap_modifiers(carbon_flags(flags));
+        // A lone modifier trigger (Dictate's Right Option): its presses, told from chords.
+        let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
+        hotkeys::modifier_flags(code, flags);
         return event;
+    }
+    if event_type == EVENT_LEFT_MOUSE_DOWN {
+        // A click while a lone modifier is down makes that press a chord.
+        hotkeys::other_input();
     }
     if matches!(
         event_type,
@@ -1545,6 +1570,11 @@ unsafe extern "C" fn key_tap_callback(
         return event;
     }
     let held = carbon_modifiers(cmd, ctrl, alt, shift);
+    // A key while a lone modifier (Dictate's) is down makes that press a chord; the cancel key
+    // is no chord, so Esc during a held dictation pauses it.
+    if !telemetry.is_cancel(keycode, held) {
+        hotkeys::other_input();
+    }
     // A held key repeats; only its press pauses or cancels (`crate::pause`).
     if telemetry.is_cancel(keycode, held)
         && unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } == 0
