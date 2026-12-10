@@ -7,6 +7,9 @@
 //! 3. Any other field: a ⌘V paste of the words, after which the clipboard gets back what it held,
 //!    unless something newer was copied meanwhile.
 //! 4. No focused element: the words are left on the clipboard.
+//!
+//! The write goes to the element that was checked, not to whatever has focus by then. A paste
+//! can only go to the focus, so the focus is read again first (`Recheck`).
 
 use crate::shared::privacy::{self, ReadFailed};
 
@@ -74,6 +77,26 @@ pub fn plan(field: &Field) -> Plan {
     }
 }
 
+/// What a paste may do, given the element checked before (`checked`) and the focus now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recheck {
+    /// The same element still has focus and is still no password field.
+    Paste,
+    /// The focus moved to another field or to nothing: no paste, the words stay on the clipboard.
+    Moved,
+    /// The focus is now on a password field or a password manager: the words go nowhere.
+    Refuse,
+}
+
+/// `checked` is the element the plan was made for; `now` the focused element and its field now.
+pub fn recheck<E>(checked: &E, now: Option<(&E, &Field)>, same: impl Fn(&E, &E) -> bool) -> Recheck {
+    match now {
+        Some((_, field)) if plan(field) == Plan::Refuse => Recheck::Refuse,
+        Some((element, _)) if same(checked, element) => Recheck::Paste,
+        _ => Recheck::Moved,
+    }
+}
+
 /// What the clipboard held: each item's types and bytes.
 pub type Snapshot = Vec<Vec<(String, Vec<u8>)>>;
 
@@ -126,7 +149,9 @@ pub fn paste<B: Pasteboard>(
 pub const AX_TIMED_OUT: i32 = -25204;
 
 #[cfg(target_os = "macos")]
-pub use live::{MacPasteboard, focused_field, post_paste, write_selection};
+pub(crate) use live::{MacPasteboard, focused, post_paste, same_element, write_selection};
+#[cfg(target_os = "macos")]
+pub(crate) use crate::shared::ax::tree::Owned;
 
 #[cfg(target_os = "macos")]
 mod live {
@@ -161,13 +186,14 @@ mod live {
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
         fn CFRelease(value: *const c_void);
+        fn CFEqual(a: *const c_void, b: *const c_void) -> u8;
     }
 
     const MESSAGE_TIMEOUT_S: f32 = 0.5;
     /// How many parents up an `AXWebArea` is looked for.
     const WEB_DEPTH: usize = 12;
 
-    fn focused() -> Option<Owned> {
+    fn focused_element() -> Option<Owned> {
         let system = Owned(unsafe { AXUIElementCreateSystemWide() });
         unsafe { AXUIElementSetMessagingTimeout(system.0, MESSAGE_TIMEOUT_S) };
         let element = element_attribute(system.0, "AXFocusedUIElement")?;
@@ -196,12 +222,20 @@ mod live {
         id.map(|id| id.to_string())
     }
 
-    /// The focused element: its role, subrole, whether it is protected, whether a web area is
-    /// above it, whether its selection can be set, and its app.
-    pub fn focused_field() -> Field {
-        let Some(element) = focused() else {
-            return Field::default();
-        };
+    /// The focused element and what it is: its role, subrole, whether it is protected, whether
+    /// a web area is above it, whether its selection can be set, and its app.
+    pub(crate) fn focused() -> Option<(Owned, Field)> {
+        let element = focused_element()?;
+        let field = field_of(&element);
+        Some((element, field))
+    }
+
+    /// Whether `a` and `b` are one Accessibility element.
+    pub(crate) fn same_element(a: &Owned, b: &Owned) -> bool {
+        !a.0.is_null() && !b.0.is_null() && unsafe { CFEqual(a.0, b.0) } != 0
+    }
+
+    fn field_of(element: &Owned) -> Field {
         let tree = MacTree {
             timeout_s: MESSAGE_TIMEOUT_S,
         };
@@ -226,18 +260,17 @@ mod live {
         Field {
             role: string_attribute(element.0, "AXRole"),
             subrole: string_attribute(element.0, "AXSubrole"),
-            protected: tree.boolean(&element, "AXProtectedContent") == Some(true),
+            protected: tree.boolean(element, "AXProtectedContent") == Some(true),
             web,
             settable,
-            bundle_id: bundle_of(&element),
+            bundle_id: bundle_of(element),
         }
     }
 
-    /// Replaces the focused element's selection with `text`. `Err` is the Accessibility status
-    /// (`super::AX_TIMED_OUT` when the app may have taken the words anyway).
-    pub fn write_selection(text: &str) -> Result<(), i32> {
-        // kAXErrorNoValue: nothing has focus, so nothing was written.
-        let element = focused().ok_or(-25212)?;
+    /// Replaces `element`'s selection with `text`: the element that was checked, wherever the
+    /// focus is now. `Err` is the Accessibility status (`super::AX_TIMED_OUT` when the app may
+    /// have taken the words anyway).
+    pub(crate) fn write_selection(element: &Owned, text: &str) -> Result<(), i32> {
         let name = CFString::from_static_string("AXSelectedText");
         let value = CFString::new(text);
         let status = unsafe {
@@ -381,6 +414,19 @@ mod tests {
             ..field("AXTextField", "")
         };
         assert_eq!(plan(&manager), Plan::Refuse);
+    }
+
+    #[test]
+    fn privacy_a_paste_goes_only_to_the_field_that_was_checked() {
+        let same = |a: &u32, b: &u32| a == b;
+        let ok = field("AXTextArea", "");
+        assert_eq!(recheck(&1, Some((&1, &ok)), same), Recheck::Paste);
+        assert_eq!(recheck(&1, Some((&2, &ok)), same), Recheck::Moved);
+        assert_eq!(recheck(&1, None, same), Recheck::Moved);
+        let secure = field("AXTextField", "AXSecureTextField");
+        assert_eq!(recheck(&1, Some((&2, &secure)), same), Recheck::Refuse);
+        // The same element turned secure (a field that masks itself) is refused too.
+        assert_eq!(recheck(&1, Some((&1, &secure)), same), Recheck::Refuse);
     }
 
     #[test]
