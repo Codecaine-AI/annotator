@@ -132,6 +132,12 @@ pub fn measure_metrics() -> Metrics {
         pause: measure_text_pt("Pause", HUD_TEXT, WEIGHT_MEDIUM, false),
         resume: measure_text_pt("Resume", HUD_TEXT, WEIGHT_MEDIUM, false),
         paused: measure_text_pt("Paused", HUD_TEXT, WEIGHT_MEDIUM, false),
+        annotate: measure_text_pt(
+            super::BarMode::Annotate.label(),
+            HUD_TEXT,
+            WEIGHT_MEDIUM,
+            false,
+        ),
         processing: measure_text_pt("Processing…", HUD_TEXT, WEIGHT_SEMIBOLD, false),
         copy_image: measure_text_pt("Copy image", HUD_TEXT, WEIGHT_SEMIBOLD, false),
         inspect: measure_text_pt("Inspect", HUD_TEXT, WEIGHT_MEDIUM, false),
@@ -310,6 +316,8 @@ pub struct GlyphAtlas {
     /// (`y = 290`).
     key_text: [String; 3],
     pub key_sprites: [Sprite; 3],
+    /// The mode the recording bar names in its lead (`BarMode::label`, drawn ahead of time).
+    pub bar_mode: super::BarMode,
     caption_text: Vec<String>,
     /// The live words, a line each (`CAPTION_LINES`), drawn in slots of their own.
     pub caption_sprites: Vec<Sprite>,
@@ -357,6 +365,7 @@ impl GlyphAtlas {
             completed_sprite: Sprite::default(),
             key_text: [String::new(), String::new(), String::new()],
             key_sprites: [Sprite::default(); 3],
+            bar_mode: super::BarMode::default(),
             caption_text: Vec::new(),
             caption_sprites: Vec::new(),
         };
@@ -388,7 +397,10 @@ impl GlyphAtlas {
             ("Processing…", HUD_TEXT, WEIGHT_SEMIBOLD),
             ("Copy image", HUD_TEXT, WEIGHT_SEMIBOLD),
             ("Inspect", HUD_TEXT, WEIGHT_MEDIUM),
-        ] {
+        ]
+        .into_iter()
+        .chain(super::BarMode::ALL.map(|mode| (mode.label(), HUD_TEXT, WEIGHT_MEDIUM)))
+        {
             let (w, h, size_pt, bytes) = rasterize_text(text, size_pt, weight, false, scale);
             let sprite = atlas.pack(w, h, size_pt, &bytes);
             atlas.labels.insert(text.to_owned(), sprite);

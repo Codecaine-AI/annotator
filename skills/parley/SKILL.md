@@ -63,7 +63,7 @@ When you answer, refer to moments as "#3 (0:10)", so the person can find them on
 2. Read the transcript lines next to it. Speech recognition mishears names and code terms, so trust the screen when the two disagree.
 3. Open `frames/frame-NN.png` for any keyframe you need at full size (`frame-03.png` is #3). When `<source>` has `cropped_to`, the uncropped screens are in `frames-full/`.
 
-The person can pause a recording (Esc) and resume it. Paused time is cut out of the video, the audio, the transcript and every time in the bundle, so times run on without a gap. A sudden change between two keyframes can be a pause.
+The person can pause a recording (Esc) and resume it (the record shortcut); a second Esc while paused cancels it. Paused time is cut out of the video, the audio, the transcript and every time in the bundle, so times run on without a gap. A sudden change between two keyframes can be a pause.
 
 What the drawings mean:
 

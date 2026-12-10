@@ -153,6 +153,38 @@ pub fn pill_origin(screen: &Screen, width: f64, panel_y: f64) -> [f64; 2] {
     ]
 }
 
+/// The bar's panel, in points: its width, its top at the top position, and how far down it
+/// the capsule reaches and how far above the Dock that lowest edge stays at the bottom position.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BarPanel {
+    pub width: f64,
+    pub top: f64,
+    pub reach: f64,
+    pub gap: f64,
+}
+
+/// Where the bar's panel goes on `screen` (top-left, global points). At the top: as
+/// `pill_origin`. At the bottom: centred on the visible frame, with the capsule's lowest edge
+/// (`reach` down the panel) `gap` above the visible frame's bottom, so it clears the Dock. The
+/// rest of the panel below that is transparent and lets clicks through.
+pub fn bar_origin(
+    screen: &Screen,
+    position: crate::native::pill::BarPosition,
+    panel: BarPanel,
+) -> [f64; 2] {
+    use crate::native::pill::BarPosition;
+    match position {
+        BarPosition::Top => pill_origin(screen, panel.width, panel.top),
+        BarPosition::Bottom => {
+            let [vx, vy, vw, vh] = screen.visible;
+            [
+                vx + ((vw - panel.width) / 2.0).round(),
+                vy + vh - panel.gap - panel.reach,
+            ]
+        }
+    }
+}
+
 /// The GPUI pill window's rect on `screen` (Windows, global pixels): `w`×`h` points at the
 /// screen's scale, placed as `pill_origin` places the capsule (below a taskbar on top).
 #[allow(dead_code)]
@@ -426,6 +458,56 @@ mod tests {
             ..screen(4, [0.0, 0.0, 1512.0, 982.0], 2.0)
         };
         assert_eq!(pill_origin(&tall, 640.0, 34.0)[1], 42.0);
+    }
+
+    #[test]
+    fn the_bar_sits_above_the_dock_on_the_screen_of_the_recording() {
+        use crate::native::pill::BarPosition;
+        let panel = BarPanel {
+            width: 720.0,
+            top: 34.0,
+            reach: 62.0,
+            gap: 12.0,
+        };
+        // The laptop with a 37 pt menu bar and a 70 pt Dock at the bottom: the visible frame
+        // ends at 1047, so the capsule's lowest edge is at 1035 and the panel's top at 973.
+        let laptop = Screen {
+            visible: [0.0, 37.0, 1728.0, 1010.0],
+            safe_top: 32.0,
+            ..screen(1, LAPTOP, 2.0)
+        };
+        assert_eq!(
+            bar_origin(&laptop, BarPosition::Bottom, panel),
+            [504.0, 973.0]
+        );
+        // A second screen left of the laptop, with no Dock: centred on that screen, 12 pt
+        // above its own bottom edge (1117), not the laptop's.
+        let left = Screen {
+            visible: [-1920.0, 61.0, 1920.0, 1056.0],
+            ..screen(2, [-1920.0, 37.0, 1920.0, 1080.0], 1.0)
+        };
+        assert_eq!(
+            bar_origin(&left, BarPosition::Bottom, panel),
+            [-1320.0, 1043.0]
+        );
+        // The Dock on the left of the laptop: centred in the space beside it.
+        let side_dock = Screen {
+            visible: [80.0, 37.0, 1648.0, 1080.0],
+            ..screen(1, LAPTOP, 2.0)
+        };
+        assert_eq!(
+            bar_origin(&side_dock, BarPosition::Bottom, panel),
+            [544.0, 1043.0]
+        );
+        // The live words' row reserves its room: the capsule's top moves up by the row.
+        let words = BarPanel {
+            reach: 105.0,
+            ..panel
+        };
+        assert_eq!(bar_origin(&laptop, BarPosition::Bottom, words)[1], 930.0);
+        // The top position is where the capsule sat before.
+        assert_eq!(bar_origin(&laptop, BarPosition::Top, panel), [504.0, 34.0]);
+        assert_eq!(bar_origin(&left, BarPosition::Top, panel), [-1320.0, 71.0]);
     }
 
     #[test]

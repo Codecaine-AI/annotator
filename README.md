@@ -212,7 +212,7 @@ Settings › Shortcuts has four rows:
 | Record | `⌥⇧S` | Any combination. Press it again to finish. |
 | Draw | `⇧` | One modifier: ⇧, ⌥, ⌃ or ⌘. |
 | Undo stroke | `⌘Z` | Any combination. Works only while you record. |
-| Cancel recording | `Esc` | Esc or F1 to F12. One press pauses or resumes, two cancel. |
+| Cancel recording | `Esc` | Esc or F1 to F12. The first press pauses, the next cancels. |
 
 To change Record or Undo, click its keys and press the new combination; `Esc` cancels. Record
 needs ⌘, ⌥ or ⌃ (a function key can stand alone). Parley turns down ⌘ with one key,
@@ -224,7 +224,7 @@ saved as `"shortcuts"` in `~/.config/parley/config.json`, and a change works on 
 ![Settings › Shortcuts pane mockup](design/mockups/images/20-shortcuts.png)
 
 *Settings › Shortcuts with its five rows (approved design mockup). The app's Cancel recording caption
-now reads "Press once to pause or resume. Press twice to cancel."*
+now reads "Press once to pause. Press again to cancel."*
 
 **Microphone** lists the connected inputs, with System default first, which follows whatever macOS
 uses as it changes. The list updates as devices are plugged in or out. A chosen device is saved by
@@ -269,12 +269,17 @@ Preview every pane, dark and light, with the recorder listening and a combinatio
 - **`⇧`-click**: Drop a numbered pin where you click (a press that moves under 12 pt and lets go within 1 s). It shows on screen as a red circle, 22 pt across, with the pin's number in white (1, 2, 3 in the order you drop them): whole for 2 s, then it fades out over 0.5 s. The recorded video never shows it, and the same numbered circle lands on the keyframes, the contact sheet and exported videos. Every `⇧`-click drops a pin, also after you've drawn in the same `⇧` hold: the line stays and ends at the pin. Keep `⇧` down and click more places to drop more pins, with the lines between them; let go of `⇧` between clicks for pins alone
 - **`⇧`-drag**: Mark a region with a red box in a Mac screen recording. Hold `⇧`, press, drag at least 12 pt across and 12 pt down, and let go. A quick flick under 24 pt that lets go within 1 s is still a pin. The box needs Accessibility, so the key tap can keep the press from the app. The box shows its outline while you drag and lands on the keyframes and the contact sheet as a mark of its own. The app under the pointer never gets the press. With `"blockDrawClicks": false`, or in the iPhone mirror, the same drag is ink
 - **`⌘Z`**: Undo the last stroke
-- **`Esc`**: Close the picker. While recording, one press pauses and the next resumes; two presses within 400 ms cancel the capture. Esc still reaches the app under the pointer. Paused time is cut out of the video, the audio, the transcript and every timeline at finish
-- **Finish while paused**: `⌥⇧S` or Finish ends a paused recording as usual
+- **`Esc`**: Close the picker. While recording, the first press pauses; the next press, however long after, cancels the capture. Esc still reaches the app under the pointer. Paused time is cut out of the video, the audio, the transcript and every timeline at finish
+- **`⌥⇧S` while paused**: resumes the recording. While it records, `⌥⇧S` finishes it
+- **Finish while paused**: the Finish button ends a paused recording as usual
 
-While recording, the capsule shows each control's key: Pause or Resume `esc`, Cancel `esc esc`, and
-Finish `⌥⇧S`, with the keys from Settings › Shortcuts. While paused, the dot dims, the timer stops,
-and the waveform and words leave.
+The recording bar sits at the bottom of the screen in use, centred above the Dock. Set
+`"barPosition": "top"` in `~/.config/parley/config.json` to put it below the menu bar instead
+(`"bottom"` is the default). The bar names the mode that runs ("Annotate") beside the timer.
+
+While recording, the bar shows the key of each control that works now: Pause `esc` and Finish
+`⌥⇧S`. While paused: Resume `⌥⇧S` and Cancel `esc`. The keys come from Settings › Shortcuts.
+While paused, the dot dims, the timer stops, and the waveform and words leave.
 
 ![Capsule keys mockup](design/mockups/images/25-capsule-keys.png)
 
