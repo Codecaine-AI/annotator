@@ -255,7 +255,10 @@ pub fn deliver<O: Outside>(
         delivery,
     };
     let queued = match queue::enqueue(queue_dir, &dictation) {
-        Ok(path) => Some(path),
+        Ok(path) => {
+            crate::shared::hub::nudge();
+            Some(path)
+        }
         Err(error) => {
             parley_log(format!("Dictate: not queued: {error}"));
             None

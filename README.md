@@ -448,8 +448,33 @@ then Processing while the words are made, and a red message when they could not 
   and those words are not kept. With no field in focus the words are left on the clipboard.
 - Each dictation is kept as a JSON file (mode 0600) in
   `~/Library/Application Support/parley/dictations/` (`parley-dev` in Parley Dev), where it
-  waits for the Hub.
+  waits for the Hub (see Work trail to the Hub).
 - The key needs Accessibility: the key event tap that sees Esc sees it too.
+
+## Work trail to the Hub
+
+Parley sends each dictation, each finished annotation and each app shot to the Hub, the
+server in `server/` that runs on services-01. The Hub stores them, and its viewer lists all
+three kinds.
+
+- Each record goes from the copy Parley keeps anyway: the dictation queue, the app shot cache
+  and the captures folder. A dictation leaves the queue once the Hub has it. An app shot or an
+  annotation is marked as sent in `~/Library/Application Support/parley/hub/` (`parley-dev` in
+  Parley Dev).
+- Each record carries the id Parley gave it, so a post that goes twice makes one record.
+- An annotation goes once its bundle is finished (no transcript or recovery still to come),
+  with its transcript, marks, summary, contact sheet, frames, audio and video. A bundle over
+  300 MB goes without its video, then its audio. Annotations made before the first send stay
+  local.
+- While the Hub is away (asleep, the NAS window, no network), records wait. Parley tries again
+  after 1 minute, then waits twice as long each time, up to 30 minutes. A record the Hub
+  refuses is set aside in `hub/rejected/` and logged.
+- The address is `"hubUrl"` in Parley's config, else the addresses of the Transcriber Hub
+  client (`~/.config/transcriber-hub-client/config.json`). Parley Dev uses only its own
+  `hubUrl`. An https address is checked against that folder's `hub-cert.pem` and its key pin.
+  Plain http is taken only for this Mac (`cd server && bun dev`).
+- The device token is that folder's `token` (mode 600), or the file `"hubTokenFile"` names.
+  With no address or no token, or `"hubUrl": "off"`, nothing is sent and Parley runs as before.
 
 ## Sending captures of a dev site to its session
 
