@@ -12,7 +12,10 @@
 //!    withholds nothing.
 //! 5. `shot.json` and `window.png` go to the cache (`cache`), and the AppShotItem is posted
 //!    (`intake`).
-//! 6. T3 Code opens on the new intake thread (`intake::thread_link`).
+//! 6. T3 Code opens on the new intake thread (`intake::thread_link`). The outcome names that
+//!    thread (`Outcome::opened`) so the coordinator can start a dictation into its composer
+//!    (`shared::t3code`). A failed post, a link with no thread, a sensitive app and a browser's
+//!    own page name none: no dictation follows them.
 //!
 //! A press while one runs does nothing (`Press`): one press opens at most one link, and the
 //! server merges overlapping posts of the same window and selection into one Intake. A failed
@@ -35,6 +38,7 @@ use crate::shared::ax::walk::window_url;
 use crate::shared::log::parley_log;
 use crate::shared::privacy;
 use crate::shared::screen::FrontApp;
+use crate::shared::t3code::OpenedThread;
 
 use self::intake::{AppShotItem, Launched, PostFailed};
 
@@ -184,6 +188,8 @@ pub struct Outcome {
     pub failed: bool,
     /// The app shot's folder in the cache, when one was written.
     pub shot_dir: Option<PathBuf>,
+    /// The new intake thread T3 Code opened on, when a dictation may follow (`follows_up`).
+    pub opened: Option<OpenedThread>,
 }
 
 impl Outcome {
@@ -192,8 +198,18 @@ impl Outcome {
             message: message.into(),
             failed: true,
             shot_dir,
+            opened: None,
         }
     }
+}
+
+/// Whether a dictation may follow the app shot `shot`: not after a sensitive app or a browser's
+/// own page (a password manager's page), so the microphone never opens on the heels of one.
+pub fn follows_up(shot: &AppShot) -> bool {
+    !matches!(
+        shot.withheld.as_deref(),
+        Some("sensitive app" | "browser page")
+    )
 }
 
 /// What a press asks of the Mac, the server and T3 Code. `Live` is the real one.
@@ -295,6 +311,9 @@ pub fn run(outside: &dyn Outside, cache_root: &Path, now: SystemTime) -> Outcome
         parley_log(format!("Capture: T3 Code did not open: {error}"));
         return Outcome::failed("Sent to Intake, but T3 Code did not open", Some(dir));
     }
+    // Only a link to the thread itself: `t3code://app` opens whatever thread was open last.
+    let opened = (launched.environment_id.is_some() && follows_up(&shot))
+        .then_some(OpenedThread { link });
     Outcome {
         message: if launched.environment_id.is_some() {
             "Sent to Intake".into()
@@ -303,6 +322,7 @@ pub fn run(outside: &dyn Outside, cache_root: &Path, now: SystemTime) -> Outcome
         },
         failed: false,
         shot_dir: Some(dir),
+        opened,
     }
 }
 
@@ -563,6 +583,60 @@ mod tests {
             fake.asked.borrow().last().unwrap(),
             "open t3code://threads/env/thread_1"
         );
+        assert_eq!(
+            outcome.opened,
+            Some(OpenedThread {
+                link: "t3code://threads/env/thread_1".into()
+            }),
+            "a dictation may follow"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn privacy_no_dictation_follows_a_sensitive_app_a_browsers_own_page_or_a_failed_post() {
+        let root = temp("no-follow-up");
+        let fake = Fake::new("1Password", "com.1password.1password", browser_window());
+        let outcome = run(&fake, &root, now());
+        assert!(!outcome.failed, "the name alone is still sent");
+        assert_eq!(outcome.opened, None);
+
+        let mut fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
+        fake.tab = Some("chrome://password-manager/passwords".into());
+        let outcome = run(&fake, &root, now() + Duration::from_millis(1));
+        assert_eq!(outcome.opened, None);
+
+        let mut fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
+        fake.post = Err(PostFailed::NotLaunched {
+            intake_id: "int_1".into(),
+            error: "T3 Code is not running".into(),
+        });
+        let outcome = run(&fake, &root, now() + Duration::from_millis(2));
+        assert!(outcome.failed);
+        assert_eq!(outcome.opened, None);
+
+        // A launch that names no environment opens the app, not the thread: no dictation.
+        let mut fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
+        fake.post = Ok(Launched {
+            intake_id: "int_1".into(),
+            thread_id: "thread_1".into(),
+            environment_id: None,
+        });
+        let outcome = run(&fake, &root, now() + Duration::from_millis(3));
+        assert!(!outcome.failed);
+        assert_eq!(outcome.opened, None);
+
+        // A window with no proven window is no privacy withhold: a dictation may follow.
+        let fake = Fake::new(
+            "Finder",
+            "com.apple.finder",
+            WindowRead {
+                window: None,
+                ..browser_window()
+            },
+        );
+        let outcome = run(&fake, &root, now() + Duration::from_millis(4));
+        assert!(outcome.opened.is_some());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -649,6 +723,7 @@ mod tests {
             Some("/Users/kit/Deck v2.pdf")
         );
         assert!(!fake.asked.borrow().iter().any(|a| a.starts_with("open")));
+        assert_eq!(outcome.opened, None, "a failed post starts no dictation");
         let _ = std::fs::remove_dir_all(&root);
     }
 
