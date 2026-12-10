@@ -1,42 +1,21 @@
 //! What's under a click or a mark, from the Accessibility tree (app state, `handoff::app_state`):
 //! the element's role, label, identifier and the document its window shows. Lookups run on one
 //! background thread with a short messaging timeout, so a hung app never holds up input. What
-//! may be read and kept is `crate::privacy`'s to say: a value only for static text, an input's
+//! may be read and kept is `crate::shared::privacy`'s to say: a value only for static text, an input's
 //! name and never its value or anything under it, nothing but the role in a password manager,
 //! and every string short and without a URL's query.
 
-use core_foundation::base::{CFType, CFTypeRef, TCFType};
-use core_foundation::string::{CFString, CFStringRef};
 use std::collections::HashMap;
-use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::model::{Place, PlaceSource};
-use crate::privacy::{ReadFailed, Tree};
-
-pub(crate) type AxElement = *const c_void;
-
-#[link(name = "ApplicationServices", kind = "framework")]
-unsafe extern "C" {
-    fn AXUIElementCreateSystemWide() -> AxElement;
-    pub(crate) fn AXUIElementCreateApplication(pid: i32) -> AxElement;
-    fn AXUIElementCopyElementAtPosition(
-        element: AxElement,
-        x: f32,
-        y: f32,
-        out: *mut AxElement,
-    ) -> i32;
-    pub(crate) fn AXUIElementCopyAttributeValue(
-        element: AxElement,
-        attribute: CFStringRef,
-        out: *mut CFTypeRef,
-    ) -> i32;
-    pub(crate) fn AXUIElementSetMessagingTimeout(element: AxElement, seconds: f32) -> i32;
-    fn AXUIElementGetPid(element: AxElement, pid: *mut i32) -> i32;
-    fn AXUIElementGetTypeID() -> usize;
-}
+use crate::shared::ax::tree::{
+    AXUIElementCopyElementAtPosition, AXUIElementCreateSystemWide, AXUIElementSetMessagingTimeout,
+    AXUIElementCreateApplication, AxElement, MacTree, Owned, pid_of,
+};
+use crate::shared::privacy::Tree;
 
 /// Longest label, identifier or file name kept.
 const MAX_CHARS: usize = 60;
@@ -99,7 +78,7 @@ impl Hit {
 
 /// One line, at most `MAX_CHARS`, URLs in it without their query (`privacy::clip`).
 pub fn clip(raw: &str) -> Option<String> {
-    crate::privacy::clip(raw, MAX_CHARS)
+    crate::shared::privacy::clip(raw, MAX_CHARS)
 }
 
 /// How many ancestors a lookup follows to reach the element's window.
@@ -129,151 +108,6 @@ fn is_control(role: &str) -> bool {
     )
 }
 
-/// Owns a CoreFoundation value returned under the create rule.
-pub(crate) struct Owned(pub(crate) CFTypeRef);
-
-impl Clone for Owned {
-    fn clone(&self) -> Self {
-        if !self.0.is_null() {
-            unsafe { core_foundation::base::CFRetain(self.0) };
-        }
-        Self(self.0)
-    }
-}
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            unsafe { core_foundation::base::CFRelease(self.0) };
-        }
-    }
-}
-
-pub(crate) fn attribute(element: AxElement, name: &'static str) -> Option<Owned> {
-    read_attribute(element, name).ok().flatten()
-}
-
-/// `attribute`, with `Err` for any answer but a value, `kAXErrorNoValue` and
-/// `kAXErrorAttributeUnsupported` (a timeout is `kAXErrorCannotComplete`).
-fn read_attribute(element: AxElement, name: &'static str) -> Result<Option<Owned>, ReadFailed> {
-    let key = CFString::from_static_string(name);
-    let mut out: CFTypeRef = std::ptr::null();
-    let status =
-        unsafe { AXUIElementCopyAttributeValue(element, key.as_concrete_TypeRef(), &raw mut out) };
-    match status {
-        0 => Ok((!out.is_null()).then_some(Owned(out))),
-        -25212 | -25205 => Ok(None),
-        _ => Err(ReadFailed),
-    }
-}
-
-fn string_attribute(element: AxElement, name: &'static str) -> Result<Option<String>, ReadFailed> {
-    Ok(read_attribute(element, name)?.and_then(|value| {
-        unsafe { CFType::wrap_under_get_rule(value.0) }
-            .downcast::<CFString>()
-            .map(|s| s.to_string())
-            .filter(|s| !s.trim().is_empty())
-    }))
-}
-
-fn element_attribute(element: AxElement, name: &'static str) -> Option<Owned> {
-    let value = attribute(element, name)?;
-    let is_element =
-        unsafe { core_foundation::base::CFGetTypeID(value.0) } == unsafe { AXUIElementGetTypeID() };
-    is_element.then_some(value)
-}
-
-/// The real Accessibility tree. Every element it hands out gives up on a message after
-/// `timeout_s`, so an app that hangs costs one timeout per read, never the caller's thread.
-pub(crate) struct MacTree {
-    pub timeout_s: f32,
-}
-
-impl MacTree {
-    /// `element` with this tree's timeout set, ready to be asked.
-    pub(crate) fn adopt(&self, element: Owned) -> Owned {
-        unsafe { AXUIElementSetMessagingTimeout(element.0, self.timeout_s) };
-        element
-    }
-}
-
-impl Tree for MacTree {
-    type Element = Owned;
-
-    fn string(&self, element: &Owned, attribute: &'static str) -> Option<String> {
-        string_attribute(element.0, attribute).ok().flatten()
-    }
-
-    fn try_string(
-        &self,
-        element: &Owned,
-        attribute: &'static str,
-    ) -> Result<Option<String>, ReadFailed> {
-        string_attribute(element.0, attribute)
-    }
-
-    fn url(&self, element: &Owned, name: &'static str) -> Option<String> {
-        use core_foundation::url::CFURL;
-        let value = attribute(element.0, name)?;
-        let value = unsafe { CFType::wrap_under_get_rule(value.0) };
-        if let Some(url) = value.downcast::<CFURL>() {
-            return Some(url.get_string().to_string()).filter(|s| !s.trim().is_empty());
-        }
-        value
-            .downcast::<CFString>()
-            .map(|s| s.to_string())
-            .filter(|s| !s.trim().is_empty())
-    }
-
-    fn element(&self, element: &Owned, attribute: &'static str) -> Option<Owned> {
-        element_attribute(element.0, attribute).map(|found| self.adopt(found))
-    }
-
-    fn boolean(&self, element: &Owned, name: &'static str) -> Option<bool> {
-        use core_foundation::boolean::CFBoolean;
-        let value = attribute(element.0, name)?;
-        unsafe { CFType::wrap_under_get_rule(value.0) }
-            .downcast::<CFBoolean>()
-            .map(bool::from)
-    }
-
-    fn children(&self, element: &Owned) -> Vec<Owned> {
-        self.elements(element, "AXChildren")
-    }
-
-    fn key(&self, element: &Owned) -> u64 {
-        unsafe { core_foundation::base::CFHash(element.0) as u64 }
-    }
-}
-
-impl MacTree {
-    /// The elements of a list attribute (`AXChildren`, `AXWindows`).
-    pub(crate) fn elements(&self, element: &Owned, name: &'static str) -> Vec<Owned> {
-        use core_foundation::array::{CFArray, CFArrayRef};
-        let Some(value) = attribute(element.0, name) else {
-            return Vec::new();
-        };
-        if unsafe { core_foundation::base::CFGetTypeID(value.0) } != CFArray::<CFType>::type_id() {
-            return Vec::new();
-        }
-        let array: CFArray<CFType> = unsafe { CFArray::wrap_under_get_rule(value.0 as CFArrayRef) };
-        let element_type = unsafe { AXUIElementGetTypeID() };
-        array
-            .iter()
-            .filter(|child| child.type_of() == element_type)
-            .map(|child| {
-                let child = child.as_CFTypeRef();
-                unsafe { core_foundation::base::CFRetain(child) };
-                self.adopt(Owned(child))
-            })
-            .collect()
-    }
-}
-
-pub(crate) fn pid_of(element: AxElement) -> Option<i32> {
-    let mut pid = 0;
-    (unsafe { AXUIElementGetPid(element, &raw mut pid) } == 0).then_some(pid)
-}
 
 fn element_at(root: AxElement, x: f64, y: f64) -> Option<Owned> {
     let mut out: AxElement = std::ptr::null();
@@ -376,7 +210,7 @@ pub(crate) fn lookup_point<T: Tree>(
     }
 }
 
-/// What `element` is, as it may be kept (`crate::privacy`). `bundle_id` is its app's. `over`
+/// What `element` is, as it may be kept (`crate::shared::privacy`). `bundle_id` is its app's. `over`
 /// says the lookup's time is up: it then returns what it has.
 ///
 /// It first reads the roles from the element up to its window. An input on that path is what
@@ -413,7 +247,7 @@ fn look<T: Tree>(
         }
         let role = tree.try_string(&at, "AXRole");
         let subrole = tree.try_string(&at, "AXSubrole");
-        unsure |= crate::privacy::unsure_secure(&role, &subrole);
+        unsure |= crate::shared::privacy::unsure_secure(&role, &subrole);
         let (role, subrole) = (role.ok().flatten(), subrole.ok().flatten());
         let (role, subrole) = (role.unwrap_or_default(), subrole.unwrap_or_default());
         let top = matches!(role.as_str(), "AXWindow" | "AXApplication");
@@ -426,19 +260,19 @@ fn look<T: Tree>(
         }
     }
     let role_only = |role: &str| Hit {
-        role: crate::appshot::role_name(role),
+        role: crate::shared::ax::walk::role_name(role),
         ..Hit::default()
     };
     let (_, first_role, _) = chain.first()?;
     let bare = first_role == "AXWebArea";
-    if crate::privacy::is_sensitive_app(bundle_id) || !complete {
+    if crate::shared::privacy::is_sensitive_app(bundle_id) || !complete {
         return Some((role_only(first_role), bare));
     }
     let roles: Vec<(String, String)> = chain
         .iter()
         .map(|(_, role, subrole)| (role.clone(), subrole.clone()))
         .collect();
-    let input = crate::privacy::input_over(&roles);
+    let input = crate::shared::privacy::input_over(&roles);
     let index = match input {
         Some(input) => input,
         // A button's text or icon names the button.
@@ -448,14 +282,14 @@ fn look<T: Tree>(
         None => 0,
     };
     let (element, role, subrole) = &chain[index];
-    let Some((node, _)) = crate::privacy::read(tree, element, role, subrole, over) else {
+    let Some((node, _)) = crate::shared::privacy::read(tree, element, role, subrole, over) else {
         return Some((role_only(role), bare));
     };
     let mut hit = Hit {
         role: tree
             .string(element, "AXRoleDescription")
             .and_then(|s| clip(&s))
-            .unwrap_or_else(|| crate::appshot::role_name(role)),
+            .unwrap_or_else(|| crate::shared::ax::walk::role_name(role)),
         ..Hit::default()
     };
     hit.label = node
@@ -472,7 +306,7 @@ fn look<T: Tree>(
         hit.identifier = node
             .identifier
             .or_else(|| tree.string(element, "AXDOMIdentifier"))
-            .and_then(|s| crate::privacy::text(&s));
+            .and_then(|s| crate::shared::privacy::text(&s));
     }
     if !over() {
         let window = match chain.last() {
@@ -485,8 +319,8 @@ fn look<T: Tree>(
             .and_then(|s| clip(&s));
     }
     // In or under an input the climb reads only place ids (`place_of`); a secure field gives
-    // none (`crate::privacy::gives_place`).
-    if places && !unsure && crate::privacy::gives_place(&roles) {
+    // none (`crate::shared::privacy::gives_place`).
+    if places && !unsure && crate::shared::privacy::gives_place(&roles) {
         hit.place = place_of(tree, &chain, bundle_id, over);
     }
     Some((hit, bare))
@@ -509,15 +343,15 @@ fn place_kind(id: &str) -> Option<&str> {
 
 /// Whether `id` is an exact place id: it has the `kind:` form (`place_kind`), its value is not
 /// empty, it has at most `MAX_CHARS` characters, and the privacy policy changes none of it
-/// (`crate::privacy::text` gives it back equal). An exact id is stored as it is, never cut or
+/// (`crate::shared::privacy::text` gives it back equal). An exact id is stored as it is, never cut or
 /// cleaned, so 2 kept ids are equal only when the ids are.
 pub fn is_place_id(id: &str) -> bool {
     place_kind(id).is_some()
         && id
             .split_once(':')
             .is_some_and(|(_, value)| !value.is_empty())
-        && id.chars().count() <= crate::privacy::MAX_CHARS
-        && crate::privacy::text(id).as_deref() == Some(id)
+        && id.chars().count() <= crate::shared::privacy::MAX_CHARS
+        && crate::shared::privacy::text(id).as_deref() == Some(id)
 }
 
 /// The place of the element first in `chain` (the element, then each parent up to its window):
@@ -539,7 +373,7 @@ fn place_of<T: Tree>(
     over: &dyn Fn() -> bool,
 ) -> Option<Place> {
     let mut place = Place {
-        app: bundle_id.and_then(crate::privacy::text),
+        app: bundle_id.and_then(crate::shared::privacy::text),
         ..Place::default()
     };
     let mut holder = None;
@@ -579,11 +413,11 @@ fn place_of<T: Tree>(
     if let Some((web, _, _)) = web.filter(|_| !over()) {
         place.route = tree
             .url(web, "AXURL")
-            .filter(|url| !crate::privacy::is_internal_url(url))
-            .and_then(|url| crate::privacy::CleanUrl::new(&url));
+            .filter(|url| !crate::shared::privacy::is_internal_url(url))
+            .and_then(|url| crate::shared::privacy::CleanUrl::new(&url));
     }
     if let Some(holder) = holder.filter(|_| !over()) {
-        place.selected = crate::privacy::selected(tree, holder);
+        place.selected = crate::shared::privacy::selected(tree, holder);
     }
     place.source = if place.id.is_some() {
         PlaceSource::Accessibility
@@ -962,7 +796,7 @@ pub fn stroke_probe_points(
 mod tests {
     use super::*;
     use crate::model::*;
-    use crate::privacy::fake::FakeTree;
+    use crate::shared::privacy::fake::FakeTree;
 
     #[test]
     fn labels_are_one_short_line_and_name_the_element() {
@@ -1135,7 +969,7 @@ mod tests {
     #[test]
     fn privacy_a_lookup_in_a_password_manager_keeps_only_the_role() {
         let page = page();
-        for id in crate::privacy::SENSITIVE_APPS {
+        for id in crate::shared::privacy::SENSITIVE_APPS {
             let hit = lookup(&page.tree, page.paragraph, Some(id), &never).unwrap();
             assert_eq!(
                 hit,
@@ -1595,7 +1429,7 @@ mod tests {
     #[test]
     fn privacy_a_sensitive_app_gives_no_place() {
         let (docs, editor) = (docs(), editor());
-        for id in crate::privacy::SENSITIVE_APPS {
+        for id in crate::shared::privacy::SENSITIVE_APPS {
             assert_eq!(place_at(&docs.tree, docs.text, Some(id)), None);
             assert_eq!(place_at(&editor.tree, editor.text, Some(id)), None);
         }
@@ -1754,7 +1588,7 @@ mod tests {
                     "{read:?}"
                 );
             }
-            at = crate::privacy::Tree::element(tree, &e, "AXParent");
+            at = crate::shared::privacy::Tree::element(tree, &e, "AXParent");
         }
     }
 
@@ -1970,7 +1804,7 @@ mod tests {
     #[test]
     fn privacy_a_retry_that_hits_a_password_manager_gives_nothing() {
         let docs = docs();
-        let manager = Some(crate::privacy::SENSITIVE_APPS[0]);
+        let manager = Some(crate::shared::privacy::SENSITIVE_APPS[0]);
         // The retry reads what is under the point now, with the rules of the app it hit.
         let hit = lookup_point(
             &docs.tree,
@@ -2324,7 +2158,7 @@ mod tests {
         let mut strokes = pin_and_mark();
         apply(&hits, &mut events, &mut strokes);
         // Exactly the keys a capture stored before places.
-        let web = crate::appshot::role_name("AXWebArea");
+        let web = crate::shared::ax::walk::role_name("AXWebArea");
         assert_eq!(
             serde_json::to_value(&events[0]).unwrap(),
             serde_json::json!({"kind": "click", "t": 100, "x": 0.1_f32, "y": 0.1_f32, "role": web})
@@ -2392,7 +2226,7 @@ mod tests {
             docs.tree.fail(at, attribute);
             place_at(&docs.tree, docs.text, Some(APP))
         };
-        let intro = |d: &Docs| crate::privacy::Tree::element(&d.tree, &d.text, "AXParent").unwrap();
+        let intro = |d: &Docs| crate::shared::privacy::Tree::element(&d.tree, &d.text, "AXParent").unwrap();
         // The text's block id can't be read: `block:outer` would be a guess.
         assert_eq!(failed(intro, "AXDOMIdentifier"), None);
         assert_eq!(failed(|d| d.text, "AXRole"), None);

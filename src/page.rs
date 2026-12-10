@@ -4,7 +4,7 @@
 //! tab; when a capture finishes, `apply` names its clicks and strokes from them and adds the rest
 //! as app events. Pages never send request bodies, headers, cookies, query strings or what was
 //! typed into a field; every string is cut short again here and loses any URL's query and
-//! fragment (`crate::privacy`), and a field's text is dropped again here (`sanitize`).
+//! fragment (`crate::shared::privacy`), and a field's text is dropped again here (`sanitize`).
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -106,7 +106,7 @@ pub struct Post {
 
 /// One line of at most `max` characters, URLs in it without their query (`privacy::clip`).
 fn clip(raw: &str, max: usize) -> Option<String> {
-    crate::privacy::clip(raw, max)
+    crate::shared::privacy::clip(raw, max)
 }
 
 fn clip_opt(value: Option<String>, max: usize) -> Option<String> {
@@ -139,7 +139,7 @@ fn sanitize(event: Event, now: u64) -> Option<Event> {
                 .any(|name| tag.eq_ignore_ascii_case(name));
         Target {
             tag,
-            id: clip_opt(t.id, crate::privacy::MAX_CHARS),
+            id: clip_opt(t.id, crate::shared::privacy::MAX_CHARS),
             cls: clip_opt(t.cls, MAX_TEXT),
             text: clip_opt(t.text.filter(|_| !field), MAX_TEXT),
             field,

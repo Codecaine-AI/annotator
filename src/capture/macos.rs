@@ -14,7 +14,7 @@ use screencapturekit::recording_output::{
     SCRecordingOutput, SCRecordingOutputCodec, SCRecordingOutputConfiguration,
     SCRecordingOutputFileType,
 };
-use screencapturekit::screenshot_manager::{CGImageExt, SCScreenshotManager};
+use screencapturekit::screenshot_manager::SCScreenshotManager;
 
 use super::{
     CANDIDATE_EDGE, CANDIDATE_EDGE_NO_VIDEO, CARBON_CMD_KEY, CARBON_CONTROL_KEY, CARBON_OPTION_KEY,
@@ -23,6 +23,7 @@ use super::{
     hotkey_combos, pick_display, poll_clicks, parley_log, track_shift_ink,
 };
 use crate::model::{CaptureMode, InteractionEvent, RgbaFrame, TargetInfo};
+use crate::shared::hotkeys::{self, HotkeyKind};
 
 /// Recordings may hold up to twice a frame's size in points (Retina pixels).
 pub const MAX_CAPTURE_SCALE: f64 = 2.0;
@@ -33,10 +34,6 @@ pub(super) const KEY_SOURCE: &str = "the key tap";
 pub(super) const NO_KEY_SOURCE: &str =
     "nowhere (Accessibility off; the record shortcut still works)";
 
-/// `~/Library/Logs/Parley` (`Parley Dev` in Parley Dev).
-pub fn log_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|home| crate::app_identity::Variant::current().log_dir(&home))
-}
 
 pub fn main_display_id() -> u32 {
     unsafe { CGMainDisplayID() }
@@ -116,60 +113,11 @@ const FLAG_COMMAND: u64 = 1 << 20;
 /// The S key on the ANSI layout (`kVK_ANSI_S`).
 pub const KEY_S: u16 = 1;
 pub const KEY_Z: u16 = 6;
-
-// Carbon HIToolbox global hotkey constants (requires zero TCC permissions).
-const K_EVENT_CLASS_KEYBOARD: u32 = u32::from_be_bytes(*b"keyb");
-const K_EVENT_HOT_KEY_PRESSED: u32 = 5;
-const K_EVENT_PARAM_DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
-const TYPE_EVENT_HOT_KEY_ID: u32 = u32::from_be_bytes(*b"hkid");
-const HOTKEY_SIG: u32 = u32::from_be_bytes(*b"SCRW");
-const HOTKEY_ID_TOGGLE: u32 = 1;
-const HOTKEY_ID_ALT1: u32 = 3;
-
-#[repr(C, packed(2))]
-#[derive(Clone, Copy)]
-struct EventTypeSpec {
-    event_class: u32,
-    event_kind: u32,
-}
-
-#[repr(C, packed(2))]
-#[derive(Clone, Copy)]
-struct EventHotKeyID {
-    signature: u32,
-    id: u32,
-}
+/// The C key on the ANSI layout (`kVK_ANSI_C`).
+pub const KEY_C: u16 = 8;
 
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
-    fn GetApplicationEventTarget() -> *mut c_void;
-    fn GetEventDispatcherTarget() -> *mut c_void;
-    fn InstallEventHandler(
-        target: *mut c_void,
-        handler: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32,
-        num_types: usize,
-        list: *const EventTypeSpec,
-        user_data: *mut c_void,
-        out_ref: *mut *mut c_void,
-    ) -> i32;
-    fn RegisterEventHotKey(
-        hot_key_code: u32,
-        hot_key_modifiers: u32,
-        hot_key_id: EventHotKeyID,
-        target: *mut c_void,
-        options: u32,
-        out_ref: *mut *mut c_void,
-    ) -> i32;
-    fn UnregisterEventHotKey(hot_key: *mut c_void) -> i32;
-    fn GetEventParameter(
-        event: *mut c_void,
-        name: u32,
-        desired_type: u32,
-        actual_type: *mut u32,
-        buffer_size: usize,
-        actual_size: *mut usize,
-        data: *mut c_void,
-    ) -> i32;
     fn TISCopyCurrentKeyboardLayoutInputSource() -> *const c_void;
     fn TISCopyCurrentASCIICapableKeyboardLayoutInputSource() -> *const c_void;
     static kTISPropertyUnicodeKeyLayoutData: *const c_void;
@@ -364,171 +312,32 @@ pub fn layout_z_keycode() -> u16 {
     key_code_for_char('z').unwrap_or(KEY_Z)
 }
 
-/// The registered Carbon hotkeys, so a change can replace all of them.
-struct CarbonHotKeyState {
-    refs: Vec<usize>,
-}
-
-static CARBON_HOTKEYS: std::sync::OnceLock<Mutex<CarbonHotKeyState>> = std::sync::OnceLock::new();
-
-unsafe extern "C" fn carbon_hotkey_handler(
-    _next_handler: *mut c_void,
-    event: *mut c_void,
-    user_data: *mut c_void,
-) -> i32 {
-    parley_log(format!(
-        "carbon_hotkey_handler entered: event={event:p} user_data={user_data:p}"
-    ));
-    if event.is_null() || user_data.is_null() {
-        return -1;
-    }
-    let mut hotkey_id = EventHotKeyID {
-        signature: 0,
-        id: 0,
-    };
-    let status = unsafe {
-        GetEventParameter(
-            event,
-            K_EVENT_PARAM_DIRECT_OBJECT,
-            TYPE_EVENT_HOT_KEY_ID,
-            ptr::null_mut(),
-            std::mem::size_of::<EventHotKeyID>(),
-            ptr::null_mut(),
-            (&raw mut hotkey_id).cast(),
-        )
-    };
-    let sig = hotkey_id.signature;
-    let id = hotkey_id.id;
-    parley_log(format!(
-        "carbon_hotkey_handler GetEventParameter status={status} sig={sig:#x} id={id}"
-    ));
-    if status == 0 && sig == HOTKEY_SIG {
-        let telemetry = unsafe { &*user_data.cast::<SharedCaptureTelemetry>() };
-        // Every registered hotkey is the record shortcut or one of its aliases.
-        telemetry.emit_capture_shortcut();
-    }
-    0
-}
-
-/// Installs Carbon `RegisterEventHotKey` on both `GetEventDispatcherTarget()` and
-/// `GetApplicationEventTarget()`. Works system-wide across all apps with zero TCC permissions.
+/// Installs the Carbon hotkeys (`shared::hotkeys`): Record's chord, whose press goes to the
+/// capture telemetry, and Capture's (`settings::Shortcuts::capture`). Works system-wide across
+/// all apps with zero TCC permissions.
 pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     let _ = init_keyboard_layout_map();
-    let s_code = u32::from(layout_s_keycode());
-    let state_mutex = CARBON_HOTKEYS.get_or_init(|| {
-        let spec = EventTypeSpec {
-            event_class: K_EVENT_CLASS_KEYBOARD,
-            event_kind: K_EVENT_HOT_KEY_PRESSED,
-        };
-        let user_data = Arc::into_raw(Arc::clone(telemetry))
-            .cast_mut()
-            .cast::<c_void>();
-        unsafe {
-            let mut handler_ref: *mut c_void = ptr::null_mut();
-            let dispatcher = GetEventDispatcherTarget();
-            let app_target = GetApplicationEventTarget();
-            parley_log(format!(
-                "install_global_hotkeys: dispatcher={dispatcher:p} app_target={app_target:p} s_code={s_code}"
-            ));
-            if !dispatcher.is_null() {
-                let rc = InstallEventHandler(
-                    dispatcher,
-                    carbon_hotkey_handler,
-                    1,
-                    &raw const spec,
-                    user_data,
-                    &raw mut handler_ref,
-                );
-                parley_log(format!(
-                    "InstallEventHandler(dispatcher) -> rc={rc} handler_ref={handler_ref:p}"
-                ));
-            }
-            if !app_target.is_null() && app_target != dispatcher {
-                let mut app_handler_ref: *mut c_void = ptr::null_mut();
-                let rc = InstallEventHandler(
-                    app_target,
-                    carbon_hotkey_handler,
-                    1,
-                    &raw const spec,
-                    user_data,
-                    &raw mut app_handler_ref,
-                );
-                parley_log(format!(
-                    "InstallEventHandler(app_target) -> rc={rc} handler_ref={app_handler_ref:p}"
-                ));
-            }
-        }
-        Mutex::new(CarbonHotKeyState { refs: Vec::new() })
-    });
-    if register_shortcuts(state_mutex, &telemetry.trigger()).is_err() {
+    let record = Arc::clone(telemetry);
+    hotkeys::set_handler(HotkeyKind::Record, move || record.emit_capture_shortcut());
+    hotkeys::install();
+    let capture = crate::settings::Shortcuts::load().capture;
+    let _ = hotkeys::set_chords(
+        HotkeyKind::Capture,
+        hotkey_combos(ShortcutKind::Capture, &capture),
+    );
+    if register_record(&telemetry.trigger()).is_err() {
         parley_log("install_global_hotkeys: the record shortcut could not be registered");
     }
 }
 
-fn hotkey_target() -> *mut c_void {
-    unsafe {
-        let a = GetApplicationEventTarget();
-        if a.is_null() {
-            GetEventDispatcherTarget()
-        } else {
-            a
-        }
-    }
-}
-
-fn unregister_all(state: &mut CarbonHotKeyState) {
-    for r in state.refs.drain(..) {
-        unsafe { UnregisterEventHotKey(r as *mut c_void) };
-    }
-}
-
-/// Replaces every registered hotkey with `trigger`'s chord, if it has one. Fails when macOS
-/// refused its own combo (another app may hold it); its aliases are best effort.
-fn register_shortcuts(
-    state_mutex: &Mutex<CarbonHotKeyState>,
-    trigger: &Trigger,
-) -> Result<(), ShortcutKind> {
-    let mut state = state_mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    unregister_all(&mut state);
-    let Some(cfg) = trigger.chord() else {
-        return Ok(());
-    };
-    let target = hotkey_target();
-    let mut failed = None;
-    let kind = ShortcutKind::Record;
-    for (i, (code, mods)) in hotkey_combos(kind, cfg).into_iter().enumerate() {
-        let mut r: *mut c_void = ptr::null_mut();
-        let id = if i == 0 {
-            HOTKEY_ID_TOGGLE
-        } else {
-            HOTKEY_ID_ALT1 + i as u32
-        };
-        let rc = unsafe {
-            RegisterEventHotKey(
-                code,
-                mods,
-                EventHotKeyID {
-                    signature: HOTKEY_SIG,
-                    id,
-                },
-                target,
-                0,
-                &raw mut r,
-            )
-        };
-        parley_log(format!(
-            "RegisterEventHotKey({kind:?} {}, code={code}, mods={mods}) -> rc={rc} ref={r:p}",
-            if i == 0 { cfg.label.as_str() } else { "alias" }
-        ));
-        if rc == 0 && !r.is_null() {
-            state.refs.push(r as usize);
-        } else if i == 0 && failed.is_none() {
-            failed = Some(kind);
-        }
-    }
-    failed.map_or(Ok(()), Err)
+/// Registers `trigger`'s chord as Record's, if it has one. Fails when macOS refused its own
+/// combo (another app may hold it); its aliases are best effort.
+fn register_record(trigger: &Trigger) -> Result<(), ShortcutKind> {
+    let combos = trigger
+        .chord()
+        .map(|cfg| hotkey_combos(ShortcutKind::Record, cfg))
+        .unwrap_or_default();
+    hotkeys::set_chords(HotkeyKind::Record, combos).map_err(|_| ShortcutKind::Record)
 }
 
 /// Sets what starts a Record and registers it. If macOS refuses it, the old one is put back and
@@ -538,11 +347,9 @@ pub fn set_shortcuts(
     trigger: Trigger,
 ) -> Result<(), ShortcutKind> {
     let old = telemetry.trigger();
-    if let Some(state) = CARBON_HOTKEYS.get()
-        && !telemetry.shortcuts_paused.load(Ordering::Acquire)
-        && let Err(kind) = register_shortcuts(state, &trigger)
-    {
-        let _ = register_shortcuts(state, &old);
+    // While Settings records a shortcut the registry keeps the chord and registers it on resume.
+    if let Err(kind) = register_record(&trigger) {
+        let _ = register_record(&old);
         return Err(kind);
     }
     *telemetry
@@ -558,18 +365,7 @@ pub fn pause_shortcuts(telemetry: &SharedCaptureTelemetry, paused: bool) {
     if telemetry.shortcuts_paused.swap(paused, Ordering::AcqRel) == paused {
         return;
     }
-    let Some(state) = CARBON_HOTKEYS.get() else {
-        return;
-    };
-    if paused {
-        unregister_all(
-            &mut state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-    } else {
-        let _ = register_shortcuts(state, &telemetry.trigger());
-    }
+    hotkeys::pause(paused);
 }
 
 /// The review window's own recorder: sets and saves the record shortcut.
@@ -1244,16 +1040,7 @@ fn capture_sck_frame(
     config: &SCStreamConfiguration,
     t_ms: u64,
 ) -> Option<RgbaFrame> {
-    let image = SCScreenshotManager::capture_image(filter, config).ok()?;
-    let width = u32::try_from(image.width()).ok()?;
-    let height = u32::try_from(image.height()).ok()?;
-    if width == 0 || height == 0 {
-        return None;
-    }
-    let rgba = image.rgba_data().ok()?;
-    if rgba.len() != (width as usize) * (height as usize) * 4 {
-        return None;
-    }
+    let (width, height, rgba) = crate::shared::screen::sck_rgba(filter, config)?;
     Some(RgbaFrame::new(t_ms, width, height, rgba))
 }
 

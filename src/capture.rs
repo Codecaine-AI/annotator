@@ -211,15 +211,23 @@ pub enum ShortcutKind {
     Record,
     /// Take back the last stroke while recording (⌘Z).
     Undo,
+    /// Capture: one app shot of the front window, posted to Intake (⌥⇧C, ⌃⌥C in Parley Dev).
+    /// A global hotkey like Record (`shared::hotkeys`). Stored as `shortcuts.capture`; the
+    /// Settings window does not show it yet.
+    Capture,
 }
 
 impl ShortcutKind {
+    /// The rows Settings › Shortcuts shows and checks against each other.
     pub const ALL: [Self; 2] = [Self::Record, Self::Undo];
+    /// Every shortcut the config stores.
+    pub const STORED: [Self; 3] = [Self::Record, Self::Undo, Self::Capture];
 
     pub fn default_config(self) -> ShortcutConfig {
         match self {
             Self::Record => ShortcutConfig::default_record(),
             Self::Undo => ShortcutConfig::default_undo(),
+            Self::Capture => ShortcutConfig::default_capture(),
         }
     }
 
@@ -228,6 +236,7 @@ impl ShortcutKind {
         match self {
             Self::Record => 's',
             Self::Undo => 'z',
+            Self::Capture => 'c',
         }
     }
 
@@ -235,14 +244,15 @@ impl ShortcutKind {
         match self {
             Self::Record => KEY_S,
             Self::Undo => KEY_Z,
+            Self::Capture => KEY_C,
         }
     }
 
-    /// The default's modifiers: the variant's for Record (`app_identity`), the system's undo
-    /// modifier (⌘) for Undo.
+    /// The default's modifiers: the variant's for Record and Capture (`app_identity`: ⌥⇧ in
+    /// the live app, ⌃⌥ in Parley Dev), the system's undo modifier (⌘) for Undo.
     fn default_modifiers_in(self, variant: Variant) -> u32 {
         match self {
-            Self::Record => variant.shortcut_modifiers(),
+            Self::Record | Self::Capture => variant.shortcut_modifiers(),
             Self::Undo => CARBON_CMD_KEY,
         }
     }
@@ -251,6 +261,7 @@ impl ShortcutKind {
         match self {
             Self::Record => "Record",
             Self::Undo => "Undo stroke",
+            Self::Capture => "Capture",
         }
     }
 }
@@ -301,6 +312,20 @@ impl ShortcutConfig {
         }
     }
 
+
+    /// ⌥⇧C, or ⌃⌥C in Parley Dev (`app_identity`).
+    pub fn default_capture() -> Self {
+        Self::default_capture_in(Variant::current())
+    }
+
+    pub(crate) fn default_capture_in(variant: Variant) -> Self {
+        let modifiers = ShortcutKind::Capture.default_modifiers_in(variant);
+        Self {
+            key_code: u32::from(key_code_for_char('c').unwrap_or(KEY_C)),
+            carbon_modifiers: modifiers,
+            label: shortcut_label(modifiers, "C"),
+        }
+    }
 
     /// ⌘Z (Ctrl+Z on Windows) in both variants.
     pub fn default_undo() -> Self {
@@ -366,30 +391,7 @@ pub fn system_paste_label() -> &'static str {
     "⌘V"
 }
 
-pub fn parley_log(msg: impl AsRef<str>) {
-    use std::io::Write;
-    let ts = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis();
-    let line = format!("[{ts}] {}\n", msg.as_ref());
-    eprint!("{line}");
-    // Tests log fixture failures on purpose; keep them out of the user's real log.
-    if cfg!(test) {
-        return;
-    }
-    let Some(dir) = log_dir() else {
-        return;
-    };
-    let _ = std::fs::create_dir_all(&dir);
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join("parley.log"))
-    {
-        let _ = f.write_all(line.as_bytes());
-    }
-}
+pub use crate::shared::log::parley_log;
 
 /// A shortcut label split into its modifiers and key: `⌥⇧S` → (`⌥⇧`, `S`), and on Windows
 /// `Alt+Shift+S` → (`Alt+Shift`, `S`).
@@ -611,7 +613,8 @@ pub(crate) fn hotkey_combos_in(
     if cfg.key_code != u32::from(kind.ansi_code()) {
         codes.push(u32::from(kind.ansi_code()));
     }
-    if kind == ShortcutKind::Undo {
+    // Undo and Capture have no aliases: only the layout's key and the ANSI one.
+    if matches!(kind, ShortcutKind::Undo | ShortcutKind::Capture) {
         return codes
             .into_iter()
             .map(|code| (code, cfg.carbon_modifiers))
@@ -660,7 +663,7 @@ fn undo_matches(packed: u64, keycode: u16, held: u32) -> bool {
 
 fn clean_label(input: &str) -> String {
     let squashed = input.split_whitespace().collect::<Vec<_>>().join(" ");
-    let squashed = crate::privacy::mask_keys(&squashed);
+    let squashed = crate::shared::privacy::mask_keys(&squashed);
     let trimmed = squashed.trim();
     if trimmed.chars().count() > 44 {
         let prefix: String = trimmed.chars().take(43).collect();
@@ -2764,10 +2767,10 @@ mod tests {
     fn dev_defaults_register_none_of_the_live_apps_keys() {
         let default_in = |variant: Variant, kind: ShortcutKind| {
             let modifiers = variant.shortcut_modifiers();
-            let key = if kind == ShortcutKind::Record {
-                "S"
-            } else {
-                "V"
+            let key = match kind {
+                ShortcutKind::Record => "S",
+                ShortcutKind::Capture => "C",
+                ShortcutKind::Undo => "V",
             };
             ShortcutConfig {
                 key_code: u32::from(kind.ansi_code()),
@@ -2775,7 +2778,7 @@ mod tests {
                 label: shortcut_label(modifiers, key),
             }
         };
-        for kind in ShortcutKind::ALL {
+        for kind in ShortcutKind::STORED {
             let live = hotkey_combos_in(Variant::Live, kind, &default_in(Variant::Live, kind));
             let dev = hotkey_combos_in(Variant::Dev, kind, &default_in(Variant::Dev, kind));
             assert_eq!(dev.len(), 1, "{kind:?}: no aliases in Dev");
@@ -2785,6 +2788,8 @@ mod tests {
             );
         }
         assert_eq!(default_in(Variant::Dev, ShortcutKind::Record).label, "⌃⌥S");
+        assert_eq!(ShortcutConfig::default_capture_in(Variant::Live).label, "⌥⇧C");
+        assert_eq!(ShortcutConfig::default_capture_in(Variant::Dev).label, "⌃⌥C");
     }
 
     #[test]

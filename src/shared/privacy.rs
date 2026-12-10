@@ -1,7 +1,7 @@
 //! What app state may keep. Every collector goes through here before it stores a string: the
 //! click and mark lookups (`crate::ax`), the window log and the capture's window title
 //! (`crate::windows`, `crate::capture`), dev-page events (`crate::page`) and app shots
-//! (`crate::appshot`).
+//! (`crate::appshot`), and Capture's app shot (`crate::features::capture`).
 //!
 //! The rules:
 //! - A value is kept only for static text. A text field, text area, combo box, search field or
@@ -21,6 +21,12 @@
 //!   (`gives_place`), nor does a path where a failed read hides whether it has one
 //!   (`unsure_secure`).
 //!
+//! - Popovers and AutoFill panels are not part of a window (`is_popover`): an outline skips
+//!   them, and Capture reads no selection in one.
+//! - Capture's selection (`AXSelectedText`) is left out in a text field, a search field and a
+//!   secure field, or under one (`selection_allowed`). What is kept goes through the key masks
+//!   and the URL rule line by line, and is cut at `SELECTION_MAX_CHARS` (`selection`).
+//!
 //! Text an app shows as static text (a code in a message, say) is kept: it is on the keyframe
 //! image too.
 
@@ -38,7 +44,17 @@ pub const SENSITIVE_APPS: [&str; 5] = [
 ];
 
 /// URL schemes of a browser's own pages (settings, history, saved passwords).
-const INTERNAL_URLS: [&str; 4] = ["chrome://", "edge://", "about:", "safari-resource:"];
+const INTERNAL_URLS: [&str; 9] = [
+    "chrome://",
+    "edge://",
+    "brave://",
+    "vivaldi://",
+    "chrome-extension://",
+    "arc://",
+    "safari-web-extension://",
+    "about:",
+    "safari-resource:",
+];
 
 /// A sensitive app gives no title, URL, tree, label, identifier or document.
 pub fn is_sensitive_app(bundle_id: Option<&str>) -> bool {
@@ -153,6 +169,10 @@ pub trait Tree {
     /// An element attribute (`AXParent`, `AXWindow`).
     fn element(&self, element: &Self::Element, attribute: &'static str) -> Option<Self::Element>;
     fn children(&self, element: &Self::Element) -> Vec<Self::Element>;
+    /// `children`, with `Err` when the read failed rather than found none.
+    fn try_children(&self, element: &Self::Element) -> Result<Vec<Self::Element>, ReadFailed> {
+        Ok(self.children(element))
+    }
     /// The same number for the same element, to walk each one once.
     fn key(&self, element: &Self::Element) -> u64;
 }
@@ -261,9 +281,14 @@ const SK_LABELS: [&str; 7] = [
 /// start or after a character that is not an ASCII letter or digit (for `sk-`, not `-` either).
 /// It is a list of shapes, not a secret scanner.
 pub fn mask_keys(text: &str) -> String {
+    mask_spans(text, &key_spans(text))
+}
+
+/// The byte ranges of `text` that hold a whole key of a listed shape, in order.
+fn key_spans(text: &str) -> Vec<std::ops::Range<usize>> {
     let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let (mut copied, mut at) = (0, 0);
+    let mut spans = Vec::new();
+    let mut at = 0;
     while at < bytes.len() {
         let before = at.checked_sub(1).map(|i| bytes[i]);
         let key = (bytes[at].is_ascii() && !before.is_some_and(|b| b.is_ascii_alphanumeric()))
@@ -271,16 +296,122 @@ pub fn mask_keys(text: &str) -> String {
             .flatten();
         match key {
             Some(len) => {
-                out.push_str(&text[copied..at]);
-                out.push_str(KEY_MARKER);
+                spans.push(at..at + len);
                 at += len;
-                copied = at;
             }
             None => at += 1,
         }
     }
+    spans
+}
+
+/// `text` with each of `spans` replaced by one `KEY_MARKER`. Spans that overlap or touch
+/// become one; each must start and end on a character boundary.
+fn mask_spans(text: &str, spans: &[std::ops::Range<usize>]) -> String {
+    let mut spans = spans.to_vec();
+    spans.sort_by_key(|span| span.start);
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut masked = false;
+    for span in spans {
+        if span.end <= copied {
+            continue;
+        }
+        if !masked || span.start > copied {
+            out.push_str(&text[copied..span.start]);
+            out.push_str(KEY_MARKER);
+            masked = true;
+        }
+        copied = span.end;
+    }
     out.push_str(&text[copied..]);
     out
+}
+
+/// How a key of a listed shape starts (`key_at`). A key that a line break wraps can have this
+/// split too, so it is matched in the text with the breaks taken out.
+const KEY_STARTS: [&str; 13] = [
+    "AKIA",
+    "ASIA",
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "xox",
+    "AIza",
+    "sk-",
+    "eyJ",
+    "-----BEGIN ",
+];
+
+/// How far past its start a wrapped key is looked for: longer than any listed shape but a PEM
+/// block.
+const WRAPPED_KEY_MAX: usize = 16 * 1024;
+
+/// `mask_keys` for text with line breaks: a key that line breaks wrap is masked too, each piece
+/// of it on its own line, as is a key inside one line. Keys are matched in a view of `text` with
+/// the breaks taken out, under these rules:
+///
+/// - A line's start is always a key's start boundary, whatever ends the line before it.
+/// - A break is always a key's end: a key that ends where a line ends is a key, even when the
+///   next line goes on with letters (`AKIA…` exactly 20 long, then a line that starts a word).
+/// - Each start is tried, also one inside a key found before, so a key at a line's end never
+///   hides one that starts the next line.
+/// - Of the ends a key can have (each break after it, or the end of its run), the longest wins.
+///   A key of no fixed length (`ghp_`, `sk-`, `xox`, `eyJ`) that ends a line so takes the next
+///   line's first word with it: more is masked, never less.
+fn mask_wrapped_keys(text: &str) -> String {
+    let mut view = String::with_capacity(text.len());
+    let mut origin = Vec::with_capacity(text.len());
+    // Where in `view` each line after the first starts.
+    let mut breaks: Vec<usize> = Vec::new();
+    for (at, ch) in text.char_indices() {
+        if ch == '\n' {
+            if breaks.last() != Some(&view.len()) {
+                breaks.push(view.len());
+            }
+            continue;
+        }
+        view.push(ch);
+        origin.extend((0..ch.len_utf8()).map(|i| at + i));
+    }
+    let bytes = view.as_bytes();
+    let mut spans = Vec::new();
+    for at in 0..bytes.len() {
+        if !bytes[at].is_ascii() {
+            continue;
+        }
+        let line_start = at == 0 || breaks.binary_search(&at).is_ok();
+        let before = (!line_start).then(|| bytes[at - 1]);
+        if before.is_some_and(|b| b.is_ascii_alphanumeric())
+            || !KEY_STARTS.iter().any(|start| view[at..].starts_with(start))
+        {
+            continue;
+        }
+        let after_hyphen = before == Some(b'-');
+        let first = breaks.partition_point(|&b| b <= at);
+        let len = breaks[first..]
+            .iter()
+            .copied()
+            .take_while(|&end| end - at <= WRAPPED_KEY_MAX)
+            .chain([bytes.len()])
+            .filter_map(|end| key_at(&view[at..end], after_hyphen))
+            .max();
+        let Some(len) = len else {
+            continue;
+        };
+        let (start, end) = (origin[at], origin[at + len - 1] + 1);
+        let mut from = start;
+        for (cut, _) in text[start..end].match_indices('\n') {
+            spans.push(from..start + cut);
+            from = start + cut + 1;
+        }
+        spans.push(from..end);
+    }
+    spans.retain(|span| !span.is_empty());
+    mask_spans(text, &spans)
 }
 
 /// How many bytes from `from` on pass `ok`.
@@ -384,8 +515,11 @@ fn bare_token(token: &str) -> String {
 }
 
 /// Whether the `?` or `#` between `before` and `after` starts a query or a fragment.
+/// A word with a masked key in it (`KEY_MARKER`) counts as an address too: the key may have been
+/// what made it read as one (`eyJ….x.y#rest`), and masking it must not keep what follows.
 fn is_query(before: &str, after: &str) -> bool {
-    after.chars().any(|c| !CLOSERS.contains(&c)) && (after.contains('=') || url_like(before))
+    after.chars().any(|c| !CLOSERS.contains(&c))
+        && (after.contains('=') || url_like(before) || before.contains(KEY_MARKER))
 }
 
 /// Whether a word reads as an address without a scheme: it has a path (`/reset`), a dotted
@@ -604,6 +738,94 @@ impl UrlKey {
     }
 }
 
+/// The longest selection an app shot keeps.
+pub const SELECTION_MAX_CHARS: usize = 8_000;
+
+/// Whether an element is a sheet or a drawer: a dialog attached to a window. A save, sign-in,
+/// password or certificate dialog is a sheet.
+pub fn is_sheet(role: &str, subrole: &str) -> bool {
+    matches!(role, "AXSheet" | "AXDrawer") || matches!(subrole, "AXSheet" | "AXDrawer")
+}
+
+/// Whether an element is a popover, a menu, a help tag, a window inside another window, an
+/// AutoFill panel, a sheet or a drawer (`is_sheet`): something that floats over a window, or a
+/// dialog attached to it, that an outline or a selection never reads. Safari shows its AutoFill
+/// list (saved logins, cards) as a panel. A window with a sheet gives no image either: Capture
+/// asks `walk` and the window's children for one (`Outline::sheet`).
+pub fn is_popover(role: &str, subrole: &str) -> bool {
+    matches!(role, "AXPopover" | "AXMenu" | "AXHelpTag" | "AXWindow")
+        || is_sheet(role, subrole)
+        || subrole.to_ascii_lowercase().contains("autofill")
+}
+
+/// The fields whose selection is left out: a text field (a combo box and a number field are
+/// ones), a search field and a secure field, by role or subrole. What is selected in them is what was typed.
+fn hides_selection(role: &str, subrole: &str) -> bool {
+    is_secure(role, subrole)
+        || matches!(
+            role,
+            "AXTextField" | "AXSearchField" | "AXComboBox" | "AXIncrementor"
+        )
+        || subrole == "AXSearchField"
+}
+
+/// Whether the selected text of the element first in `chain` may be read: `chain` holds its
+/// `(role, subrole)`, then each ancestor's up to its window. Not in or under a text field, a
+/// search field or a secure field, nor in a popover or an AutoFill panel. Ask before the read,
+/// so a typed value never leaves its app.
+pub fn selection_allowed(chain: &[(String, String)]) -> bool {
+    !chain.is_empty()
+        && !chain.iter().enumerate().any(|(at, (role, subrole))| {
+            hides_selection(role, subrole)
+                || (at + 1 < chain.len() && is_popover(role, subrole))
+                || (at + 1 == chain.len() && role != "AXWindow")
+        })
+}
+
+/// A selection as an app shot may keep it: keys of a listed shape masked even when line breaks
+/// wrap them (`mask_wrapped_keys`), each word without the query, fragment and login of a URL in
+/// it (`bare_token`), at most `SELECTION_MAX_CHARS`. Line breaks stay; runs of spaces become one.
+/// `None` when nothing is left.
+///
+/// The order of the stages is the privacy rule:
+///
+/// 1. Lines: split at `\n`, `\r\n` and a bare `\r`; in each, runs of whitespace become one
+///    space. Only whitespace and line ends change, and no key holds any.
+/// 2. Keys are masked on the whole text. Nothing before it removes a character of a key, so a
+///    key is whole for the mask even inside a URL query (`?key=AIza…`) cut by a line break.
+/// 3. Queries, fragments and logins of URLs go (`bare_token`, a masked key counts as part of an
+///    address). It only takes text out, never puts any back.
+/// 4. The length cut only takes text out.
+pub fn selection(raw: &str) -> Option<String> {
+    let lines: Vec<String> = raw
+        .replace("\r\n", "\n")
+        .split(['\n', '\r'])
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let masked = mask_wrapped_keys(&lines.join("\n"));
+    let bare: Vec<String> = masked
+        .split('\n')
+        .map(|line| {
+            line.split(' ')
+                .map(bare_token)
+                .filter(|token| !token.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    let joined = bare.join("\n");
+    let kept = joined.trim_matches('\n');
+    if kept.trim().is_empty() {
+        return None;
+    }
+    Some(if kept.chars().count() <= SELECTION_MAX_CHARS {
+        kept.to_owned()
+    } else {
+        let cut: String = kept.chars().take(SELECTION_MAX_CHARS - 1).collect();
+        format!("{}…", cut.trim_end())
+    })
+}
+
 /// A window's title as the window log and the capture's target may keep it: empty for a
 /// sensitive app.
 pub fn window_title(bundle_id: Option<&str>, title: &str) -> String {
@@ -749,8 +971,15 @@ pub mod fake {
         }
 
         fn children(&self, element: &usize) -> Vec<usize> {
+            self.try_children(element).unwrap_or_default()
+        }
+
+        fn try_children(&self, element: &usize) -> Result<Vec<usize>, ReadFailed> {
             self.note(*element, "AXChildren");
-            self.children[*element].clone()
+            if self.failing.contains(&(*element, "AXChildren")) {
+                return Err(ReadFailed);
+            }
+            Ok(self.children[*element].clone())
         }
 
         fn key(&self, element: &usize) -> u64 {
@@ -764,6 +993,195 @@ mod tests {
     use super::*;
 
     const MARKER: &str = "SECRET-MARKER";
+
+    /// Whether any 8 characters in a row of `key` after its first `skip` are left in `kept`.
+    fn leaks(kept: &str, key: &str, skip: usize) -> Option<String> {
+        let body: Vec<char> = key.chars().skip(skip).collect();
+        body.windows(8)
+            .map(|w| w.iter().collect::<String>())
+            .find(|run| kept.contains(run.as_str()))
+    }
+
+    /// The selections the review found that leaked a wrapped key, each masked line by line.
+    #[test]
+    fn privacy_a_wrapped_key_is_masked_whatever_ends_the_line_before_or_starts_the_line_after() {
+        let ghp = format!("ghp_{}", "a".repeat(36));
+        let cases = [
+            (
+                "token\nghp_aaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbb".to_owned(),
+                "token\n[***]\n[***]",
+            ),
+            (
+                "Here is my key\nsk-ant-api03-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbb".to_owned(),
+                "Here is my key\n[***]\n[***]",
+            ),
+            (
+                "JWT\neyJhbGciOiJIUzI1NiJ9.\neyJzdWIiOiIxMjM0NTY3ODkwIn0.sig123".to_owned(),
+                "JWT\n[***]\n[***]",
+            ),
+            (
+                "---\nsk-ant-api03-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbb".to_owned(),
+                "---\n[***]\n[***]",
+            ),
+            (
+                "AKIA12345678\n90123456\nnext line".to_owned(),
+                "[***]\n[***]\nnext line",
+            ),
+            (
+                "AIzaSyA1234567890123\n4567890123456789012\nDONE".to_owned(),
+                "[***]\n[***]\nDONE",
+            ),
+            (
+                "sk-1234567890abcdef\n1234567890abcdef1234\nfoo-bar".to_owned(),
+                "[***]\n[***]\nfoo-bar",
+            ),
+            // The `ghp_` key ends its line and takes the `sk` that starts the next with it; the
+            // wrapped `sk-` key is still masked whole.
+            (
+                format!("KEY1={ghp}\nsk-ant-api03-bbbbbbbbbb\ncccccccccccccccccccc"),
+                "KEY1=[***]\n[***]\n[***]",
+            ),
+        ];
+        for (raw, kept) in cases {
+            assert_eq!(selection(&raw).as_deref(), Some(kept), "{raw:?}");
+        }
+    }
+
+    /// Each listed key shape, wrapped at three places and at two at once, after a line that ends
+    /// in a letter, a digit or `-`, and before a line that starts with a word: no 8 characters of
+    /// its body are left.
+    #[test]
+    fn privacy_no_run_of_a_wrapped_key_of_any_shape_is_left() {
+        let alnum = |n: usize| -> String {
+            "Q7rX2m9KD4hZp8WNc3Vb6Ty1Lf5Gs0Ja"
+                .chars()
+                .cycle()
+                .take(n)
+                .collect()
+        };
+        let keys = [
+            ("AKIA".to_owned() + "Q7RX2M9KD4HZP8WN", 4),
+            ("ASIA".to_owned() + "Z3LM8QW2RT6YP0XB", 4),
+            ("AIza".to_owned() + &alnum(30) + "_-a9z", 4),
+            ("ghp_".to_owned() + &alnum(36), 4),
+            ("github_pat_".to_owned() + &alnum(30) + "_" + &alnum(20), 11),
+            ("xoxb-1234567890-".to_owned() + &alnum(24), 5),
+            ("sk-ant-api03-".to_owned() + &alnum(60), 13),
+            ("sk-proj-".to_owned() + &alnum(48), 8),
+            ("sk-".to_owned() + &alnum(48), 3),
+            (
+                "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fw".to_owned(),
+                3,
+            ),
+        ];
+        for (key, skip) in &keys {
+            assert_eq!(mask_keys(key), KEY_MARKER, "{key} is a listed shape");
+            let n = key.len();
+            let wraps = [vec![2], vec![n / 2], vec![n - 3], vec![n / 3, 2 * n / 3]];
+            for before in ["token a", "count 7", "flag -"] {
+                for cuts in &wraps {
+                    let mut wrapped = String::new();
+                    let mut from = 0;
+                    for &cut in cuts {
+                        wrapped.push_str(&key[from..cut]);
+                        wrapped.push('\n');
+                        from = cut;
+                    }
+                    wrapped.push_str(&key[from..]);
+                    let raw = format!("{before}\n{wrapped}\nnext word");
+                    let kept = selection(&raw).unwrap();
+                    assert_eq!(leaks(&kept, key, *skip), None, "{raw:?} -> {kept:?}");
+                    assert!(kept.starts_with(before), "{kept:?}");
+                    assert!(kept.ends_with(" word"), "{kept:?}");
+                }
+            }
+            // The same keys as the value of a URL query or fragment, wrapped after it.
+            for url in [
+                "see https://host.dev/path?key=",
+                "see https://app.dev/cb#access_token=",
+                "see api.dev/v1?key=",
+            ] {
+                for cuts in &wraps {
+                    let mut wrapped = String::new();
+                    let mut from = 0;
+                    for &cut in cuts {
+                        wrapped.push_str(&key[from..cut]);
+                        wrapped.push('\n');
+                        from = cut;
+                    }
+                    wrapped.push_str(&key[from..]);
+                    let raw = format!("{url}{wrapped}\nnext word");
+                    let kept = selection(&raw).unwrap();
+                    assert_eq!(leaks(&kept, key, *skip), None, "{raw:?} -> {kept:?}");
+                    assert!(kept.starts_with("see "), "{kept:?}");
+                    assert!(kept.ends_with(" word"), "{kept:?}");
+                }
+            }
+        }
+    }
+
+    /// A wrapped key in a URL's query or fragment: the query goes, and no piece of the key is
+    /// left on the next line.
+    #[test]
+    fn privacy_a_key_in_a_url_query_or_fragment_that_wraps_is_masked_on_every_line() {
+        let cases = [
+            (
+                "https://generativelanguage.googleapis.com/v1/models?key=AIzaSyA1234567890123\n4567890123456789012",
+                "https://generativelanguage.googleapis.com/v1/models\n[***]",
+            ),
+            (
+                "https://api.example.com/v1?token=ghp_1234567890abcdefgh\nijklmnopqrstuvwxyz01234567",
+                "https://api.example.com/v1\n[***]",
+            ),
+            (
+                "https://api.example.com/v1?api_key=sk-ant-api03-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "https://api.example.com/v1\n[***]",
+            ),
+            (
+                "https://app.example.com/cb#access_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkw\nIn0.SflKxwRJSMeKKF2QT4fw",
+                "https://app.example.com/cb\n[***]",
+            ),
+            (
+                "example.com/api?key=sk-proj-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbb",
+                "example.com/api\n[***]",
+            ),
+            ("?key=sk-proj-aaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbb", "[***]"),
+        ];
+        for (raw, kept) in cases {
+            assert_eq!(selection(raw).as_deref(), Some(kept), "{raw:?}");
+        }
+    }
+
+    /// A bare carriage return breaks a line as `\n` does, so a key it wraps is masked; `\r\n`
+    /// is one break.
+    #[test]
+    fn privacy_a_carriage_return_breaks_a_line_for_the_key_mask() {
+        assert_eq!(
+            selection("token\rghp_aaaaaaaaaaaaaaaaaaaa\rbbbbbbbbbbbbbbbb").as_deref(),
+            Some("token\n[***]\n[***]")
+        );
+        assert_eq!(
+            selection("one\r\ntwo  three\r\n").as_deref(),
+            Some("one\ntwo three")
+        );
+    }
+
+    /// A masked key that made a word read as an address still takes its fragment with it.
+    #[test]
+    fn privacy_a_fragment_after_a_masked_key_still_goes() {
+        let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fw";
+        assert_eq!(
+            selection(&format!("see {jwt}#secretpart")).as_deref(),
+            Some("see [***]")
+        );
+    }
+
+    #[test]
+    fn spans_that_touch_or_overlap_give_one_marker() {
+        assert_eq!(mask_spans("abcdefgh", &[2..4, 4..6]), "ab[***]gh");
+        assert_eq!(mask_spans("abcdefgh", &[0..3, 1..5]), "[***]fgh");
+        assert_eq!(mask_spans("abcdefgh", &[0..2, 3..5]), "[***]c[***]fgh");
+    }
 
     #[test]
     fn privacy_never_asks_an_input_for_its_value() {

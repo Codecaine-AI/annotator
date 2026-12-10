@@ -42,22 +42,25 @@ impl PillStyle {
     }
 }
 
-/// The Parley mode a recording runs in, which the bar names beside its timer. Each mode
-/// (Annotate today; Dictate and Capture later) shares the one bar.
+/// The Parley mode the bar speaks for: a recording names it beside its timer, a message names
+/// it before its text. Each mode (Annotate and Capture today; Dictate later) shares the one bar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum BarMode {
     #[default]
     Annotate,
+    /// One app shot of the front window: the bar says how its post went (`Pres::Message`).
+    Capture,
 }
 
 impl BarMode {
     /// Every mode, so the bar can draw each name ahead of time.
-    pub const ALL: [Self; 1] = [Self::Annotate];
+    pub const ALL: [Self; 2] = [Self::Annotate, Self::Capture];
 
     /// The name the bar shows.
     pub const fn label(self) -> &'static str {
         match self {
             Self::Annotate => "Annotate",
+            Self::Capture => "Capture",
         }
     }
 }

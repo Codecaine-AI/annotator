@@ -129,7 +129,7 @@ fn source(bundle: &ParleyBundle) -> String {
             .unwrap_or_else(|| "Display".into());
         attrs.push(format!("app=\"{}\"", attr(&app)));
         if let Some(title) = &bundle.target.window_title {
-            let title = crate::privacy::window_title(bundle.target.bundle_id.as_deref(), title);
+            let title = crate::shared::privacy::window_title(bundle.target.bundle_id.as_deref(), title);
             if !title.is_empty() && title != app {
                 attrs.push(format!("window=\"{}\"", attr(&title)));
             }

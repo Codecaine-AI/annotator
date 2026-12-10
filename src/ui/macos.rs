@@ -428,6 +428,11 @@ objc2::define_class!(
             let _ = self.ivars().sender.try_send(MenuAction::ToggleCapture);
         }
 
+        #[unsafe(method(captureAppShot:))]
+        fn capture_app_shot(&self, _sender: &AnyObject) {
+            let _ = self.ivars().sender.try_send(MenuAction::CaptureAppShot);
+        }
+
         #[unsafe(method(chooseTarget:))]
         fn choose_target(&self, _sender: &AnyObject) {
             let _ = self.ivars().sender.try_send(MenuAction::ChooseTarget);
@@ -551,6 +556,14 @@ fn record_menu_title() -> String {
     format!(
         "Record Screen  {}",
         crate::settings::Shortcuts::load().trigger().label()
+    )
+}
+
+/// The menu's Capture item, with its chord: it takes one app shot as the chord does.
+fn capture_menu_title() -> String {
+    format!(
+        "Capture App Shot  {}",
+        crate::settings::Shortcuts::load().capture.label
     )
 }
 
@@ -762,6 +775,7 @@ pub(super) fn install_status_bar() -> Option<flume::Receiver<MenuAction>> {
         item.setTag(RECORD_MENU_TAG);
     }
     add("Choose What to Record…", sel!(chooseTarget:));
+    add(&capture_menu_title(), sel!(captureAppShot:));
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     add("Open Latest Capture", sel!(openLatest:));
     add("History…", sel!(openHistory:));

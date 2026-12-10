@@ -20,7 +20,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::privacy::{CleanUrl, UrlKey};
+use crate::shared::privacy::{CleanUrl, UrlKey};
 use crate::routing::{is_loopback_host, parse_url};
 
 /// How long a registration lasts after its last heartbeat. The script beats every 30 s.
@@ -198,7 +198,7 @@ fn valid_session(id: &str) -> bool {
 }
 
 /// The registration a request describes. Without the token the page's own `Origin` header is
-/// used, whatever the body says. Its URL and title go through `crate::privacy`: the registry,
+/// used, whatever the body says. Its URL and title go through `crate::shared::privacy`: the registry,
 /// the log and `/web/registrations` never see a query, a fragment or a login. The whole URL
 /// is used once, here, to name the tab (`UrlKey`, made with `secret`), and is then dropped.
 fn registration_from(
@@ -254,7 +254,7 @@ fn registration_from(
         url,
         page,
         // A page's title can hold its whole URL.
-        title: crate::privacy::text(&body.title.unwrap_or_default()).unwrap_or_default(),
+        title: crate::shared::privacy::text(&body.title.unwrap_or_default()).unwrap_or_default(),
         session,
         directory,
         tab,

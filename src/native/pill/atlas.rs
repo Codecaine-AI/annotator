@@ -138,6 +138,12 @@ pub fn measure_metrics() -> Metrics {
             WEIGHT_MEDIUM,
             false,
         ),
+        capture: measure_text_pt(
+            super::BarMode::Capture.label(),
+            HUD_TEXT,
+            WEIGHT_MEDIUM,
+            false,
+        ),
         processing: measure_text_pt("Processing…", HUD_TEXT, WEIGHT_SEMIBOLD, false),
         copy_image: measure_text_pt("Copy image", HUD_TEXT, WEIGHT_SEMIBOLD, false),
         inspect: measure_text_pt("Inspect", HUD_TEXT, WEIGHT_MEDIUM, false),
@@ -318,6 +324,9 @@ pub struct GlyphAtlas {
     pub key_sprites: [Sprite; 3],
     /// The mode the recording bar names in its lead (`BarMode::label`, drawn ahead of time).
     pub bar_mode: super::BarMode,
+    /// The Completed lead speaks for a mode that failed (`Pres::Message { failed: true }`):
+    /// a red ✕ instead of the green check.
+    pub lead_failed: bool,
     caption_text: Vec<String>,
     /// The live words, a line each (`CAPTION_LINES`), drawn in slots of their own.
     pub caption_sprites: Vec<Sprite>,
@@ -366,6 +375,7 @@ impl GlyphAtlas {
             key_text: [String::new(), String::new(), String::new()],
             key_sprites: [Sprite::default(); 3],
             bar_mode: super::BarMode::default(),
+            lead_failed: false,
             caption_text: Vec::new(),
             caption_sprites: Vec::new(),
         };

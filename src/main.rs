@@ -36,7 +36,8 @@ mod pause;
 mod phone;
 // Lowers the output volume while recording.
 mod playback;
-mod privacy;
+mod shared;
+mod features;
 mod recover;
 mod render;
 mod retention;
@@ -931,7 +932,7 @@ pub fn finalize_capture_bundle(
 ) -> Result<(PathBuf, ParleyBundle, String)> {
     // Before anything is written (`recover.json` holds the target too).
     let mut target = target;
-    privacy::target(&mut target);
+    shared::privacy::target(&mut target);
     let started_at = activity
         .stop_started
         .unwrap_or_else(std::time::Instant::now);
@@ -1165,7 +1166,7 @@ pub fn build_bundle_from_parts(
 ) -> Result<(PathBuf, ParleyBundle, String)> {
     // Every bundle's target goes through the privacy policy, a rebuilt older one included.
     let mut target = target;
-    privacy::target(&mut target);
+    shared::privacy::target(&mut target);
     let total_started = extras
         .timings
         .started_at
@@ -2492,7 +2493,7 @@ fn main() -> Result<()> {
         Command::Route { url, browser } => {
             let url = match (url, browser) {
                 (Some(url), _) => url,
-                (None, Some(browser)) => routing::browser_tab_url(&browser)
+                (None, Some(browser)) => crate::shared::ax::browser::browser_tab_url(&browser)
                     .with_context(|| format!("Couldn't read the front tab of {browser}"))?,
                 (None, None) => anyhow::bail!("Pass --url or --browser"),
             };

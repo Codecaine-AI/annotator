@@ -121,7 +121,7 @@ pub struct Destination {
     pub via: String,
     /// The browser tab the capture was of, without its query, fragment and login.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<crate::privacy::CleanUrl>,
+    pub url: Option<crate::shared::privacy::CleanUrl>,
     /// The project directory the session was chosen by, when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
@@ -405,7 +405,7 @@ pub struct Place {
     pub app: Option<String>,
     /// The address of the outermost web area above the element, without its query or fragment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub route: Option<crate::privacy::CleanUrl>,
+    pub route: Option<crate::shared::privacy::CleanUrl>,
     /// The nearest `doc:` id on the element or a parent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
