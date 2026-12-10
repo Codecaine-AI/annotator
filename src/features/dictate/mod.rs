@@ -141,6 +141,8 @@ pub trait Outside {
     fn same(&self, a: &Self::Element, b: &Self::Element) -> bool;
     /// `element`'s selection, or `None` when it cannot be read.
     fn caret(&self, element: &Self::Element) -> Option<insert::Caret>;
+    /// `element`'s length in characters, if it says (never its text).
+    fn char_count(&self, element: &Self::Element) -> Option<usize>;
     /// Replaces `element`'s selection by Accessibility. `Err(true)` when the app may have taken
     /// the words anyway (it did not answer in time); `Err(false)` when it refused them.
     fn write_selection(&self, element: &Self::Element, text: &str) -> Result<(), bool>;
@@ -220,7 +222,7 @@ pub fn deliver<O: Outside>(
     let put = match (insert::plan(&field), &focused) {
         (Plan::Refuse, _) => Put::Refused,
         (Plan::Accessibility, Some((element, _))) => write(outside, element, text),
-        (Plan::Paste, Some((element, _))) => paste(outside, element, text),
+        (Plan::Paste, Some((element, _))) => paste(outside, element, text, field.web),
         _ => Put::Copied {
             why: "Copied: no text field has focus",
             failed: false,
@@ -293,24 +295,66 @@ fn watch<O: Outside>(outside: &O, element: &O::Element, before: insert::Caret, t
     seen
 }
 
+/// Watches `element` after a paste for the time Transcriber gives an editor
+/// (`insert::CONFIRM_TRIES`). `before`: its caret and length before the paste.
+///
+/// - Confirmed: the caret sits just past the words, or the length grew by at least half the
+///   words (an editor may fold spaces; nothing else types in these 700 ms). Only lengths are
+///   read, never text.
+/// - Unverifiable: a web or Electron field that shows neither caret nor length before the
+///   paste. The paste went to the checked field, so it counts as done after the full wait,
+///   as Transcriber treats editors without caret metadata.
+/// - Unconfirmed: anything else, as a native field without a caret, or a field that can be
+///   read and shows no sign of the words.
+fn observe<O: Outside>(
+    outside: &O,
+    element: &O::Element,
+    before: (Option<insert::Caret>, Option<usize>),
+    text: &str,
+    web: bool,
+) -> insert::Check {
+    let words = text.encode_utf16().count();
+    for attempt in 0..insert::CONFIRM_TRIES {
+        if attempt > 0 {
+            outside.wait();
+        }
+        let caret = before
+            .0
+            .is_some_and(|b| insert::confirms(b, outside.caret(element), text) == insert::Seen::Confirmed);
+        let grew = before.1.is_some_and(|b| {
+            outside
+                .char_count(element)
+                .is_some_and(|now| now >= b && 2 * (now - b) >= words)
+        });
+        if caret || grew {
+            return insert::Check::Confirmed;
+        }
+    }
+    if web && before.0.is_none() && before.1.is_none() {
+        insert::Check::Unverifiable
+    } else {
+        insert::Check::Unconfirmed
+    }
+}
+
 const NOT_CONFIRMED: &str = "Not confirmed: the words are on the clipboard";
 
 /// A native field: the Accessibility write, confirmed by the caret.
 fn write<O: Outside>(outside: &O, element: &O::Element, text: &str) -> Put {
     let Some(before) = outside.caret(element) else {
         parley_log("Dictate: the field's caret cannot be read; pasting instead of a write");
-        return paste(outside, element, text);
+        return paste(outside, element, text, false);
     };
     let answer = outside.write_selection(element, text);
     if answer == Err(false) {
         parley_log("Dictate: the field refused the write; pasting");
-        return paste(outside, element, text);
+        return paste(outside, element, text, false);
     }
     match watch(outside, element, before, text) {
         insert::Seen::Confirmed => Put::Inserted(Delivery::Accessibility),
         insert::Seen::Unchanged if answer.is_ok() => {
             parley_log("Dictate: the write answered success but changed nothing; pasting");
-            paste(outside, element, text)
+            paste(outside, element, text, false)
         }
         _ => {
             parley_log("Dictate: the write was not confirmed; no paste, so never two copies");
@@ -322,10 +366,10 @@ fn write<O: Outside>(outside: &O, element: &O::Element, text: &str) -> Put {
     }
 }
 
-/// A paste, only if `checked` still has focus and is still no password field, confirmed by
-/// the caret. The focus moved: the words stay on the clipboard. A password field has focus
-/// now: nothing.
-fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str) -> Put {
+/// A paste, only if `checked` still has focus and is still no password field, then watched
+/// (`observe`). The focus moved: the words stay on the clipboard. A password field has focus
+/// now: nothing. `web`: the field is a web or Electron one.
+fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str, web: bool) -> Put {
     let now = outside.focused();
     match insert::recheck(checked, now.as_ref().map(|(e, f)| (e, f)), |a, b| outside.same(a, b)) {
         insert::Recheck::Refuse => return Put::Refused,
@@ -338,7 +382,7 @@ fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str) -> Put {
         }
         insert::Recheck::Paste => {}
     }
-    let before = outside.caret(checked);
+    let before = (outside.caret(checked), outside.char_count(checked));
     // The route first (the menu walk takes time), then the clipboard, then the last look at
     // the focus right before the paste goes out.
     let route = match outside.paste_route(checked) {
@@ -355,9 +399,7 @@ fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str) -> Put {
         let now = outside.focus_now();
         insert::recheck(checked, now.as_ref().map(|(e, f)| (e, f)), |a, b| outside.same(a, b))
     };
-    let confirm = |_: &mut Board<'_, O>| {
-        before.is_some_and(|before| watch(outside, checked, before, text) == insert::Seen::Confirmed)
-    };
+    let confirm = |_: &mut Board<'_, O>| observe(outside, checked, before, text, web);
     let sent = insert::paste(
         &mut Board(outside),
         text,
@@ -365,15 +407,19 @@ fn paste<O: Outside>(outside: &O, checked: &O::Element, text: &str) -> Put {
         || outside.dispatch(&route),
         confirm,
     );
+    if let Ok(pasted) = &sent
+        && pasted.clipboard == insert::Clipboard::KeptNewer
+    {
+        parley_log("Dictate: the clipboard changed during the paste; the newer copy stays");
+    }
     match sent {
-        Ok(pasted) if pasted.confirmed => {
-            if pasted.clipboard == insert::Clipboard::KeptNewer {
-                parley_log("Dictate: the clipboard changed during the paste; the newer copy stays");
-            }
-            Put::Inserted(Delivery::Paste)
+        Ok(pasted) if pasted.check == insert::Check::Confirmed => Put::Inserted(Delivery::Paste),
+        Ok(pasted) if pasted.check == insert::Check::Unverifiable => {
+            parley_log("Dictate: Paste, not verified: the field shows neither caret nor length");
+            Put::Inserted(Delivery::PasteUnverified)
         }
         Ok(pasted) => {
-            parley_log("Dictate: the paste was not confirmed by the caret");
+            parley_log("Dictate: the paste was not confirmed by the caret or the length");
             match pasted.clipboard {
                 // The words are already on the clipboard.
                 insert::Clipboard::KeptWords => Put::LeftOnClipboard,
@@ -432,8 +478,25 @@ mod live {
     impl Outside for Live {
         type Element = insert::Owned;
 
+        /// An Electron app (T3 Code) that has not built its Accessibility tree yet is asked
+        /// to now, and given up to `TREE_WAIT` for the field's caret to show: with the
+        /// tree, the composer has a caret and a length that confirm the paste. The dictation
+        /// may have started in another app (Capture opens T3 Code as it starts one).
         fn focused(&self) -> Option<(insert::Owned, insert::Field)> {
+            const TREE_WAIT: usize = 25;
+            if insert::enable_web_accessibility() {
+                for _ in 0..TREE_WAIT {
+                    if insert::focused().is_some_and(|(e, _)| insert::caret(&e).is_some()) {
+                        break;
+                    }
+                    std::thread::sleep(insert::CONFIRM_EVERY);
+                }
+            }
             insert::focused()
+        }
+
+        fn char_count(&self, element: &insert::Owned) -> Option<usize> {
+            insert::char_count(element)
         }
 
         fn same(&self, a: &insert::Owned, b: &insert::Owned) -> bool {
@@ -522,6 +585,8 @@ mod tests {
     struct Fake {
         focus: RefCell<Vec<Option<(u32, insert::Field)>>>,
         caret: Cell<Option<Caret>>,
+        /// `AXNumberOfCharacters`, when the field says.
+        chars: Cell<Option<usize>>,
         write: Result<(), bool>,
         /// The app really takes a write (T3 Code's composer answers success and does not).
         write_lands: bool,
@@ -549,6 +614,7 @@ mod tests {
                     location: 5,
                     length: 0,
                 })),
+                chars: Cell::new(None),
                 write: Ok(()),
                 write_lands: true,
                 write_jumps: None,
@@ -562,6 +628,9 @@ mod tests {
         }
 
         fn land(&self, text: &str) {
+            if let Some(n) = self.chars.get() {
+                self.chars.set(Some(n + text.encode_utf16().count()));
+            }
             if let Some(at) = self.caret.get() {
                 self.caret.set(Some(Caret {
                     location: at.location + text.encode_utf16().count(),
@@ -590,6 +659,9 @@ mod tests {
         }
         fn caret(&self, _: &u32) -> Option<Caret> {
             self.caret.get()
+        }
+        fn char_count(&self, _: &u32) -> Option<usize> {
+            self.chars.get()
         }
         fn write_selection(&self, element: &u32, text: &str) -> Result<(), bool> {
             self.asked.borrow_mut().push(format!("write {text} to {element}"));
@@ -764,6 +836,50 @@ mod tests {
         assert_eq!(fake.asked(), ["paste hello"]);
         assert!(outcome.failed, "a paste with no caret is not confirmed either");
         assert_eq!(*fake.clipboard.borrow(), "hello", "the words stay on the clipboard");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T3 Code's composer before its tree is built: no caret, no length. The paste went to
+    /// the checked field, so it counts as done, as Transcriber treats such editors.
+    #[test]
+    fn a_paste_into_a_web_field_that_shows_nothing_is_done_but_not_verified() {
+        let dir = queue::tests::temp("unverified");
+        let fake = Fake::new(text_field("AXTextArea", true));
+        fake.caret.set(None);
+        let outcome = one(&fake, &dir, "six words for the composer here", 1);
+        assert_eq!(fake.asked(), ["paste six words for the composer here"]);
+        assert_eq!((outcome.message.as_deref(), outcome.failed), (None, false));
+        assert_eq!(*fake.clipboard.borrow(), "mine", "the old clipboard is back");
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::PasteUnverified);
+        // The same field when the paste cannot be sent: failed, the words on the clipboard.
+        let mut fake = Fake::new(text_field("AXTextArea", true));
+        fake.caret.set(None);
+        fake.send = Err("no ⌘V event".into());
+        let outcome = one(&fake, &dir, "words", 2);
+        assert!(outcome.failed);
+        assert_eq!(*fake.clipboard.borrow(), "words");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The composer with its tree: a length that grows by the words confirms the paste, even
+    /// with no caret.
+    #[test]
+    fn a_length_that_grows_by_the_words_confirms_a_paste() {
+        let dir = queue::tests::temp("length");
+        let fake = Fake::new(text_field("AXTextArea", true));
+        fake.caret.set(None);
+        fake.chars.set(Some(1));
+        let outcome = one(&fake, &dir, "hello there", 1);
+        assert!(!outcome.failed);
+        assert_eq!(queue::pending(&dir)[0].1.delivery, Delivery::Paste);
+        // A length that does not grow is no sign: the words stay on the clipboard.
+        let mut fake = Fake::new(text_field("AXTextArea", true));
+        fake.caret.set(None);
+        fake.chars.set(Some(1));
+        fake.paste_lands = false;
+        let outcome = one(&fake, &dir, "hello there", 2);
+        assert!(outcome.failed);
+        assert_eq!(*fake.clipboard.borrow(), "hello there");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

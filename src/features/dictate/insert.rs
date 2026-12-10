@@ -160,15 +160,26 @@ pub enum Clipboard {
     Restored,
     /// Something newer was copied after the words: it stays.
     KeptNewer,
-    /// The paste was not confirmed: the words stay, so they are not lost.
+    /// The paste showed no sign of the words: they stay, so they are not lost.
     KeptWords,
+}
+
+/// What the field showed after a paste.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Check {
+    /// A positive sign: the caret just past the words, or the text grew by them.
+    Confirmed,
+    /// The field shows neither caret nor length, so nothing can be seen; the paste is taken
+    /// as done (a web or Electron field, as Transcriber's editors without caret metadata).
+    Unverifiable,
+    /// The field could be read and shows no sign of the words.
+    Unconfirmed,
 }
 
 /// What a paste did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pasted {
-    /// The caret showed the words went in.
-    pub confirmed: bool,
+    pub check: Check,
     pub clipboard: Clipboard,
 }
 
@@ -187,15 +198,17 @@ pub enum Stopped {
 /// Pastes `text` by a route already found (the menu item or ⌘V, `send`): the clipboard's
 /// contents are kept and the words written; then the focus is checked one last time
 /// (`check`), and only if it is still the checked field and no password field is the paste
-/// sent, with nothing in between. `confirm` then waits for the caret (it may see the
-/// clipboard change). Confirmed: the old contents go back unless the clipboard changed since.
-/// Not confirmed: the words stay on the clipboard. Not sent: the old contents go back at once.
+/// sent, with nothing in between. `confirm` then watches the field for up to
+/// `CONFIRM_TRIES` reads, the time Transcriber gives an editor to take a paste (it may see the
+/// clipboard change). Confirmed or unverifiable: the old contents go back after it, unless
+/// the clipboard changed since. Unconfirmed: the words stay on the clipboard. Not sent: the
+/// old contents go back at once.
 pub fn paste<B: Pasteboard>(
     board: &mut B,
     text: &str,
     check: impl FnOnce() -> Recheck,
     send: impl FnOnce() -> Result<(), String>,
-    confirm: impl FnOnce(&mut B) -> bool,
+    confirm: impl FnOnce(&mut B) -> Check,
 ) -> Result<Pasted, Stopped> {
     let saved = board.snapshot();
     let ours = board
@@ -215,19 +228,16 @@ pub fn paste<B: Pasteboard>(
         }
         return Err(stop);
     }
-    let confirmed = confirm(board);
+    let check = confirm(board);
     let clipboard = if board.change_count() != ours {
         Clipboard::KeptNewer
-    } else if confirmed {
+    } else if check == Check::Unconfirmed {
+        Clipboard::KeptWords
+    } else {
         board.restore(&saved);
         Clipboard::Restored
-    } else {
-        Clipboard::KeptWords
     };
-    Ok(Pasted {
-        confirmed,
-        clipboard,
-    })
+    Ok(Pasted { check, clipboard })
 }
 
 /// `kAXErrorCannotComplete`: the app did not answer in time, so a write may still have landed.
@@ -235,8 +245,8 @@ pub const AX_TIMED_OUT: i32 = -25204;
 
 #[cfg(target_os = "macos")]
 pub(crate) use live::{
-    MacPasteboard, Route, caret, dispatch, enable_web_accessibility, focus_now, focused,
-    paste_route, same_element, write_selection,
+    MacPasteboard, Route, caret, char_count, dispatch, enable_web_accessibility, focus_now,
+    focused, paste_route, same_element, write_selection,
 };
 #[cfg(target_os = "macos")]
 pub(crate) use crate::shared::ax::tree::Owned;
@@ -425,6 +435,16 @@ mod live {
         Keys(i32),
     }
 
+    /// `element`'s length in characters (`AXNumberOfCharacters`), if it says. Only the length
+    /// is read, never the text.
+    pub(crate) fn char_count(element: &Owned) -> Option<usize> {
+        let value = attribute(element.0, "AXNumberOfCharacters")?;
+        unsafe { core_foundation::base::CFType::wrap_under_get_rule(value.0) }
+            .downcast::<core_foundation::number::CFNumber>()?
+            .to_i64()
+            .and_then(|n| usize::try_from(n).ok())
+    }
+
     /// Finds the route for `element`'s app: the menu item when it has exactly one ⌘V item,
     /// else ⌘V to its process. It walks the menus (up to 750 ms) and sends nothing.
     pub(crate) fn paste_route(element: &Owned) -> Result<Route, String> {
@@ -539,12 +559,13 @@ mod live {
     /// Electron builds its Accessibility tree only for a client that asks
     /// (`AXManualAccessibility`, as Transcriber asks). Asked once at the start of a dictation,
     /// the focused app's tree is ready by the time the words go in, so its field and caret can
-    /// be read. Other apps refuse the write and nothing changes.
-    pub(crate) fn enable_web_accessibility() {
+    /// be read. Other apps refuse the write and nothing changes. `true` when it was just
+    /// turned on: the tree takes a moment to build.
+    pub(crate) fn enable_web_accessibility() -> bool {
         let system = Owned(unsafe { AXUIElementCreateSystemWide() });
         unsafe { AXUIElementSetMessagingTimeout(system.0, 0.2) };
         let Some(app) = element_attribute(system.0, "AXFocusedApplication") else {
-            return;
+            return false;
         };
         unsafe { AXUIElementSetMessagingTimeout(app.0, 0.2) };
         let name = CFString::from_static_string("AXManualAccessibility");
@@ -557,20 +578,21 @@ mod live {
                 .downcast::<core_foundation::boolean::CFBoolean>()
                 .is_some_and(bool::from);
             if on {
-                return;
+                return false;
             }
         } else if !matches!(read, -25205 | -25208 | -25212) {
             // Not unsupported, not implemented, no value: an error, so no write.
-            return;
+            return false;
         }
         let on = core_foundation::boolean::CFBoolean::true_value();
-        unsafe {
+        let status = unsafe {
             AXUIElementSetAttributeValue(
                 app.0,
                 name.as_concrete_TypeRef(),
                 on.as_concrete_TypeRef().cast(),
             )
         };
+        status == 0
     }
 
     /// The general clipboard.
@@ -769,12 +791,12 @@ mod tests {
                 pasted.borrow_mut().push("⌘V".to_owned());
                 Ok(())
             },
-            |_| true,
+            |_| Check::Confirmed,
         );
         assert_eq!(
             done,
             Ok(Pasted {
-                confirmed: true,
+                check: Check::Confirmed,
                 clipboard: Clipboard::Restored
             })
         );
@@ -793,7 +815,7 @@ mod tests {
             // The user copies something while the app reads the words.
             board.count += 1;
             board.items = newer.clone();
-            true
+            Check::Confirmed
         });
         assert_eq!(done.map(|p| p.clipboard), Ok(Clipboard::KeptNewer));
         assert_eq!(board.items, newer);
@@ -818,11 +840,11 @@ mod tests {
             items: held(),
             ..FakeBoard::default()
         };
-        let done = paste(&mut board, "hello", || Recheck::Paste, || Ok(()), |_| false);
+        let done = paste(&mut board, "hello", || Recheck::Paste, || Ok(()), |_| Check::Unconfirmed);
         assert_eq!(
             done,
             Ok(Pasted {
-                confirmed: false,
+                check: Check::Unconfirmed,
                 clipboard: Clipboard::KeptWords
             })
         );
@@ -830,6 +852,17 @@ mod tests {
             board.items,
             [vec![("public.utf8-plain-text".to_owned(), b"hello".to_vec())]]
         );
+    }
+
+    #[test]
+    fn an_unverifiable_paste_puts_the_clipboard_back_after_the_wait() {
+        let mut board = FakeBoard {
+            items: held(),
+            ..FakeBoard::default()
+        };
+        let done = paste(&mut board, "hello", || Recheck::Paste, || Ok(()), |_| Check::Unverifiable);
+        assert_eq!(done.map(|p| p.clipboard), Ok(Clipboard::Restored));
+        assert_eq!(board.items, held());
     }
 
     #[test]

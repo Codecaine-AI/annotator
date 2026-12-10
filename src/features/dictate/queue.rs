@@ -13,8 +13,11 @@ use serde::{Deserialize, Serialize};
 pub enum Delivery {
     /// Written into the focused field by Accessibility.
     Accessibility,
-    /// Pasted with ⌘V, and the clipboard put back.
+    /// Pasted, the field showed the words, and the clipboard was put back.
     Paste,
+    /// Pasted into a web or Electron field that shows neither caret nor length, so taken as
+    /// done; the clipboard was put back.
+    PasteUnverified,
     /// No field took them: they were left on the clipboard.
     Clipboard,
     /// Not inserted (the insert failed).
