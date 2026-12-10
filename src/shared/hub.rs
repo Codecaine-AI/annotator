@@ -823,6 +823,9 @@ fn send(
 pub fn pass(target: &Target, places: &Places, now: std::time::SystemTime) -> Pass {
     use crate::features::dictate::queue;
     let mut result = Pass::default();
+    // The annotation cutoff is set before any post, so a first pass that stops early on a
+    // dictation or an app shot can never move it past an annotation made while the Hub was away.
+    let since = places.since(crate::now_epoch_ms());
 
     for (path, dictation) in queue::pending(&places.dictations) {
         let step = send(
@@ -874,7 +877,6 @@ pub fn pass(target: &Target, places: &Places, now: std::time::SystemTime) -> Pas
         }
     }
 
-    let since = places.since(crate::now_epoch_ms());
     let mut bundles: Vec<PathBuf> = std::fs::read_dir(&places.captures)
         .into_iter()
         .flatten()
@@ -1306,6 +1308,60 @@ mod tests {
             .map(|(_, d)| d.id)
             .collect();
         assert_eq!(waiting, ["d2"]);
+    }
+
+    /// The first pass stops on a queued dictation while the Hub is away. An annotation made after
+    /// that is still sent once the Hub answers: the cutoff was set before the first post.
+    #[test]
+    fn an_annotation_made_while_the_first_pass_waits_on_the_hub_is_sent_later() {
+        use crate::features::dictate::queue;
+        let temp = Temp::new("cutoff");
+        let places = places(&temp);
+        queue::enqueue(
+            &places.dictations,
+            &queue::tests::dictation("d1", 1_796_872_871_153),
+        )
+        .unwrap();
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let away = pass(
+            &local(&format!("http://127.0.0.1:{port}")),
+            &places,
+            std::time::SystemTime::now(),
+        );
+        assert!(away.stopped.unwrap().starts_with("unreachable"));
+        assert!(places.state.join("since").is_file());
+        std::thread::sleep(Duration::from_millis(5));
+        let (_, bundle, _) =
+            crate::generate_demo_bundle(Some(places.captures.join("demo.parley"))).unwrap();
+        let (address, requests) = hub(vec![
+            (
+                "200 OK",
+                json!({"kind": "transcript", "id": "t-1"}).to_string(),
+            ),
+            (
+                "200 OK",
+                json!({"kind": "annotation", "id": "a-1"}).to_string(),
+            ),
+        ]);
+        // A minute on, so the new bundle's manifest has settled.
+        let later = std::time::SystemTime::now() + Duration::from_secs(60);
+        let done = pass(&local(&address), &places, later);
+        assert_eq!(
+            done,
+            Pass {
+                sent: 2,
+                rejected: 0,
+                stopped: None
+            }
+        );
+        let seen = requests.join().unwrap();
+        assert_eq!(seen[1].1["kind"], "annotation");
+        assert_eq!(seen[1].1["client_id"], bundle.id.as_str());
+        assert!(places.done("annotation", &bundle.id));
     }
 
     #[test]
