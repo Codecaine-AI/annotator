@@ -320,22 +320,38 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     let record = Arc::clone(telemetry);
     hotkeys::set_handler(HotkeyKind::Record, move || record.emit_capture_shortcut());
     hotkeys::install();
-    let capture = crate::settings::Shortcuts::load().capture;
+    // One config holds the keys of all three modes (`shared::settings`), read once into the
+    // telemetry's controls; Settings changes them there and here at once.
+    let controls = telemetry.controls();
     let _ = hotkeys::set_chords(
         HotkeyKind::Capture,
-        hotkey_combos(ShortcutKind::Capture, &capture),
+        hotkey_combos(ShortcutKind::Capture, &controls.capture),
     );
     if register_record(&telemetry.trigger()).is_err() {
         parley_log("install_global_hotkeys: the record shortcut could not be registered");
     }
     // Dictate's lone modifier: the key tap below hands its presses to the registry.
-    let dictate = crate::handoff::dictate_trigger();
+    set_dictate_trigger(controls.dictate);
+}
+
+/// Makes `trigger` Dictate's key at once: the next press of it starts a dictation.
+pub fn set_dictate_trigger(trigger: crate::shared::hotkeys::modifier::ModifierTrigger) {
     parley_log(format!(
-        "Dictate key: {} ({:?})",
-        dictate.key.id(),
-        dictate.press
+        "Dictate key: {} ({})",
+        trigger.key.id(),
+        trigger.press.id()
     ));
-    let _ = register_trigger(HotkeyKind::Dictate, &Trigger::Modifier(dictate));
+    let _ = register_trigger(HotkeyKind::Dictate, &Trigger::Modifier(trigger));
+}
+
+/// Registers `new` as Capture's chord at once. If macOS refuses it, `old` is put back and
+/// `Capture` is returned. Nothing is saved here (`crate::settings` does that).
+pub fn set_capture_shortcut(old: &ShortcutConfig, new: &ShortcutConfig) -> Result<(), ShortcutKind> {
+    if register_trigger(HotkeyKind::Capture, &Trigger::Chord(new.clone())).is_err() {
+        let _ = register_trigger(HotkeyKind::Capture, &Trigger::Chord(old.clone()));
+        return Err(ShortcutKind::Capture);
+    }
+    Ok(())
 }
 
 /// Registers `trigger` as `kind`'s in the one registry (`shared::hotkeys`): a chord as Carbon

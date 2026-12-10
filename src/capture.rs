@@ -229,14 +229,13 @@ pub enum ShortcutKind {
     /// Take back the last stroke while recording (⌘Z).
     Undo,
     /// Capture: one app shot of the front window, posted to Intake (⌥⇧C, ⌃⌥C in Parley Dev).
-    /// A global hotkey like Record (`shared::hotkeys`). Stored as `shortcuts.capture`; the
-    /// Settings window does not show it yet.
+    /// A global hotkey like Record (`shared::hotkeys`). Stored as `shortcuts.capture`.
     Capture,
 }
 
 impl ShortcutKind {
-    /// The rows Settings › Shortcuts shows and checks against each other.
-    pub const ALL: [Self; 2] = [Self::Record, Self::Undo];
+    /// The chord rows Settings › Shortcuts shows and checks against each other.
+    pub const ALL: [Self; 3] = [Self::Record, Self::Undo, Self::Capture];
     /// Every shortcut the config stores.
     pub const STORED: [Self; 3] = [Self::Record, Self::Undo, Self::Capture];
 
@@ -1171,7 +1170,7 @@ impl SharedCaptureTelemetry {
             .clone()
     }
 
-    /// All four controls: Record as registered, the other three as last set.
+    /// The keys of all three modes: Record as registered, the rest as last set.
     pub fn controls(&self) -> crate::settings::Shortcuts {
         let record = match self.trigger() {
             Trigger::Chord(record) => record,

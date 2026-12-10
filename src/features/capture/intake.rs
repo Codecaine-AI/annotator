@@ -69,6 +69,20 @@ pub fn server_address(config: Option<&str>, env: Option<&str>, env_file: Option<
         .to_owned()
 }
 
+/// `captureServer` as Settings takes it: an `http://` or `https://` address with a host, no
+/// user or password and no spaces, without a trailing slash. Anything else is `None`.
+pub fn valid_server(text: &str) -> Option<String> {
+    let text = text.trim().trim_end_matches('/');
+    let rest = text
+        .strip_prefix("http://")
+        .or_else(|| text.strip_prefix("https://"))?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let ok = !host.is_empty()
+        && !host.contains('@')
+        && !text.chars().any(|c| c.is_whitespace() || c.is_control());
+    ok.then(|| text.to_owned())
+}
+
 /// `curl`'s arguments for the post to `server`: the body comes on stdin, and the status code
 /// follows the answer on its own last line.
 pub fn curl_args(server: &str) -> Vec<String> {
@@ -239,6 +253,30 @@ fn encode(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_address_is_http_or_https_with_a_host_and_no_user() {
+        assert_eq!(
+            valid_server(" http://127.0.0.1:4870/ ").as_deref(),
+            Some("http://127.0.0.1:4870")
+        );
+        assert_eq!(
+            valid_server("https://ks.example.ts.net/api").as_deref(),
+            Some("https://ks.example.ts.net/api")
+        );
+        for bad in [
+            "",
+            "127.0.0.1:4870",
+            "ftp://ks",
+            "http://",
+            "https:///path",
+            "http://user:pw@ks",
+            "http://ks name",
+            "javascript:alert(1)",
+        ] {
+            assert_eq!(valid_server(bad), None, "{bad}");
+        }
+    }
     use std::io::{BufRead, BufReader, Read};
     use std::net::TcpListener;
 

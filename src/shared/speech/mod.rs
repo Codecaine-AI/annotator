@@ -206,8 +206,13 @@ pub fn status_of(prefer_deepgram: bool, key_on_device: bool, last: Option<String
 /// `status_of` on this Mac. Says only whether a key is there, never the key. Tests never look
 /// for the key.
 pub fn status(prefer_deepgram: bool) -> Status {
-    let key_on_device = !cfg!(test) && deepgram::key().is_some();
-    status_of(prefer_deepgram, key_on_device, last_fallback())
+    status_of(prefer_deepgram, key_on_device(), last_fallback())
+}
+
+/// Whether a Deepgram key is on this Mac: a yes or no for Settings, never the key. Tests never
+/// look for the key.
+pub fn key_on_device() -> bool {
+    !cfg!(test) && deepgram::key().is_some()
 }
 
 /// A mode's audio, fed as it is heard (16 kHz mono samples) and transcribed at `finish`.

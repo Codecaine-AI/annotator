@@ -492,6 +492,8 @@ enum MenuAction {
     CopyRecent(PathBuf),
     ExportVideo,
     Settings,
+    /// Settings › Shortcuts, from the menu's Dictate item.
+    Shortcuts,
     Quit,
 }
 
@@ -1144,7 +1146,8 @@ impl ParleyCoordinator {
         let events = move |event| {
             let _ = sender.send(LiveOverlayEvent::Onboarding(event));
         };
-        match crate::onboarding::Session::open(flow, &self.shortcut_label(), events) {
+        let modes = crate::onboarding::mode_args(&self.telemetry.controls());
+        match crate::onboarding::Session::open(flow, &self.shortcut_label(), &modes, events) {
             Ok(session) => self.onboarding = Some(session),
             Err(error) => parley_log(format!("onboarding could not open: {error:#}")),
         }
@@ -6363,6 +6366,11 @@ pub fn run_app(
                                 MenuAction::ExportVideo => start_video_export(),
                                 MenuAction::Settings => {
                                     loop_coord.update(cx, |coord, _| coord.open_settings(None));
+                                }
+                                MenuAction::Shortcuts => {
+                                    loop_coord.update(cx, |coord, _| {
+                                        coord.open_settings(Some(crate::settings::Pane::Shortcuts));
+                                    });
                                 }
                                 MenuAction::Quit => {
                                     should_quit = true;

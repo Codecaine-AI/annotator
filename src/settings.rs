@@ -3,17 +3,22 @@
 //! Everything is decided and written here: `~/.config/parley/config.json` keeps its other keys
 //! and its `0600` mode (it holds the ingest token).
 //!
-//! Panes: General (launch at login, sending dev-site captures), Shortcuts (Record, Undo, the
-//! draw modifier and the cancel key), Recording
-//! (transcriber, video export), Storage (how long recordings are kept), Permissions (the
-//! onboarding checklist, to fix things later), Agents (`parley` on PATH, the skill's install
-//! command) and About.
+//! One window for every mode. Panes: General (launch at login, sending dev-site captures, the
+//! bar's position), Shortcuts (the keys of all three modes: Dictate's key and how it is
+//! pressed; Annotate's Record, Draw, Undo stroke and Cancel recording; Capture's chord, the
+//! dictation after a Capture and the server it posts to), Recording (microphone, transcriber,
+//! video export), Storage (how long recordings are kept), Permissions (the onboarding
+//! checklist, to fix things later), Agents (`parley` on PATH, the skill's install command) and
+//! About.
 //!
-//! Shortcuts live under `"shortcuts"` (`{"record": {"keyCode", "modifiers", "label"}}`, Carbon
-//! modifier bits, and the same for `"undo"`; `"draw": "option"` and `"cancel": "f5"` name the
-//! other two). Absent means the default. A `"paste"` key left by an older version (the removed
-//! paste shortcut) is ignored. While the window records one, Parley's hotkeys are paused
-//! (`capture::pause_shortcuts`) so the current combo reaches the recorder.
+//! The keys of the modes are in the one config file (`crate::shared::settings`): Annotate's and
+//! Capture's chords under `"shortcuts"` (`{"record": {"keyCode", "modifiers", "label"}}`,
+//! Carbon modifier bits, and the same for `"undo"` and `"capture"`; `"draw": "option"` and
+//! `"cancel": "f5"` name the other two), Dictate's as `"dictateKey"` and `"dictateMode"`.
+//! Absent means the default. A `"paste"` key left by an older version (the removed paste
+//! shortcut) is ignored. A change is registered at once (`Host::set_shortcuts`), and a key
+//! another row uses is refused with that row named. While the window records one, Parley's
+//! hotkeys are paused (`capture::pause_shortcuts`) so the current combo reaches the recorder.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -26,19 +31,24 @@ use crate::capture::{
     ShortcutKind, modifier_symbols, shortcut_label,
 };
 use crate::onboarding::{Grants, Permission, Status};
+use crate::shared::hotkeys::modifier::{ModifierTrigger, PressMode, SideModifier};
+use crate::shared::settings::StoredChord;
 
 // MARK: Shortcuts in the config
 
-/// Parley's four shortcut controls.
+/// The keys of Parley's three modes, each a row of Settings › Shortcuts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shortcuts {
+    /// Annotate: start, finish or resume a recording (`shortcuts.record`).
     pub record: ShortcutConfig,
+    /// Annotate, while recording: take back the last stroke (`shortcuts.undo`).
     pub undo: ShortcutConfig,
-    /// Capture's chord (`shortcuts.capture`). Not a Settings row yet: nothing checks it
-    /// against the others, and a chord another app holds is only logged.
+    /// Capture: one app shot of the front window (`shortcuts.capture`).
     pub capture: ShortcutConfig,
     pub draw: DrawModifier,
     pub cancel: CancelKey,
+    /// Dictate: a lone modifier, tapped or held (`dictateKey`, `dictateMode`).
+    pub dictate: ModifierTrigger,
 }
 
 impl Default for Shortcuts {
@@ -49,7 +59,16 @@ impl Default for Shortcuts {
             capture: ShortcutConfig::default_capture(),
             draw: DrawModifier::default(),
             cancel: CancelKey::default(),
+            dictate: default_dictate(),
         }
+    }
+}
+
+/// The running app's Dictate key (Right Option, Right Control in Parley Dev), tapped.
+pub fn default_dictate() -> ModifierTrigger {
+    ModifierTrigger {
+        key: Variant::current().dictate_key(),
+        press: PressMode::default(),
     }
 }
 
@@ -167,14 +186,18 @@ pub enum Control {
     Shortcut(ShortcutKind),
     Draw,
     Cancel,
+    /// Dictate's key and how it is pressed.
+    Dictate,
 }
 
 impl Control {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 6] = [
+        Self::Dictate,
         Self::Shortcut(ShortcutKind::Record),
         Self::Shortcut(ShortcutKind::Undo),
         Self::Draw,
         Self::Cancel,
+        Self::Shortcut(ShortcutKind::Capture),
     ];
 
     pub fn name(self) -> &'static str {
@@ -182,6 +205,26 @@ impl Control {
             Self::Shortcut(kind) => kind.name(),
             Self::Draw => "Draw",
             Self::Cancel => "Cancel recording",
+            Self::Dictate => "Dictate key",
+        }
+    }
+
+    /// The mode whose key this is.
+    pub fn mode(self) -> crate::shared::settings::Mode {
+        use crate::shared::settings::Mode;
+        match self {
+            Self::Dictate => Mode::Dictate,
+            Self::Shortcut(ShortcutKind::Capture) => Mode::Capture,
+            Self::Shortcut(_) | Self::Draw | Self::Cancel => Mode::Annotate,
+        }
+    }
+
+    /// The row as a refusal names it: `Annotate › Record`, `Capture`.
+    pub fn title(self) -> String {
+        let mode = self.mode().name();
+        match self {
+            Self::Dictate | Self::Shortcut(ShortcutKind::Capture) => mode.to_owned(),
+            _ => format!("{mode} › {}", self.name()),
         }
     }
 }
@@ -224,6 +267,10 @@ fn clash(variant: Variant, shortcuts: &Shortcuts, a: Control, b: Control) -> Opt
             .then(|| shortcuts.draw.symbol()),
         (Control::Draw, Control::Shortcut(kind)) => (shortcuts.get(kind).carbon_modifiers == draw)
             .then(|| shortcuts.get(kind).label.clone()),
+        // Dictate's key is a lone right-hand modifier, which no chord, function key or draw
+        // modifier is: a chord needs another key, and with that key down the Dictate key is a
+        // chord too (`hotkeys::modifier::Edge::Chord`), not a tap. While Annotate records, the
+        // Dictate key does nothing (`ParleyCoordinator::dictate_key`).
         _ => None,
     }
 }
@@ -243,14 +290,6 @@ fn check_in(variant: Variant, shortcuts: &Shortcuts, changed: Control) -> Result
         }
     }
     Ok(())
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Stored {
-    key_code: u32,
-    modifiers: u32,
-    label: String,
 }
 
 impl Shortcuts {
@@ -366,13 +405,12 @@ impl Shortcuts {
 
     /// What `path` holds as it was saved, else the old file's record shortcut.
     fn stored_in(path: &Path, legacy: &Path) -> (Self, bool) {
-        let config = read_json(path);
+        let config = crate::shared::settings::read_config(path);
         let mut shortcuts = Self::default();
-        let stored = config.get("shortcuts");
+        shortcuts.dictate = crate::shared::settings::dictate_in(path, Variant::current());
+        let stored = crate::shared::settings::shortcuts_in(&config);
         for kind in ShortcutKind::STORED {
-            let value = stored.and_then(|s| s.get(kind_key(kind)));
-            if let Some(cfg) = value
-                .and_then(|v| serde_json::from_value::<Stored>(v.clone()).ok())
+            if let Some(cfg) = crate::shared::settings::chord_in(&config, kind_key(kind))
                 .and_then(|s| from_stored(kind, s))
             {
                 shortcuts.set(kind, cfg);
@@ -392,7 +430,7 @@ impl Shortcuts {
         if stored.is_some() {
             return (shortcuts, false);
         }
-        let old = read_json(legacy);
+        let old = crate::shared::settings::read_config(legacy);
         let old = (
             old.get("key_code").and_then(serde_json::Value::as_u64),
             old.get("carbon_modifiers")
@@ -402,7 +440,7 @@ impl Shortcuts {
         if let (Some(key_code), Some(modifiers), Some(label)) = old
             && let Some(cfg) = from_stored(
                 ShortcutKind::Record,
-                Stored {
+                StoredChord {
                     key_code: key_code as u32,
                     modifiers: modifiers as u32,
                     label: label.to_owned(),
@@ -469,7 +507,7 @@ fn kind_key(kind: ShortcutKind) -> &'static str {
 }
 
 /// A stored default is read as the default, so it follows the active layout's key.
-fn from_stored(kind: ShortcutKind, stored: Stored) -> Option<ShortcutConfig> {
+fn from_stored(kind: ShortcutKind, stored: StoredChord) -> Option<ShortcutConfig> {
     let cfg = ShortcutConfig {
         key_code: stored.key_code,
         carbon_modifiers: stored.modifiers,
@@ -492,14 +530,6 @@ fn legacy_path() -> PathBuf {
         .join("config.json")
 }
 
-fn read_json(path: &Path) -> serde_json::Value {
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .filter(serde_json::Value::is_object)
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// Saves one shortcut; a default is removed rather than written.
 pub fn save_shortcut(kind: ShortcutKind, cfg: &ShortcutConfig) {
     if let Err(error) = save_shortcut_in(&crate::handoff::default_config_path(), kind, cfg) {
@@ -519,47 +549,63 @@ pub fn save_shortcut_in(
     let value = if cfg.is_default_for(kind) {
         None
     } else {
-        Some(serde_json::to_value(Stored {
+        Some(serde_json::to_value(StoredChord {
             key_code: cfg.key_code,
             modifiers: cfg.carbon_modifiers,
             label: cfg.label.clone(),
         })?)
     };
-    save_entry_in(path, kind_key(kind), value)
+    crate::shared::settings::save_shortcut_entry_in(path, kind_key(kind), value)
 }
 
 /// Saves the row `control` of `shortcuts`; a default is removed rather than written.
 pub fn save_control_in(path: &Path, control: Control, shortcuts: &Shortcuts) -> anyhow::Result<()> {
     match control {
         Control::Shortcut(kind) => save_shortcut_in(path, kind, shortcuts.get(kind)),
-        Control::Draw => save_entry_in(
+        Control::Draw => crate::shared::settings::save_shortcut_entry_in(
             path,
             "draw",
             (shortcuts.draw != DrawModifier::default()).then(|| shortcuts.draw.id().into()),
         ),
-        Control::Cancel => save_entry_in(
+        Control::Cancel => crate::shared::settings::save_shortcut_entry_in(
             path,
             "cancel",
             (shortcuts.cancel != CancelKey::default()).then(|| shortcuts.cancel.id().into()),
         ),
+        Control::Dictate => crate::shared::settings::save_dictate_in(
+            path,
+            shortcuts.dictate,
+            Variant::current().dictate_key(),
+        ),
     }
 }
 
-/// Writes `shortcuts.<key>`, or removes it for `None`, keeping the rest of the config.
-fn save_entry_in(path: &Path, key: &str, value: Option<serde_json::Value>) -> anyhow::Result<()> {
-    let mut shortcuts = read_json(path)
-        .get("shortcuts")
-        .cloned()
-        .filter(serde_json::Value::is_object)
-        .unwrap_or_else(|| serde_json::json!({}));
-    let map = shortcuts.as_object_mut().expect("an object");
-    match value {
-        Some(value) => map.insert(key.to_owned(), value),
-        None => map.remove(key),
-    };
-    crate::handoff::set_config_value_in(path, "shortcuts", shortcuts)
+
+// MARK: The modes and their keys, as the menu bar and onboarding name them
+
+/// `mode`'s key as it is now: `⌥⇧S`, `⌥⇧C`, `Right ⌥` (with "hold" when it is held).
+pub fn mode_key(mode: crate::shared::settings::Mode, shortcuts: &Shortcuts) -> String {
+    use crate::shared::settings::Mode;
+    match mode {
+        Mode::Annotate => shortcuts.record.label.clone(),
+        Mode::Capture => shortcuts.capture.label.clone(),
+        Mode::Dictate => match shortcuts.dictate.press {
+            PressMode::Tap => shortcuts.dictate.key.label().to_owned(),
+            PressMode::Hold => format!("{} (hold)", shortcuts.dictate.key.label()),
+        },
+    }
 }
 
+/// The status menu's item of `mode`: its name, then its key.
+pub fn menu_title(mode: crate::shared::settings::Mode, shortcuts: &Shortcuts) -> String {
+    use crate::shared::settings::Mode;
+    let name = match mode {
+        Mode::Annotate => "Annotate Screen",
+        Mode::Capture => "Capture App Shot",
+        Mode::Dictate => "Dictate",
+    };
+    format!("{name}  {}", mode_key(mode, shortcuts))
+}
 
 // MARK: Recording a shortcut
 
@@ -586,7 +632,7 @@ pub enum Rejection {
     UnsupportedKey,
     /// macOS or every app already uses it.
     Reserved(String),
-    /// Another row of Settings › Shortcuts already answers to `label`.
+    /// Another row of Settings › Shortcuts (of any mode) already answers to `label`.
     Taken { label: String, by: Control },
     /// `RegisterEventHotKey` refused it.
     Refused,
@@ -604,7 +650,7 @@ impl Rejection {
             }
             Self::Reserved(label) => format!("macOS uses {label}."),
             Self::Taken { label, by } => {
-                format!("{label} is already {}. Pick another key.", by.name())
+                format!("{label} is already {}. Pick another key.", by.title())
             }
             Self::Refused => "Another app has this shortcut.".to_owned(),
         }
@@ -841,6 +887,7 @@ mod login {
 pub enum Pane {
     General,
     Recording,
+    Shortcuts,
     Storage,
     Permissions,
     Agents,
@@ -856,7 +903,18 @@ pub struct View {
     pub version: String,
     pub login: LoginView,
     pub auto_send: bool,
+    /// Where the one bar sits: `"bottom"` or `"top"` (`barPosition`).
+    pub bar_position: &'static str,
+    /// Settings › Shortcuts: Record, Undo stroke and Capture.
     pub shortcuts: Vec<ShortcutView>,
+    /// Settings › Shortcuts › Dictate: the key (`dictateKey`).
+    pub dictate_key: ChoiceView,
+    /// Settings › Shortcuts › Dictate: tap or hold (`dictateMode`).
+    pub dictate_mode: ChoiceView,
+    /// Settings › Shortcuts › Capture: a dictation into the new thread (`captureDictates`).
+    pub capture_dictates: bool,
+    /// Settings › Shortcuts › Capture: where app shots go (`captureServer`).
+    pub capture_server: CaptureServerView,
     /// Settings › Shortcuts › Draw: the modifier menu.
     pub draw: ChoiceView,
     /// Settings › Shortcuts › Cancel recording: Esc or F1 to F12.
@@ -995,7 +1053,7 @@ pub struct ShortcutView {
     pub error: Option<String>,
 }
 
-/// A shortcut row chosen from a menu (Draw, Cancel recording).
+/// A shortcut row chosen from a menu (Draw, Cancel recording, the Dictate key and its mode).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChoiceView {
@@ -1005,7 +1063,19 @@ pub struct ChoiceView {
     pub default: String,
     pub default_label: String,
     pub options: Vec<MenuOptionView>,
-    /// Why the last choice was turned down.
+    /// Why the last choice was turned down, else a note on the choice.
+    pub error: Option<String>,
+}
+
+/// Settings › Shortcuts › Capture › Server: `captureServer`, else where app shots go now.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureServerView {
+    /// `captureServer` as saved, or "" when none is.
+    pub value: String,
+    /// The address a press posts to now (`features::capture::server_in_use`).
+    pub in_use: String,
+    /// Why the last address was turned down.
     pub error: Option<String>,
 }
 
@@ -1102,6 +1172,8 @@ pub struct TranscriberView {
     /// Why that is Apple Speech although Deepgram was chosen (no key on this Mac), or why the
     /// last transcript fell back.
     pub fallback: Option<String>,
+    /// Whether a Deepgram key is on this Mac. Never the key.
+    pub deepgram_key: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -1190,6 +1262,31 @@ fn retention_note(policy: &crate::retention::Policy) -> String {
     }
 }
 
+/// The Dictate key menu. In Parley Dev, the live app's key is offered with a note: both apps
+/// would answer to it.
+fn dictate_key_view(key: SideModifier, variant: Variant, error: Option<&String>) -> ChoiceView {
+    let default = variant.dictate_key();
+    let live = crate::app_identity::Variant::Live.dictate_key();
+    let shared = variant != Variant::Live && key == live;
+    ChoiceView {
+        selected: key.id().to_owned(),
+        label: key.label().to_owned(),
+        default: default.id().to_owned(),
+        default_label: default.label().to_owned(),
+        options: SideModifier::ALL
+            .into_iter()
+            .map(|key| MenuOptionView {
+                id: key.id().to_owned(),
+                title: key.label().to_owned(),
+                enabled: true,
+            })
+            .collect(),
+        error: error.cloned().or_else(|| {
+            shared.then(|| format!("Parley also uses {}. Both apps will dictate.", live.label()))
+        }),
+    }
+}
+
 fn shortcut_view(
     kind: ShortcutKind,
     cfg: &ShortcutConfig,
@@ -1221,7 +1318,8 @@ fn shortcut_view(
 #[serde(tag = "action", rename_all = "kebab-case")]
 pub enum Action {
     /// A settings control: `launchAtLogin`, `autoSend`, `videoExport`, `lowerPlayback`,
-    /// `liveAudio`, `liveWords`, `appState` (bool),
+    /// `liveAudio`, `liveWords`, `appState`, `captureDictates` (bool), `barPosition`
+    /// ("bottom"/"top"), `captureServer` (an http or https address, "" for none),
     /// `playbackLevel` (u8), `microphone` ("default" or a device id), `transcriber`
     /// ("apple"/"hex"/"command"), `hexModel` (an id), `hexLanguage` (a code), `appleLocale`
     /// (a locale id or "auto"), `retention` (a preset id).
@@ -1252,6 +1350,14 @@ pub enum Action {
     /// The Cancel recording menu: `escape` or `f1` … `f12`.
     SetCancel {
         key: String,
+    },
+    /// The Dictate key menu: `rightOption` or `rightControl`.
+    SetDictateKey {
+        key: String,
+    },
+    /// The Dictate press menu: `tap` or `hold`.
+    SetDictateMode {
+        mode: String,
     },
     /// A permission row's button.
     Grant {
@@ -1290,7 +1396,9 @@ pub enum Effect {
 /// The outside world the window changes: Parley's hotkeys and the config file.
 pub trait Host {
     fn shortcuts(&self) -> Shortcuts;
-    /// Registers Record and takes the other three, keeping the old one if macOS refuses it.
+    /// Registers the keys of every mode at once (Record's and Capture's chords, Dictate's lone
+    /// modifier) and takes the keys used while recording, keeping a chord's old combo if macOS
+    /// refuses the new one.
     fn set_shortcuts(&mut self, shortcuts: &Shortcuts) -> Result<(), ShortcutKind>;
     fn pause_shortcuts(&mut self, paused: bool);
     fn config_path(&self) -> PathBuf;
@@ -1304,6 +1412,8 @@ pub trait Host {
 pub struct Panel {
     recording: Option<ShortcutKind>,
     error: Option<(Control, String)>,
+    /// Why the last `captureServer` was turned down.
+    server_error: Option<String>,
     /// Why the last Install or Uninstall failed.
     cli_error: Option<String>,
     requested: BTreeSet<Permission>,
@@ -1380,6 +1490,24 @@ impl Panel {
                     let mut next = host.shortcuts();
                     next.cancel = cancel;
                     self.apply(Control::Cancel, next, host);
+                }
+                Effect::None
+            }
+            Action::SetDictateKey { key } => {
+                self.stop_recording(host);
+                if let Some(key) = SideModifier::parse(&key) {
+                    let mut next = host.shortcuts();
+                    next.dictate.key = key;
+                    self.apply(Control::Dictate, next, host);
+                }
+                Effect::None
+            }
+            Action::SetDictateMode { mode } => {
+                self.stop_recording(host);
+                if let Some(press) = PressMode::parse(&mode) {
+                    let mut next = host.shortcuts();
+                    next.dictate.press = press;
+                    self.apply(Control::Dictate, next, host);
                 }
                 Effect::None
             }
@@ -1469,9 +1597,38 @@ impl Panel {
             }
             (
                 "autoSend" | "videoExport" | "lowerPlayback" | "liveAudio" | "liveWords"
-                | "appState",
+                | "appState" | "captureDictates",
                 serde_json::Value::Bool(on),
             ) => write(key, (*on).into()),
+            // The bar reads it each time it shows (`BarPosition::current`); bottom is the
+            // default, so it is removed rather than written.
+            ("barPosition", serde_json::Value::String(position)) => {
+                match crate::native::pill::BarPosition::from_str_opt(position) {
+                    Some(crate::native::pill::BarPosition::Top) => write(key, "top".into()),
+                    Some(crate::native::pill::BarPosition::Bottom) => {
+                        write(key, serde_json::Value::Null);
+                    }
+                    None => crate::capture::parley_log(format!("Settings: ignoring {key}")),
+                }
+            }
+            // Each Capture press reads it (`features::capture::server_in_use`). "" removes it.
+            ("captureServer", serde_json::Value::String(address)) => {
+                self.server_error = None;
+                if address.trim().is_empty() {
+                    write(key, serde_json::Value::Null);
+                } else if let Some(address) =
+                    crate::features::capture::intake::valid_server(address)
+                {
+                    write(key, address.into());
+                } else {
+                    // The address is not logged: it was typed, and may hold anything.
+                    crate::capture::parley_log("Settings: ignoring captureServer");
+                    self.server_error = Some(
+                        "Use an http:// or https:// address, like http://127.0.0.1:4870."
+                            .to_owned(),
+                    );
+                }
+            }
             ("playbackLevel", serde_json::Value::Number(level))
                 if level.as_u64().is_some_and(|n| n <= 100) =>
             {
@@ -1615,6 +1772,38 @@ impl Panel {
                 needs_approval: login == LoginItem::NeedsApproval,
             },
             auto_send: config.auto_send.unwrap_or(true),
+            bar_position: match config.bar_position_setting() {
+                crate::native::pill::BarPosition::Top => "top",
+                crate::native::pill::BarPosition::Bottom => "bottom",
+            },
+            dictate_key: dictate_key_view(
+                shortcuts.dictate.key,
+                Variant::current(),
+                self.error_for(Control::Dictate),
+            ),
+            dictate_mode: ChoiceView {
+                selected: shortcuts.dictate.press.id().to_owned(),
+                label: shortcuts.dictate.press.label().to_owned(),
+                default: PressMode::default().id().to_owned(),
+                default_label: PressMode::default().label().to_owned(),
+                options: PressMode::ALL
+                    .into_iter()
+                    .map(|press| MenuOptionView {
+                        id: press.id().to_owned(),
+                        title: press.label().to_owned(),
+                        enabled: true,
+                    })
+                    .collect(),
+                error: None,
+            },
+            capture_dictates: config.dictates_after_capture(),
+            capture_server: CaptureServerView {
+                value: config.capture_server.clone().unwrap_or_default(),
+                in_use: crate::features::capture::server_in_use(
+                    config.capture_server.as_deref(),
+                ),
+                error: self.server_error.clone(),
+            },
             shortcuts: ShortcutKind::ALL
                 .into_iter()
                 .map(|kind| {
@@ -1688,6 +1877,7 @@ impl Panel {
                 command,
                 in_use: speech.in_use.title(),
                 fallback: speech.fallback,
+                deepgram_key: crate::shared::speech::key_on_device(),
             },
             video_export: config.video_export.unwrap_or(false),
             retention: RetentionView {
@@ -1736,7 +1926,16 @@ impl Host for AppHost<'_> {
     }
 
     fn set_shortcuts(&mut self, shortcuts: &Shortcuts) -> Result<(), ShortcutKind> {
+        let old = self.telemetry.controls();
         crate::capture::set_shortcuts(self.telemetry, shortcuts.trigger())?;
+        // Only a changed chord is registered again, so a Capture chord another app held at
+        // launch does not turn down a change of another row.
+        if shortcuts.capture != old.capture {
+            crate::capture::set_capture_shortcut(&old.capture, &shortcuts.capture)?;
+        }
+        if shortcuts.dictate != old.dictate {
+            crate::capture::set_dictate_trigger(shortcuts.dictate);
+        }
         self.telemetry.set_recording_keys(shortcuts);
         Ok(())
     }
@@ -1768,6 +1967,14 @@ pub enum Event {
     /// Something outside the window may have changed (Hex, the login item): redraw.
     Tick,
     Exited,
+}
+
+/// An action as the log says it. A typed address is not logged, only that it came.
+fn log_line(action: &Action) -> String {
+    match action {
+        Action::Set { key, .. } if key == "captureServer" => format!("Set {{ key: {key:?} }}"),
+        action => format!("{action:?}"),
+    }
 }
 
 /// Where the window runs: the SwiftUI helper.
@@ -1892,7 +2099,7 @@ impl Session {
     pub fn event(&mut self, event: Event, host: &mut dyn Host) -> Effect {
         let effect = match event {
             Event::Action(action) => {
-                crate::capture::parley_log(format!("settings: {action:?}"));
+                crate::capture::parley_log(format!("settings: {}", log_line(&action)));
                 self.panel.on(action, host)
             }
             Event::Grants(grants) => {
@@ -2219,7 +2426,7 @@ mod tests {
         let (loaded, _) = Shortcuts::load_from(&path, &legacy);
         assert_eq!(loaded.record, custom);
         assert_eq!(loaded.undo, ShortcutConfig::default_undo());
-        let config = read_json(&path);
+        let config = crate::shared::settings::read_config(&path);
         assert_eq!(config["ingestToken"], "secret");
         assert_eq!(config["autoSend"], false);
         assert_eq!(config["shortcuts"]["record"]["label"], "⌃⌥R");
@@ -2239,8 +2446,8 @@ mod tests {
             &ShortcutConfig::default_record(),
         )
         .unwrap();
-        assert!(read_json(&path)["shortcuts"].get("record").is_none());
-        assert_eq!(read_json(&path)["ingestToken"], "secret");
+        assert!(crate::shared::settings::read_config(&path)["shortcuts"].get("record").is_none());
+        assert_eq!(crate::shared::settings::read_config(&path)["ingestToken"], "secret");
     }
 
     #[test]
@@ -2312,7 +2519,7 @@ mod tests {
         assert_eq!(panel.recording(), None);
         assert_eq!(host.shortcuts.record.label, label(CTRL_OPT, "R"));
         assert_eq!(
-            read_json(&host.path)["shortcuts"]["record"]["label"],
+            crate::shared::settings::read_config(&host.path)["shortcuts"]["record"]["label"],
             label(CTRL_OPT, "R")
         );
         let view = panel.view(&host);
@@ -2335,7 +2542,7 @@ mod tests {
             &mut host,
         );
         assert!(host.shortcuts.record.is_default_for(ShortcutKind::Record));
-        assert!(read_json(&host.path)["shortcuts"].get("record").is_none());
+        assert!(crate::shared::settings::read_config(&host.path)["shortcuts"].get("record").is_none());
     }
 
     #[test]
@@ -2442,7 +2649,7 @@ mod tests {
                 pressed(R, CARBON_CONTROL_KEY | CARBON_OPTION_KEY, "r"),
             );
             assert_eq!(host.shortcuts.record.label, label(CTRL_OPT, "R"));
-            let saved = read_json(&host.path);
+            let saved = crate::shared::settings::read_config(&host.path);
             assert_eq!(saved["ingestToken"], "secret");
             assert_eq!(saved["shortcuts"]["paste"], paste);
             panel.on(
@@ -2520,11 +2727,11 @@ mod tests {
                 "Trash"
             )
         );
-        let config = read_json(&host.path);
+        let config = crate::shared::settings::read_config(&host.path);
         assert_eq!(config["transcriber"], "hex");
         assert_eq!(config["ingestToken"], "secret");
         set(&mut panel, &mut host, "hexModel", "parakeet".into());
-        assert_eq!(read_json(&host.path)["hexModel"], "parakeet");
+        assert_eq!(crate::shared::settings::read_config(&host.path)["hexModel"], "parakeet");
         assert_eq!(panel.view(&host).transcriber.language, "en");
         set(&mut panel, &mut host, "hexLanguage", " NL ".into());
         assert_eq!(panel.view(&host).transcriber.language, "nl");
@@ -2534,7 +2741,7 @@ mod tests {
             "hexLanguage",
             "nl&language=en".into(),
         );
-        assert_eq!(read_json(&host.path)["hexLanguage"], "nl");
+        assert_eq!(crate::shared::settings::read_config(&host.path)["hexLanguage"], "nl");
         set(&mut panel, &mut host, "hexLanguage", "auto".into());
         assert_eq!(panel.view(&host).transcriber.language, "auto");
         set(&mut panel, &mut host, "hexLanguage", "".into());
@@ -2544,7 +2751,7 @@ mod tests {
             set(&mut panel, &mut host, "appleLocale", "zh-TW".into()),
             Effect::SpeechModel
         );
-        assert_eq!(read_json(&host.path)["appleLocale"], "zh-TW");
+        assert_eq!(crate::shared::settings::read_config(&host.path)["appleLocale"], "zh-TW");
         assert_eq!(panel.view(&host).transcriber.apple_locale, "zh-TW");
         assert_eq!(
             set(
@@ -2555,12 +2762,12 @@ mod tests {
             ),
             Effect::None
         );
-        assert_eq!(read_json(&host.path)["appleLocale"], "zh-TW");
+        assert_eq!(crate::shared::settings::read_config(&host.path)["appleLocale"], "zh-TW");
         assert_eq!(
             set(&mut panel, &mut host, "appleLocale", "auto".into()),
             Effect::SpeechModel
         );
-        assert!(read_json(&host.path).get("appleLocale").is_none());
+        assert!(crate::shared::settings::read_config(&host.path).get("appleLocale").is_none());
         assert_eq!(panel.view(&host).transcriber.apple_locale, "auto");
         set(&mut panel, &mut host, "retention", "forever".into());
         // "Forever" says it all; no caption.
@@ -2587,10 +2794,10 @@ mod tests {
             set(&mut panel, &mut host, chosen.clone().into()),
             Effect::Measure
         );
-        assert_eq!(read_json(&host.path)["capturesDir"], chosen.as_str());
+        assert_eq!(crate::shared::settings::read_config(&host.path)["capturesDir"], chosen.as_str());
         // A relative folder is turned down and the chosen one kept.
         assert_eq!(set(&mut panel, &mut host, "captures".into()), Effect::None);
-        assert_eq!(read_json(&host.path)["capturesDir"], chosen.as_str());
+        assert_eq!(crate::shared::settings::read_config(&host.path)["capturesDir"], chosen.as_str());
 
         let view = panel.view(&host).captures_dir;
         assert!(view.custom);
@@ -2600,7 +2807,7 @@ mod tests {
         );
 
         assert_eq!(set(&mut panel, &mut host, "".into()), Effect::Measure);
-        assert!(read_json(&host.path).get("capturesDir").is_none());
+        assert!(crate::shared::settings::read_config(&host.path).get("capturesDir").is_none());
         let view = panel.view(&host).captures_dir;
         assert!(!view.custom);
         assert_eq!(
@@ -2671,7 +2878,7 @@ mod tests {
 
         pick(&mut panel, &mut host, "usb-1");
         assert_eq!(
-            read_json(&host.path)["microphone"],
+            crate::shared::settings::read_config(&host.path)["microphone"],
             serde_json::json!({"id": "usb-1", "name": "Shure MV7"})
         );
         let mic = panel.view(&host).microphone;
@@ -2702,7 +2909,7 @@ mod tests {
         panel.set_inputs(both);
         assert_eq!(panel.view(&host).microphone.note, None, "back again");
         pick(&mut panel, &mut host, "default");
-        assert_eq!(read_json(&host.path).get("microphone"), None);
+        assert_eq!(crate::shared::settings::read_config(&host.path).get("microphone"), None);
         assert_eq!(panel.view(&host).microphone.selected, "default");
     }
 
@@ -2731,7 +2938,7 @@ mod tests {
             },
             &mut host,
         );
-        assert_eq!(read_json(&host.path)["transcriber"], "command");
+        assert_eq!(crate::shared::settings::read_config(&host.path)["transcriber"], "command");
         assert_eq!(panel.view(&host).transcriber.engine, "command");
     }
 
@@ -2761,7 +2968,7 @@ mod tests {
             },
             &mut host,
         );
-        assert_eq!(read_json(&host.path)["transcriber"], "deepgram");
+        assert_eq!(crate::shared::settings::read_config(&host.path)["transcriber"], "deepgram");
         assert_eq!(panel.view(&host).transcriber.engine, "deepgram");
     }
 
@@ -2938,6 +3145,7 @@ mod tests {
                 .and_then(|s| s.error),
             Control::Draw => view.draw.error,
             Control::Cancel => view.cancel.error,
+            Control::Dictate => view.dictate_key.error,
         }
     }
 
@@ -2960,7 +3168,7 @@ mod tests {
         assert_eq!(
             error(&panel, &host, undo),
             Some(format!(
-                "{record_label} is already Record. Pick another key."
+                "{record_label} is already Annotate › Record. Pick another key."
             ))
         );
         assert_eq!(host.shortcuts, Shortcuts::default());
@@ -2975,7 +3183,7 @@ mod tests {
         );
         assert_eq!(
             error(&panel, &host, undo),
-            Some("⌃⌥⌘S is already Record. Pick another key.".into())
+            Some("⌃⌥⌘S is already Annotate › Record. Pick another key.".into())
         );
         // The other order: with Record changed, Undo may take it, and then Record's
         // Reset is refused, naming Undo.
@@ -3001,7 +3209,7 @@ mod tests {
         assert_eq!(host.shortcuts.record.label, "⌃⌥R");
         assert_eq!(
             error(&panel, &host, Control::Shortcut(ShortcutKind::Record)),
-            Some("⌃⌥⌘S is already Undo stroke. Pick another key.".into())
+            Some("⌃⌥⌘S is already Annotate › Undo stroke. Pick another key.".into())
         );
         panel.on(
             Action::ResetShortcut {
@@ -3029,7 +3237,7 @@ mod tests {
         assert_eq!(host.shortcuts.cancel, CancelKey::ESCAPE);
         assert_eq!(
             error(&panel, &host, Control::Cancel),
-            Some("F5 is already Record. Pick another key.".into())
+            Some("F5 is already Annotate › Record. Pick another key.".into())
         );
         panel.on(
             Action::ResetShortcut {
@@ -3047,7 +3255,7 @@ mod tests {
         );
         assert_eq!(
             error(&panel, &host, Control::Shortcut(ShortcutKind::Undo)),
-            Some("F5 is already Cancel recording. Pick another key.".into())
+            Some("F5 is already Annotate › Cancel recording. Pick another key.".into())
         );
 
         // The draw modifier against a shortcut whose only modifier it is, both ways.
@@ -3063,7 +3271,7 @@ mod tests {
         assert_eq!(
             error(&panel, &host, Control::Draw),
             Some(format!(
-                "{undo_label} is already Undo stroke. Pick another key."
+                "{undo_label} is already Annotate › Undo stroke. Pick another key."
             ))
         );
         panel.on(
@@ -3083,7 +3291,7 @@ mod tests {
         assert_eq!(
             error(&panel, &host, Control::Shortcut(ShortcutKind::Undo)),
             Some(format!(
-                "{} is already Draw. Pick another key.",
+                "{} is already Annotate › Draw. Pick another key.",
                 DrawModifier::Option.symbol()
             ))
         );
@@ -3114,7 +3322,7 @@ mod tests {
         );
         assert_eq!(
             error(&panel, &host, undo),
-            Some("F5 is already Cancel recording. Pick another key.".into())
+            Some("F5 is already Annotate › Cancel recording. Pick another key.".into())
         );
         assert!(host.shortcuts.undo.is_default_for(ShortcutKind::Undo));
 
@@ -3137,7 +3345,7 @@ mod tests {
         assert_eq!(
             error(&panel, &host, Control::Cancel),
             Some(format!(
-                "{opt_f5} is already Undo stroke. Pick another key."
+                "{opt_f5} is already Annotate › Undo stroke. Pick another key."
             ))
         );
 
@@ -3406,7 +3614,7 @@ mod tests {
             ShortcutKind::Undo,
             pressed(R, CTRL_OPT, "r"),
         );
-        let config = read_json(&host.path);
+        let config = crate::shared::settings::read_config(&host.path);
         assert_eq!(config["shortcuts"]["draw"], "option");
         assert_eq!(config["shortcuts"]["cancel"], "f12");
         assert_eq!(config["shortcuts"]["undo"]["label"], label(CTRL_OPT, "R"));
@@ -3439,7 +3647,7 @@ mod tests {
             &mut host,
         );
         assert_eq!(host.shortcuts, Shortcuts::default());
-        assert_eq!(read_json(&host.path)["shortcuts"], serde_json::json!({}));
+        assert_eq!(crate::shared::settings::read_config(&host.path)["shortcuts"], serde_json::json!({}));
 
         // Values the window can't make are ignored.
         panel.on(
@@ -3458,6 +3666,348 @@ mod tests {
         assert_eq!(
             Shortcuts::load_from(&host.path, &legacy).0,
             Shortcuts::default()
+        );
+    }
+
+    /// One config holds the keys of all three modes. A config saved before Dictate and
+    /// Capture had keys (only Annotate's) loads with their defaults and loses no key.
+    #[test]
+    fn an_old_config_with_only_annotate_s_keys_loads_dictate_and_capture_defaults() {
+        let dir = TempDir::new("old-config");
+        let host = fake(&dir);
+        let legacy = dir.0.join("legacy.json");
+        let record = ShortcutConfig {
+            key_code: R,
+            carbon_modifiers: CTRL_OPT,
+            label: label(CTRL_OPT, "R"),
+        };
+        std::fs::write(
+            &host.path,
+            serde_json::json!({"ingestToken": "secret", "shortcuts": {
+                "record": {"keyCode": R, "modifiers": CTRL_OPT, "label": record.label},
+                "cancel": "f5",
+            }})
+            .to_string(),
+        )
+        .unwrap();
+        let (loaded, _) = Shortcuts::load_from(&host.path, &legacy);
+        assert_eq!(loaded.record, record);
+        assert_eq!(loaded.cancel.label(), "F5");
+        assert_eq!(loaded.capture, ShortcutConfig::default_capture());
+        assert_eq!(loaded.dictate, default_dictate());
+        for row in Control::ALL {
+            assert_eq!(check(&loaded, row), Ok(()), "{row:?}");
+        }
+        let view = Panel::default().view(&Fake {
+            shortcuts: loaded,
+            ..fake(&dir)
+        });
+        let capture = view
+            .shortcuts
+            .iter()
+            .find(|s| s.kind == ShortcutKind::Capture)
+            .expect("a Capture row");
+        assert!(capture.is_default);
+        assert_eq!(view.dictate_key.selected, default_dictate().key.id());
+        assert_eq!(view.dictate_mode.selected, "tap");
+        assert!(view.capture_dictates);
+        assert_eq!(view.bar_position, "bottom");
+    }
+
+    /// A chord another mode uses is refused, naming that mode's row, and nothing is
+    /// registered or saved. A free one is registered and saved at once, and Reset removes it.
+    #[test]
+    fn capture_s_chord_is_checked_against_annotate_s_keys_saved_and_reset() {
+        let dir = TempDir::new("capture-chord");
+        let mut host = fake(&dir);
+        let mut panel = Panel::default();
+        std::fs::write(&host.path, r#"{"ingestToken":"secret"}"#).unwrap();
+        let capture = Control::Shortcut(ShortcutKind::Capture);
+        let record = ShortcutConfig::default_record();
+
+        // Capture on Annotate's Record: refused.
+        act(
+            &mut panel,
+            &mut host,
+            ShortcutKind::Capture,
+            pressed(record.key_code, record.carbon_modifiers, "s"),
+        );
+        assert_eq!(
+            error(&panel, &host, capture),
+            Some(format!(
+                "{} is already Annotate › Record. Pick another key.",
+                record.label
+            ))
+        );
+        assert_eq!(host.shortcuts, Shortcuts::default());
+        assert!(
+            crate::shared::settings::read_config(&host.path)
+                .get("shortcuts")
+                .is_none()
+        );
+
+        // Record on Capture's chord: refused, naming Capture.
+        let chord = ShortcutConfig::default_capture();
+        act(
+            &mut panel,
+            &mut host,
+            ShortcutKind::Record,
+            pressed(chord.key_code, chord.carbon_modifiers, "c"),
+        );
+        assert_eq!(
+            error(&panel, &host, Control::Shortcut(ShortcutKind::Record)),
+            Some(format!("{} is already Capture. Pick another key.", chord.label))
+        );
+
+        // Capture on the cancel key: refused.
+        panel.on(Action::SetCancel { key: "f5".into() }, &mut host);
+        act(&mut panel, &mut host, ShortcutKind::Capture, pressed(F5, CTRL_OPT, ""));
+        assert_eq!(
+            error(&panel, &host, capture),
+            Some("F5 is already Annotate › Cancel recording. Pick another key.".into())
+        );
+
+        // A free chord: registered and saved, the other keys kept.
+        act(&mut panel, &mut host, ShortcutKind::Capture, pressed(R, CTRL_OPT, "r"));
+        assert_eq!(error(&panel, &host, capture), None);
+        assert_eq!(host.shortcuts.capture.label, label(CTRL_OPT, "R"));
+        let config = crate::shared::settings::read_config(&host.path);
+        assert_eq!(config["shortcuts"]["capture"]["label"], label(CTRL_OPT, "R"));
+        assert_eq!(config["shortcuts"]["capture"]["keyCode"], R);
+        assert_eq!(config["ingestToken"], "secret");
+        let legacy = dir.0.join("legacy.json");
+        assert_eq!(Shortcuts::load_from(&host.path, &legacy).0, host.shortcuts);
+        assert!(!panel.view(&host).shortcuts[2].is_default);
+
+        // macOS refuses one: the old chord stays and the row says why.
+        host.refuse = Some(label(CTRL_OPT, "V"));
+        act(&mut panel, &mut host, ShortcutKind::Capture, pressed(V, CTRL_OPT, "v"));
+        assert_eq!(
+            error(&panel, &host, capture),
+            Some("Another app has this shortcut.".into())
+        );
+        assert_eq!(host.shortcuts.capture.label, label(CTRL_OPT, "R"));
+
+        panel.on(
+            Action::ResetShortcut {
+                kind: ShortcutKind::Capture,
+            },
+            &mut host,
+        );
+        assert_eq!(host.shortcuts.capture, ShortcutConfig::default_capture());
+        let config = crate::shared::settings::read_config(&host.path);
+        assert!(config["shortcuts"].get("capture").is_none());
+    }
+
+    #[test]
+    fn the_dictate_key_and_its_mode_are_applied_saved_and_a_default_is_removed() {
+        let dir = TempDir::new("dictate");
+        let mut host = fake(&dir);
+        let mut panel = Panel::default();
+        let legacy = dir.0.join("legacy.json");
+        std::fs::write(&host.path, r#"{"ingestToken":"secret","shortcuts":{"draw":"option"}}"#)
+            .unwrap();
+        let other = SideModifier::ALL
+            .into_iter()
+            .find(|key| *key != default_dictate().key)
+            .unwrap();
+
+        panel.on(
+            Action::SetDictateKey {
+                key: other.id().into(),
+            },
+            &mut host,
+        );
+        panel.on(
+            Action::SetDictateMode {
+                mode: "hold".into(),
+            },
+            &mut host,
+        );
+        let held = ModifierTrigger {
+            key: other,
+            press: PressMode::Hold,
+        };
+        assert_eq!(host.shortcuts.dictate, held);
+        let config = crate::shared::settings::read_config(&host.path);
+        assert_eq!(config["dictateKey"], other.id());
+        assert_eq!(config["dictateMode"], "hold");
+        assert_eq!(config["ingestToken"], "secret");
+        assert_eq!(config["shortcuts"]["draw"], "option");
+        assert_eq!(Shortcuts::load_from(&host.path, &legacy).0.dictate, held);
+        let view = panel.view(&host);
+        assert_eq!(view.dictate_key.selected, other.id());
+        assert_eq!(view.dictate_mode.selected, "hold");
+        assert_eq!(
+            mode_key(crate::shared::settings::Mode::Dictate, &host.shortcuts),
+            format!("{} (hold)", other.label())
+        );
+
+        // Values the window can't make are ignored.
+        panel.on(Action::SetDictateKey { key: "fn".into() }, &mut host);
+        panel.on(
+            Action::SetDictateMode {
+                mode: "twice".into(),
+            },
+            &mut host,
+        );
+        assert_eq!(host.shortcuts.dictate, held);
+
+        // Back to the defaults: both keys leave the config.
+        panel.on(
+            Action::SetDictateKey {
+                key: default_dictate().key.id().into(),
+            },
+            &mut host,
+        );
+        panel.on(Action::SetDictateMode { mode: "tap".into() }, &mut host);
+        assert_eq!(host.shortcuts.dictate, default_dictate());
+        let config = crate::shared::settings::read_config(&host.path);
+        assert!(config.get("dictateKey").is_none() && config.get("dictateMode").is_none());
+    }
+
+    /// Parley Dev offers the live app's Dictate key with a note, as both apps would answer.
+    #[test]
+    fn the_dictate_key_menu_notes_a_key_the_live_app_also_uses() {
+        let live = Variant::Live.dictate_key();
+        let view = dictate_key_view(live, Variant::Dev, None);
+        assert_eq!(view.default, Variant::Dev.dictate_key().id());
+        assert_eq!(view.options.len(), 2);
+        assert!(view.error.as_deref().is_some_and(|note| note.contains(live.label())));
+        assert_eq!(dictate_key_view(live, Variant::Live, None).error, None);
+        assert_eq!(
+            dictate_key_view(Variant::Dev.dictate_key(), Variant::Dev, None).error,
+            None
+        );
+    }
+
+    #[test]
+    fn the_bar_position_the_dictation_after_capture_and_the_server_are_saved() {
+        let dir = TempDir::new("mode-settings");
+        let mut host = fake(&dir);
+        let mut panel = Panel::default();
+        std::fs::write(&host.path, r#"{"ingestToken":"secret"}"#).unwrap();
+        let set = |panel: &mut Panel, host: &mut Fake, key: &str, value: serde_json::Value| {
+            panel.on(
+                Action::Set {
+                    key: key.into(),
+                    value,
+                },
+                host,
+            );
+        };
+        let config = |host: &Fake| crate::handoff::load_config_from(&host.path);
+
+        set(&mut panel, &mut host, "barPosition", "top".into());
+        assert_eq!(
+            config(&host).bar_position_setting(),
+            crate::native::pill::BarPosition::Top
+        );
+        assert_eq!(panel.view(&host).bar_position, "top");
+        set(&mut panel, &mut host, "barPosition", "left".into());
+        assert_eq!(panel.view(&host).bar_position, "top");
+        set(&mut panel, &mut host, "barPosition", "bottom".into());
+        assert!(
+            crate::shared::settings::read_config(&host.path)
+                .get("barPosition")
+                .is_none()
+        );
+
+        set(&mut panel, &mut host, "captureDictates", false.into());
+        assert!(!config(&host).dictates_after_capture());
+        assert!(!panel.view(&host).capture_dictates);
+        set(&mut panel, &mut host, "captureDictates", true.into());
+        assert!(panel.view(&host).capture_dictates);
+
+        set(
+            &mut panel,
+            &mut host,
+            "captureServer",
+            " https://ks.example.ts.net/ ".into(),
+        );
+        let view = panel.view(&host).capture_server;
+        assert_eq!(view.value, "https://ks.example.ts.net");
+        assert_eq!(view.in_use, "https://ks.example.ts.net");
+        assert_eq!(view.error, None);
+        // A bad address is refused with a message, and the saved one stays.
+        for bad in ["ks.example", "ftp://ks", "http://user:pw@ks", "http://", "http://a b"] {
+            set(&mut panel, &mut host, "captureServer", bad.into());
+            let view = panel.view(&host).capture_server;
+            assert!(view.error.is_some(), "{bad}");
+            assert_eq!(view.value, "https://ks.example.ts.net", "{bad}");
+        }
+        set(&mut panel, &mut host, "captureServer", "".into());
+        let view = panel.view(&host).capture_server;
+        assert_eq!((view.value.as_str(), view.error), ("", None));
+        assert_eq!(
+            view.in_use,
+            crate::features::capture::intake::DEFAULT_SERVER
+        );
+        let saved = crate::shared::settings::read_config(&host.path);
+        assert!(saved.get("captureServer").is_none());
+        assert_eq!(saved["ingestToken"], "secret");
+    }
+
+    /// The window shows only whether a Deepgram key is there, and tests never look for it.
+    #[test]
+    fn privacy_settings_shows_only_whether_a_deepgram_key_is_there() {
+        let dir = TempDir::new("deepgram-key");
+        let host = fake(&dir);
+        let view = serde_json::to_value(Panel::default().view(&host)).unwrap();
+        assert_eq!(view["transcriber"]["deepgramKey"], false);
+        // No field of the view holds a key's value.
+        let text = view.to_string().to_lowercase();
+        assert!(!text.contains("token\":\"") && !text.contains("apikey"));
+    }
+
+    #[test]
+    fn a_typed_server_address_is_never_logged() {
+        let line = log_line(&Action::Set {
+            key: "captureServer".into(),
+            value: "http://secret.example".into(),
+        });
+        assert!(!line.contains("secret.example"), "{line}");
+        let line = log_line(&Action::Set {
+            key: "autoSend".into(),
+            value: false.into(),
+        });
+        assert!(line.contains("autoSend"));
+    }
+
+    /// The menu bar and the tour name the three modes with their keys as they are now.
+    #[test]
+    fn the_menu_and_the_tour_name_the_three_modes_with_their_keys() {
+        use crate::shared::settings::Mode;
+        let mut shortcuts = Shortcuts::default();
+        shortcuts.dictate = ModifierTrigger {
+            key: SideModifier::RightOption,
+            press: PressMode::Tap,
+        };
+        assert_eq!(
+            menu_title(Mode::Annotate, &shortcuts),
+            format!("Annotate Screen  {}", shortcuts.record.label)
+        );
+        assert_eq!(
+            menu_title(Mode::Capture, &shortcuts),
+            format!("Capture App Shot  {}", shortcuts.capture.label)
+        );
+        assert_eq!(menu_title(Mode::Dictate, &shortcuts), "Dictate  Right ⌥");
+        shortcuts.capture = ShortcutConfig {
+            key_code: R,
+            carbon_modifiers: CTRL_OPT,
+            label: label(CTRL_OPT, "R"),
+        };
+        assert_eq!(
+            crate::onboarding::mode_args(&shortcuts),
+            ["--capture", &label(CTRL_OPT, "R"), "--dictate", "Right ⌥"]
+        );
+    }
+
+    #[test]
+    fn the_shortcuts_pane_opens_by_name() {
+        assert_eq!(
+            serde_json::to_value(Pane::Shortcuts).unwrap(),
+            serde_json::json!("shortcuts")
         );
     }
 }

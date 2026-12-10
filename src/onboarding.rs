@@ -826,15 +826,30 @@ pub struct Session {
     clock: std::time::Instant,
 }
 
+/// The helper's arguments that name Capture's and Dictate's keys, so the tour's last page names
+/// all three modes: `--capture ⌥⇧C --dictate "Right ⌥"`.
+pub fn mode_args(shortcuts: &crate::settings::Shortcuts) -> Vec<String> {
+    use crate::shared::settings::Mode;
+    vec![
+        "--capture".to_owned(),
+        crate::settings::mode_key(Mode::Capture, shortcuts),
+        "--dictate".to_owned(),
+        crate::settings::mode_key(Mode::Dictate, shortcuts),
+    ]
+}
+
 impl Session {
+    /// `shortcut` is Annotate's, which the tour has you press; `modes` names the other modes'
+    /// keys for the last page (`mode_args`).
     pub fn open(
         flow: Flow,
         shortcut: &str,
+        modes: &[String],
         events: impl Fn(Event) + Send + Sync + Clone + 'static,
     ) -> anyhow::Result<Self> {
         use std::sync::atomic::{AtomicBool, Ordering};
 
-        let transport = Self::spawn_helper(shortcut, events.clone())?;
+        let transport = Self::spawn_helper(shortcut, modes, events.clone())?;
 
         let polling = std::sync::Arc::new(AtomicBool::new(true));
         let alive = std::sync::Arc::clone(&polling);
@@ -868,6 +883,7 @@ impl Session {
 
     fn spawn_helper(
         shortcut: &str,
+        modes: &[String],
         events: impl Fn(Event) + Send + Sync + Clone + 'static,
     ) -> anyhow::Result<Transport> {
         use std::io::BufRead;
@@ -877,6 +893,7 @@ impl Session {
         command
             .args(["onboarding", "--shortcut", shortcut, "--paste"])
             .arg(crate::capture::system_paste_label())
+            .args(modes)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

@@ -432,6 +432,10 @@ pub struct Config {
     /// (`capture_dictates`, default on). `false` only opens the thread.
     #[serde(default)]
     pub capture_dictates: Option<bool>,
+    /// The Knowledge server Capture posts app shots to (`features::capture::server_in_use`);
+    /// absent falls back to `KS_API_URL`, then the local default.
+    #[serde(default)]
+    pub capture_server: Option<String>,
 }
 
 impl Config {
@@ -763,15 +767,6 @@ pub fn capture_dictates() -> bool {
         return Config::default().dictates_after_capture();
     }
     config().dictates_after_capture()
-}
-
-/// Dictate's trigger from the config (`Config::dictate_trigger_in`); its defaults in tests.
-pub fn dictate_trigger() -> crate::shared::hotkeys::modifier::ModifierTrigger {
-    let variant = crate::app_identity::Variant::current();
-    if cfg!(test) {
-        return Config::default().dictate_trigger_in(variant);
-    }
-    config().dictate_trigger_in(variant)
 }
 
 /// Sets one top-level key in `path` (`null` removes it), keeping the rest (and its `0600` mode,
