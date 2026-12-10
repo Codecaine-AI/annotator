@@ -1,6 +1,6 @@
 //! The coordinator's link from a Capture press to a dictation: one press posts the app shot,
-//! brings T3 Code to the front on the new intake thread with the focus in its composer
-//! (`shared::t3code::bring_up`), and starts a dictation in the one bar. Ford speaks, taps the
+//! brings T3 Code to the front, waits until it shows the new intake thread (by its route) with
+//! the focus in that thread's composer (`shared::t3code::bring_up`), and starts a dictation in the one bar. Ford speaks, taps the
 //! Dictate key, and the words go into the composer by Dictate's own insert, with its password
 //! field rule. Parley never presses Enter.
 //!
@@ -118,6 +118,7 @@ mod tests {
     fn a_timed_out_wait_ends_with_its_message_and_no_dictation() {
         for (ready, failed) in [
             (Ready::NotInFront, true),
+            (Ready::OtherThread, true),
             (Ready::NoComposer, true),
             (Ready::Left, false),
         ] {

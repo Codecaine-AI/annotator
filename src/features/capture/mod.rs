@@ -312,8 +312,15 @@ pub fn run(outside: &dyn Outside, cache_root: &Path, now: SystemTime) -> Outcome
         return Outcome::failed("Sent to Intake, but T3 Code did not open", Some(dir));
     }
     // Only a link to the thread itself: `t3code://app` opens whatever thread was open last.
-    let opened = (launched.environment_id.is_some() && follows_up(&shot))
-        .then_some(OpenedThread { link });
+    let opened = launched
+        .environment_id
+        .clone()
+        .filter(|_| follows_up(&shot))
+        .map(|environment_id| OpenedThread {
+            link,
+            environment_id,
+            thread_id: launched.thread_id.clone(),
+        });
     Outcome {
         message: if launched.environment_id.is_some() {
             "Sent to Intake".into()
@@ -586,7 +593,9 @@ mod tests {
         assert_eq!(
             outcome.opened,
             Some(OpenedThread {
-                link: "t3code://threads/env/thread_1".into()
+                link: "t3code://threads/env/thread_1".into(),
+                environment_id: "env".into(),
+                thread_id: "thread_1".into(),
             }),
             "a dictation may follow"
         );

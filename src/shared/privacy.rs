@@ -865,6 +865,9 @@ pub mod fake {
         pub delay: Duration,
         /// `(element, attribute)` reads that fail (`fail`).
         failing: HashSet<(usize, &'static str)>,
+        /// Element attributes other than `AXParent` and `AXWindow` (`point`), such as
+        /// `AXFocusedUIElement`.
+        refs: RefCell<HashMap<(usize, &'static str), usize>>,
     }
 
     impl FakeTree {
@@ -883,6 +886,11 @@ pub mod fake {
                 self.children[parent].push(id);
             }
             id
+        }
+
+        /// Makes the element attribute `attribute` of `element` give `target`.
+        pub fn point(&self, element: usize, attribute: &'static str, target: usize) {
+            self.refs.borrow_mut().insert((element, attribute), target);
         }
 
         /// Makes each read of `attribute` on `element` fail, as on an app that gives no answer.
@@ -966,7 +974,7 @@ pub mod fake {
                     }
                     None
                 }
-                _ => None,
+                _ => self.refs.borrow().get(&(*element, attribute)).copied(),
             }
         }
 

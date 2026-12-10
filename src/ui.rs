@@ -2388,8 +2388,11 @@ impl ParleyCoordinator {
         let task = cx.background_executor().spawn(async move {
             let outcome = crate::features::capture::run_live();
             // The press lasts until T3 Code is up, so a second press opens no second thread.
-            let ready = capture_dictation::waits(outcome.opened.is_some(), setting_on)
-                .then(crate::shared::t3code::bring_up_live);
+            let ready = outcome
+                .opened
+                .as_ref()
+                .filter(|_| setting_on)
+                .map(crate::shared::t3code::bring_up_live);
             drop(press);
             (outcome, ready)
         });
