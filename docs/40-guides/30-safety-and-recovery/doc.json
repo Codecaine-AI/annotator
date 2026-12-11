@@ -51,7 +51,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Tests of Annotator must not touch Kit's real grants, displays, speakers, or OpenCode sessions. This guide gives the safe way to test each of them and the steps to re-send a capture that did not arrive. Read it before you test permissions, displays, audio, or delivery."
+          "insert": "Tests of Parley must not touch real permission grants, desk displays, speakers, or live OpenCode sessions. This guide gives the safe way to test each one and the steps to re-send a capture that did not arrive."
         }
       ],
       "children": []
@@ -227,7 +227,7 @@
           "insert": "Run "
         },
         {
-          "insert": "scrawl-helper permission-panel --permission screen-recording --preview",
+          "insert": "parley-helper permission-panel --permission screen-recording --preview",
           "attributes": {
             "code": true
           }
@@ -558,16 +558,16 @@
       },
       "text": [
         {
-          "insert": "On a host whose local name contains "
+          "insert": "On a host whose local name contains Studio, it refuses unless "
         },
         {
-          "insert": "Studio",
+          "insert": "PARLEY_STUDIO_SCREEN_OK=1",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", it refuses unless "
+          "insert": " (or legacy "
         },
         {
           "insert": "SCRAWL_STUDIO_SCREEN_OK=1",
@@ -576,7 +576,7 @@
           }
         },
         {
-          "insert": " is set."
+          "insert": ") is set."
         }
       ],
       "children": []
@@ -645,7 +645,7 @@
       },
       "text": [
         {
-          "insert": "scrawl reprocess <bundle> --out <new.scrawl>",
+          "insert": "parley reprocess <bundle> --out <new.parley>",
           "attributes": {
             "code": true
           }
@@ -809,34 +809,7 @@
           }
         },
         {
-          "insert": " covers a ScrawlKit ingest: "
-        },
-        {
-          "insert": "resolve",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " picks the session, "
-        },
-        {
-          "insert": "build",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " makes the bundle, and "
-        },
-        {
-          "insert": "forward",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " sends it."
+          "insert": " covers a ParleyKit ingest: resolve picks the session, build makes the bundle, and forward sends it."
         }
       ],
       "children": []
@@ -953,7 +926,7 @@
           "insert": " reads that destination, and "
         },
         {
-          "insert": "scrawl send",
+          "insert": "parley send",
           "attributes": {
             "code": true
           }
@@ -971,7 +944,7 @@
           }
         },
         {
-          "insert": " describes how a capture picks its destination."
+          "insert": " describes routing."
         }
       ],
       "children": []
@@ -1001,7 +974,7 @@
       },
       "text": [
         {
-          "insert": "For an imported ScrawlKit capture, read the original "
+          "insert": "For an imported ParleyKit capture, read the original "
         },
         {
           "insert": "timeline.json",
@@ -1044,7 +1017,7 @@
           "insert": " in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1068,16 +1041,7 @@
           }
         },
         {
-          "insert": " has no "
-        },
-        {
-          "insert": "session",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
+          "insert": " has no session."
         }
       ],
       "children": []
@@ -1102,13 +1066,13 @@
           "insert": " to choose "
         },
         {
-          "insert": "scrawl send --session",
+          "insert": "parley send --session",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". It only names the session that was visible in the recorded app."
+          "insert": ". It only names the session visible in the recorded app."
         }
       ],
       "children": []
@@ -1139,7 +1103,7 @@
           "insert": "Do not guess from the session on screen or from recent activity. Without a destination, "
         },
         {
-          "insert": "scrawl send",
+          "insert": "parley send",
           "attributes": {
             "code": true
           }
@@ -1174,7 +1138,7 @@
           "insert": "Run "
         },
         {
-          "insert": "scrawl send <bundle>",
+          "insert": "parley send <bundle>",
           "attributes": {
             "code": true
           }

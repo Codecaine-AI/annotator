@@ -45,7 +45,6 @@
         "man-1",
         "man-2",
         "man-3",
-        "man-4",
         "mk-h",
         "mk-p",
         "mk-1",
@@ -61,19 +60,7 @@
       "props": {},
       "text": [
         {
-          "insert": "This guide builds and tests Annotator, then installs it as a signed app so macOS keeps its permission grants across rebuilds. Agents test in Annotator Dev.app, never in the live Annotator.app, because the live app is in daily use. "
-        },
-        {
-          "insert": "Safety and Recovery",
-          "attributes": {
-            "reference": {
-              "kind": "doc",
-              "path": "40-guides/30-safety-and-recovery"
-            }
-          }
-        },
-        {
-          "insert": " lists what a test must never do on the real Macs."
+          "insert": "This guide builds and tests Parley, then installs it as a signed macOS app so TCC keeps its permission grants across rebuilds. Agents test in Parley Dev.app, never in the live Parley.app."
         }
       ],
       "children": []
@@ -141,6 +128,24 @@
       },
       "text": [
         {
+          "insert": "Rust binary",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "bt-1a"
+      ]
+    },
+    "bt-1a": {
+      "id": "bt-1a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
           "insert": "cargo test",
           "attributes": {
             "code": true
@@ -150,7 +155,7 @@
           "insert": " does not rebuild "
         },
         {
-          "insert": "target/debug/scrawl",
+          "insert": "target/debug/parley",
           "attributes": {
             "code": true
           }
@@ -165,7 +170,7 @@
           }
         },
         {
-          "insert": " before you run that binary."
+          "insert": " before running that binary."
         }
       ],
       "children": []
@@ -178,10 +183,28 @@
       },
       "text": [
         {
-          "insert": "The build also compiles "
+          "insert": "Swift helper",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "bt-2a"
+      ]
+    },
+    "bt-2a": {
+      "id": "bt-2a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "The build compiles "
         },
         {
-          "insert": "scrawl-helper",
+          "insert": "parley-helper",
           "attributes": {
             "code": true
           }
@@ -205,7 +228,7 @@
           }
         },
         {
-          "insert": ", which needs the macOS 26 SDK. "
+          "insert": " (needs macOS 26 SDK). "
         },
         {
           "insert": "Mac App and Helper",
@@ -230,22 +253,58 @@
       },
       "text": [
         {
+          "insert": "ParleyKit and Hub tests",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "bt-3a"
+      ]
+    },
+    "bt-3a": {
+      "id": "bt-3a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
           "insert": "swift test",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " runs the ScrawlKit outbox tests on the Mac, against a "
+          "insert": " runs ParleyKit tests on macOS (currently hits a Swift 6.3.3 type-check timeout in "
         },
         {
-          "insert": "URLProtocol",
+          "insert": "Tests/ParleyKitTests/InkTests.swift",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " stub of the ingest endpoint."
+          "insert": "). For "
+        },
+        {
+          "insert": "server/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", run "
+        },
+        {
+          "insert": "bun run typecheck && bun test",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
         }
       ],
       "children": []
@@ -384,13 +443,13 @@
           "insert": ". Never run "
         },
         {
-          "insert": "target/debug/scrawl",
+          "insert": "target/debug/parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " as the background app. "
+          "insert": " as the background app, because "
         },
         {
           "insert": "hivemind clean",
@@ -408,7 +467,7 @@
           }
         },
         {
-          "insert": ", which unlinks the running binary, and "
+          "insert": " and causes "
         },
         {
           "insert": "tccd",
@@ -417,7 +476,7 @@
           }
         },
         {
-          "insert": " then revokes Screen Recording and Microphone. The script runs these steps:"
+          "insert": " to revoke permissions."
         }
       ],
       "children": []
@@ -428,13 +487,11 @@
       "props": {
         "steps": [
           {
-            "text": "Install Annotator.app",
             "steps": [
               {
-                "text": "Check the Signing Identity",
                 "steps": [
                   {
-                    "text": "If `signing.json` is missing, stop with a message to run `setup-local-signing.py`"
+                    "text": "If `~/.config/annotator/signing.json` is missing, stop with a message to run `setup-local-signing.py`"
                   },
                   {
                     "text": "If the identity is not a SHA-1, stop"
@@ -443,72 +500,77 @@
                     "text": "If the identity is not in the keychain, stop"
                   },
                   {
-                    "text": "the script never signs ad hoc",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "the script never signs ad hoc"
                   }
-                ]
+                ],
+                "text": "Check the Signing Identity"
               },
               {
-                "text": "Build and Copy",
                 "steps": [
                   {
                     "text": "Run `taskpolicy -c utility cargo build -j 3 --offline`"
                   },
                   {
-                    "text": "Copy `scrawl` and `scrawl-helper` into `/Applications/Annotator.app/Contents/MacOS/`"
+                    "text": "Copy `parley` and `parley-helper` into `/Applications/Parley.app/Contents/MacOS/`"
                   },
                   {
                     "text": "Remove `Contents/Frameworks`"
                   },
                   {
-                    "text": "Write `Info.plist` with bundle id `ai.codecaine.annotator`"
+                    "text": "Write `Info.plist` with bundle id `ai.codecaine.parley`"
                   }
-                ]
+                ],
+                "text": "Build and Copy"
               },
               {
-                "text": "Sign",
                 "steps": [
                   {
-                    "text": "Sign the helper as `ai.codecaine.annotator.helper`"
+                    "text": "Sign the helper as `ai.codecaine.parley.helper`"
                   },
                   {
-                    "text": "Sign the app as `ai.codecaine.annotator`"
+                    "text": "Sign the app as `ai.codecaine.parley`"
                   },
                   {
-                    "text": "each designated requirement names only the identifier and the certificate leaf",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "each designated requirement names only the identifier and the certificate leaf"
                   },
                   {
                     "text": "Run `codesign --verify --strict` on the app"
                   }
-                ]
+                ],
+                "text": "Sign"
               },
               {
-                "text": "If `SCRAWL_NO_LAUNCH` Is 1",
                 "steps": [
                   {
                     "text": "Stop before the links and the restart"
                   }
-                ]
+                ],
+                "text": "If `PARLEY_NO_LAUNCH` Is 1"
               },
               {
-                "text": "Link and Restart",
                 "steps": [
                   {
-                    "text": "Link `~/bin/scrawl` and `/usr/local/bin/scrawl` to the app's binary"
+                    "text": "Link `~/bin/parley` and `/usr/local/bin/parley` to the app's binary"
                   },
                   {
-                    "text": "Quit Scrawl.app, Annotator.app and any `target/debug/scrawl`"
+                    "text": "Quit Scrawl.app, Annotator.app, Parley.app, and any `target/debug/parley`"
                   },
                   {
                     "text": "If an old app still runs after 2 s, stop with an error"
                   },
                   {
-                    "text": "Open Annotator.app"
+                    "text": "Remove the old `/Applications/Annotator.app` and its `scrawl` links once Parley.app is signed"
+                  },
+                  {
+                    "text": "Open Parley.app"
                   }
-                ]
+                ],
+                "text": "Link and Restart"
               }
-            ]
+            ],
+            "text": "Install Parley.app"
           }
         ]
       },
@@ -535,7 +597,7 @@
       },
       "text": [
         {
-          "insert": "The script quits upstream's Scrawl.app because the two apps share the shortcut and the captures folder. It never deletes "
+          "insert": "The script quits upstream's Scrawl.app and the old Annotator.app because they share the shortcut. It removes Annotator.app after signing Parley.app and never deletes "
         },
         {
           "insert": "/Applications/Scrawl.app",
@@ -557,13 +619,22 @@
       },
       "text": [
         {
+          "insert": "PARLEY_APP_DIR",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
+        },
+        {
           "insert": "SCRAWL_APP_DIR",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " builds the signed app at another path."
+          "insert": ") builds the signed app at another path."
         }
       ],
       "children": []
@@ -576,7 +647,7 @@
       },
       "text": [
         {
-          "insert": "Test in Annotator Dev.app"
+          "insert": "Test in Parley Dev.app"
         }
       ],
       "children": []
@@ -602,19 +673,19 @@
           }
         },
         {
-          "insert": ". It runs the same steps with the values in the Dev column. Dev never quits, replaces or relinks the live app, Scrawl.app, "
+          "insert": ". Dev never quits, replaces, or relinks the live Parley.app, Scrawl.app, "
         },
         {
-          "insert": "/usr/local/bin/scrawl",
+          "insert": "/usr/local/bin/parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " or "
+          "insert": ", or "
         },
         {
-          "insert": "~/bin/scrawl",
+          "insert": "~/bin/parley",
           "attributes": {
             "code": true
           }
@@ -639,18 +710,18 @@
             "App",
             [
               {
-                "insert": "/Applications/Annotator.app",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "/Applications/Parley.app"
               }
             ],
             [
               {
-                "insert": "~/Applications/Annotator Dev.app",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Applications/Parley Dev.app"
               }
             ]
           ],
@@ -658,18 +729,18 @@
             "Bundle id",
             [
               {
-                "insert": "ai.codecaine.annotator",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley"
               }
             ],
             [
               {
-                "insert": "ai.codecaine.annotator.dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley.dev"
               }
             ]
           ],
@@ -677,18 +748,18 @@
             "Helper id",
             [
               {
-                "insert": "ai.codecaine.annotator.helper",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley.helper"
               }
             ],
             [
               {
-                "insert": "ai.codecaine.annotator.dev.helper",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley.dev.helper"
               }
             ]
           ],
@@ -696,51 +767,87 @@
             "Command links",
             [
               {
-                "insert": "~/bin/scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/bin/parley"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "/usr/local/bin/scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "/usr/local/bin/parley"
               }
             ],
             [
               {
-                "insert": "~/bin/scrawl-dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/bin/parley-dev"
               }
             ]
           ],
           [
             "Apps it quits",
-            "Scrawl.app, Annotator.app",
-            "Annotator Dev.app"
+            "Scrawl.app, Annotator.app, Parley.app",
+            "Annotator Dev.app, Parley Dev.app"
           ],
           [
             "Shortcuts",
             [
               {
-                "insert": "⌥⇧S",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌥⇧S"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "⌥⇧C"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Right ⌥"
               }
             ],
             [
               {
-                "insert": "⌃⌥S",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌃⌥S"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "⌃⌥C"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Right ⌃"
               }
             ]
           ]
@@ -759,7 +866,7 @@
           "insert": "Both modes also quit every "
         },
         {
-          "insert": "target/debug/scrawl",
+          "insert": "target/debug/parley",
           "attributes": {
             "code": true
           }
@@ -781,7 +888,7 @@
           "insert": "Start Dev with "
         },
         {
-          "insert": "open -a \"$HOME/Applications/Annotator Dev.app\"",
+          "insert": "open -a \"$HOME/Applications/Parley Dev.app\"",
           "attributes": {
             "code": true
           }
@@ -790,7 +897,7 @@
           "insert": ", and use "
         },
         {
-          "insert": "scrawl-dev",
+          "insert": "parley-dev",
           "attributes": {
             "code": true
           }
@@ -889,7 +996,7 @@
       },
       "text": [
         {
-          "insert": "scripts/check-signing.sh /Applications/Annotator.app\nscripts/check-signing.sh \"$HOME/Applications/Annotator Dev.app\""
+          "insert": "scripts/check-signing.sh /Applications/Parley.app\nscripts/check-signing.sh \"$HOME/Applications/Parley Dev.app\""
         }
       ],
       "children": []
@@ -913,10 +1020,10 @@
       "props": {},
       "text": [
         {
-          "insert": "The install script starts the app from your shell, and an agent's shell tool can kill the app when the command returns. If "
+          "insert": "The install script starts the app from your shell, and an agent shell tool can kill it when the command returns. If "
         },
         {
-          "insert": "pgrep -fl Annotator.app",
+          "insert": "pgrep -fl Parley.app",
           "attributes": {
             "code": true
           }
@@ -925,13 +1032,13 @@
           "insert": " shows nothing, run "
         },
         {
-          "insert": "open -a /Applications/Annotator.app",
+          "insert": "open -a /Applications/Parley.app",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", or the Dev app path for Dev."
+          "insert": " or the Dev app path."
         }
       ],
       "children": []
@@ -955,7 +1062,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Each area below has a manual check in Annotator Dev. After each one, inspect the newest bundle's "
+          "insert": "Each area below has a manual check in Parley Dev. After each one, inspect the newest bundle's "
         },
         {
           "insert": "summary.md",
@@ -967,13 +1074,13 @@
           "insert": ", "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", contact sheet and frames."
+          "insert": ", contact sheet, and frames."
         }
       ],
       "children": []
@@ -1057,7 +1164,7 @@
           "insert": " in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1076,7 +1183,7 @@
       },
       "text": [
         {
-          "insert": "ScrawlKit",
+          "insert": "ParleyKit",
           "attributes": {
             "bold": true
           }
@@ -1098,7 +1205,7 @@
           "insert": "Run "
         },
         {
-          "insert": "scrawl-dev import",
+          "insert": "parley-dev import",
           "attributes": {
             "code": true
           }
@@ -1149,7 +1256,7 @@
       },
       "text": [
         {
-          "insert": "scrawl-helper transcribe <wav or movie>",
+          "insert": "parley-helper transcribe <wav or movie>",
           "attributes": {
             "code": true
           }
@@ -1168,91 +1275,13 @@
       },
       "text": [
         {
-          "insert": "scrawl-dev reprocess <bundle> --out <dir>",
+          "insert": "parley-dev reprocess <bundle> --out <dir>",
           "attributes": {
             "code": true
           }
         },
         {
           "insert": " reruns transcription and keyframe selection on a real bundle."
-        }
-      ],
-      "children": []
-    },
-    "man-4": {
-      "id": "man-4",
-      "type": "list-item",
-      "props": {
-        "ordered": false
-      },
-      "text": [
-        {
-          "insert": "Windows",
-          "attributes": {
-            "bold": true
-          }
-        }
-      ],
-      "children": [
-        "man-4a",
-        "man-4b"
-      ]
-    },
-    "man-4a": {
-      "id": "man-4a",
-      "type": "list-item",
-      "props": {
-        "ordered": false
-      },
-      "text": [
-        {
-          "insert": "Run "
-        },
-        {
-          "insert": "cargo test",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", then "
-        },
-        {
-          "insert": "scrawl.exe app",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", and record with "
-        },
-        {
-          "insert": "Alt+Shift+S",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
-        }
-      ],
-      "children": []
-    },
-    "man-4b": {
-      "id": "man-4b",
-      "type": "list-item",
-      "props": {
-        "ordered": false
-      },
-      "text": [
-        {
-          "insert": "SCRAWL_SHOW_OWN_WINDOWS=1",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " keeps the capsule, overlay and picker in screenshots, which leave them out by default."
         }
       ],
       "children": []
@@ -1285,7 +1314,7 @@
           }
         },
         {
-          "insert": " are the screens approved in the Annotator Initial Setup plan, revision 4. "
+          "insert": " are historical screens approved during the Annotator setup pass. "
         },
         {
           "insert": "root.css",
@@ -1294,7 +1323,7 @@
           }
         },
         {
-          "insert": " holds the design-system tokens for the frame and captions, and the app colors come from the Scrawl source. To rebuild the images:"
+          "insert": " holds the design-system tokens for the frame and captions."
         }
       ],
       "children": []
@@ -1500,20 +1529,15 @@
         {
           "insert": "scripts/install-app-remote.sh",
           "attributes": {
-            "code": true
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "scripts/install-app-remote.sh"
+            }
           }
         },
         {
-          "insert": " is upstream's installer for Kit's Macs and is stale in this fork. It expects "
-        },
-        {
-          "insert": "~/code/open-source/scrawl",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and Developer ID signing, and it does not know Annotator.app or the pinned identity."
+          "insert": " is upstream's stale installer for Kit's Macs and does not know Parley.app or the pinned identity. Do not use it."
         }
       ],
       "children": []

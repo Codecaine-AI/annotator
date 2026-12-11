@@ -12,6 +12,7 @@
         "im-open",
         "im-l10",
         "im-l20",
+        "im-l30",
         "im-map-h",
         "im-map-p",
         "im-map"
@@ -23,7 +24,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Implementation maps each System Design page to the code that does it. The Mac app is one Rust and GPUI binary in "
+          "insert": "Implementation maps each System Design page to the code that runs it. Parley has a Rust and GPUI macOS app in "
         },
         {
           "insert": "src/",
@@ -32,7 +33,7 @@
           }
         },
         {
-          "insert": ", a Swift helper in "
+          "insert": " and a Swift helper in "
         },
         {
           "insert": "helper/",
@@ -41,16 +42,25 @@
           }
         },
         {
-          "insert": ", and the ScrawlKit iOS package in "
+          "insert": ". It also holds the ParleyKit iOS package in "
         },
         {
-          "insert": "Sources/ScrawlKit/",
+          "insert": "Sources/ParleyKit/",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". Read the design page for a subsystem before you change its code."
+          "insert": " and the Hub server in "
+        },
+        {
+          "insert": "server/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
         }
       ],
       "children": []
@@ -72,16 +82,25 @@
           }
         },
         {
-          "insert": ": the roles of the "
+          "insert": ": roles of the "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " binary, the helper subcommands, and app identity."
+          "insert": " binary, "
+        },
+        {
+          "insert": "parley-helper",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " subcommands, and app identity."
         }
       ],
       "children": []
@@ -106,7 +125,7 @@
           "insert": ": "
         },
         {
-          "insert": "site/src/features.json",
+          "insert": "features.json",
           "attributes": {
             "code": true
           }
@@ -122,6 +141,46 @@
         },
         {
           "insert": " check."
+        }
+      ],
+      "children": []
+    },
+    "im-l30": {
+      "id": "im-l30",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Hub Server and Work Trail",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "30-implementation/30-hub-and-work-trail"
+            }
+          }
+        },
+        {
+          "insert": ": the Bun and Effect 4 Hub in "
+        },
+        {
+          "insert": "server/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", the Work bench viewer, and "
+        },
+        {
+          "insert": "src/shared/hub.rs",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
         }
       ],
       "children": []
@@ -163,55 +222,140 @@
             "Capture and Recording",
             [
               {
-                "insert": "src/shortcut.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/shortcut.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/pause.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/pause.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/capture.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/capture.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/capture/macos.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/capture/macos.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/screens.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/screens.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/ui.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/ui.rs"
+              }
+            ]
+          ],
+          [
+            "Capture Mode",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/features/capture/"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/ui/capture_dictation.rs"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/shared/t3code.rs"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/shared/ax/front.rs"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/shared/screen.rs"
+              }
+            ]
+          ],
+          [
+            "Dictate Mode",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/features/dictate/"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/shared/hotkeys/trigger.rs"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/shared/hotkeys/modifier.rs"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/shared/speech/"
               }
             ]
           ],
@@ -219,28 +363,37 @@
             "Capture Bundle and Paste",
             [
               {
-                "insert": "src/model.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/model.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/sketch.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/sketch.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/agent_context.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/paste_xml.rs"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/agent_context.rs"
               }
             ]
           ],
@@ -248,46 +401,46 @@
             "Keyframes and Images",
             [
               {
-                "insert": "src/keyframes.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/keyframes.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/render.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/render.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/autocrop.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/autocrop.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/measure.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/measure.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/zoom.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/zoom.rs"
               }
             ]
           ],
@@ -295,55 +448,55 @@
             "Transcription",
             [
               {
-                "insert": "src/transcribe.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/shared/speech/"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/deepgram.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/transcribe.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/hex.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/hex.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/command_transcriber.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/command_transcriber.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/speech_model.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/speech_model.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/live_transcribe.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/live_transcribe.rs"
               }
             ]
           ],
@@ -351,46 +504,55 @@
             "App State and Privacy",
             [
               {
-                "insert": "src/ax.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/ax.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/appshot.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/appshot.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/privacy.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/shared/ax/"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/page.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/shared/privacy.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/windows.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/page.rs"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/windows.rs"
               }
             ]
           ],
@@ -398,84 +560,84 @@
             "Routing and Delivery",
             [
               {
-                "insert": "src/routing.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/routing.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/delivery.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/delivery.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/web.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/web.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/sdk.js",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/sdk.js"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/handoff.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/handoff.rs"
               }
             ]
           ],
           [
-            "iPhone and ScrawlKit",
+            "iPhone and ParleyKit",
             [
               {
-                "insert": "src/phone.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/phone.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/ingest_http.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/ingest_http.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "Sources/ScrawlKit/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "Sources/ParleyKit/"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "helper/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "helper/"
               }
             ]
           ],
@@ -483,55 +645,55 @@
             "Onboarding and Settings",
             [
               {
-                "insert": "src/onboarding.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/onboarding.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/settings.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/settings.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/command_line.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/command_line.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "helper/Onboarding.swift",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "helper/Onboarding.swift"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "helper/PermissionPanel.swift",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "helper/PermissionPanel.swift"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "helper/Settings.swift",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "helper/Settings.swift"
               }
             ]
           ],
@@ -539,46 +701,46 @@
             "Export and Retention",
             [
               {
-                "insert": "src/export/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/export/"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/retention.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/retention.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/history.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/history.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "helper/Export.swift",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "helper/Export.swift"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "helper/Media.swift",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "helper/Media.swift"
               }
             ]
           ],
@@ -586,93 +748,77 @@
             "Capsule Motion",
             [
               {
-                "insert": "src/ui/lab.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/ui/lab.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/ui/motion.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/ui/motion.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/native/pill/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/native/pill/"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "perf/pill/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "perf/pill/"
               }
             ]
           ],
           [
-            "Windows",
+            "Hub Server and Work Trail",
             [
               {
-                "insert": "src/capture/windows.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "src/shared/hub.rs"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/ui/windows.rs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "server/src/"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "src/win/",
                 "attributes": {
                   "code": true
-                }
-              },
+                },
+                "insert": "server/viewer/"
+              }
+            ]
+          ],
+          [
+            "Crash Recovery (90-windows)",
+            [
               {
-                "insert": ", "
-              },
-              {
-                "insert": "src/settings_window.rs",
                 "attributes": {
                   "code": true
-                }
-              },
-              {
-                "insert": ", "
-              },
-              {
-                "insert": "src/onboarding_window.rs",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
-                "insert": ", "
-              },
-              {
-                "insert": "src/ax_other.rs",
-                "attributes": {
-                  "code": true
-                }
+                },
+                "insert": "src/recover.rs"
               }
             ]
           ]

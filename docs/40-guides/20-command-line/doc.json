@@ -42,13 +42,13 @@
           "insert": "The installed "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " command is a link to the binary inside Annotator.app, so the command and the app are the same version. This guide shows where the command comes from and lists every subcommand that "
+          "insert": " command is a link to the binary inside Parley.app, so the command and app stay the same version. This guide shows where the command comes from and lists every subcommand "
         },
         {
           "insert": "src/main.rs",
@@ -61,7 +61,7 @@
           }
         },
         {
-          "insert": " parses, with its main flags."
+          "insert": " parses."
         }
       ],
       "children": []
@@ -103,75 +103,75 @@
           [
             [
               {
-                "insert": "./scripts/install-app.sh",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "./scripts/install-app.sh"
               }
             ],
             [
               {
-                "insert": "scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley"
               },
               {
                 "insert": " in "
               },
               {
-                "insert": "~/bin",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/bin"
               },
               {
                 "insert": " and "
               },
               {
-                "insert": "/usr/local/bin",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "/usr/local/bin"
               }
             ],
-            "Annotator.app"
+            "Parley.app"
           ],
           [
             [
               {
-                "insert": "./scripts/install-dev-app.sh",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "./scripts/install-dev-app.sh"
               }
             ],
             [
               {
-                "insert": "scrawl-dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley-dev"
               },
               {
                 "insert": " in "
               },
               {
-                "insert": "~/bin",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/bin"
               }
             ],
-            "Annotator Dev.app"
+            "Parley Dev.app"
           ],
           [
             [
               {
-                "insert": "Install",
                 "attributes": {
                   "bold": true
-                }
+                },
+                "insert": "Install"
               },
               {
                 "insert": " in Settings › Agents"
@@ -179,46 +179,46 @@
             ],
             [
               {
-                "insert": "scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley"
               },
               {
                 "insert": " or "
               },
               {
-                "insert": "scrawl-dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley-dev"
               },
               {
                 "insert": " in the first writable of "
               },
               {
-                "insert": "/opt/homebrew/bin",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "/opt/homebrew/bin"
               },
               {
                 "insert": " and "
               },
               {
-                "insert": "/usr/local/bin",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "/usr/local/bin"
               },
               {
                 "insert": ", else "
               },
               {
-                "insert": "~/.local/bin",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/.local/bin"
               }
             ],
             "The app that made the link"
@@ -226,21 +226,21 @@
           [
             [
               {
-                "insert": "cargo run -- <subcommand>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "cargo run -- <subcommand>"
               }
             ],
             [
               {
-                "insert": "target/debug/scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "target/debug/parley"
               }
             ],
-            "Annotator Dev.app"
+            "Parley Dev.app"
           ]
         ]
       },
@@ -257,7 +257,7 @@
           "insert": "In a terminal, "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
@@ -276,7 +276,7 @@
       },
       "text": [
         {
-          "insert": "scrawl skill",
+          "insert": "parley skill",
           "attributes": {
             "code": true
           }
@@ -285,26 +285,31 @@
           "insert": " prints this repo's agent skill, "
         },
         {
-          "insert": "skills/scrawl/SKILL.md",
+          "insert": "skills/parley/SKILL.md",
           "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "skills/scrawl/SKILL.md"
-            }
+            "code": true
           }
         },
         {
           "insert": ". "
         },
         {
-          "insert": "bunx skills add kitlangton/scrawl",
+          "insert": "bunx skills add Codecaine-AI/parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " installs upstream's copy instead."
+          "insert": " installs it (with "
+        },
+        {
+          "insert": "skills/scrawl/SKILL.md",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " as an alias)."
         }
       ],
       "children": []
@@ -328,10 +333,10 @@
       "props": {},
       "text": [
         {
-          "insert": "The 25 rows below are the subcommands that "
+          "insert": "The 25 rows below are the subcommands "
         },
         {
-          "insert": "scrawl --help",
+          "insert": "parley --help",
           "attributes": {
             "code": true
           }
@@ -340,13 +345,22 @@
           "insert": " shows, in parser order. A bundle argument is a "
         },
         {
+          "insert": ".parley",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
+        },
+        {
           "insert": ".scrawl",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " folder or "
+          "insert": ") folder or "
         },
         {
           "insert": "latest",
@@ -355,16 +369,7 @@
           }
         },
         {
-          "insert": ", and it defaults to "
-        },
-        {
-          "insert": "latest",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " unless the row marks it required. A time is "
+          "insert": ". A time is "
         },
         {
           "insert": "M:SS",
@@ -391,176 +396,176 @@
           [
             [
               {
-                "insert": "app",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "app"
               }
             ],
             "Starts the menu-bar and review app",
             [
               {
-                "insert": "--record",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--record"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--iphone",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--iphone"
               }
             ]
           ],
           [
             [
               {
-                "insert": "demo",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "demo"
               }
             ],
             "Makes a demo bundle and prints its summary",
             [
               {
-                "insert": "--out <dir>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--out <dir>"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--clipboard",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--clipboard"
               }
             ]
           ],
           [
             [
               {
-                "insert": "record",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "record"
               }
             ],
             "Records the screen or a cabled iPhone for a fixed time",
             [
               {
-                "insert": "--window <title>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--window <title>"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--iphone",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--iphone"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--duration 5",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--duration 5"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--note",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--note"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--out",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--out"
               }
             ]
           ],
           [
             [
               {
-                "insert": "import",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "import"
               }
             ],
-            "Builds a bundle from a ScrawlKit recording, by default the newest pair in ~/Downloads",
+            "Builds a bundle from a ParleyKit recording, by default the newest pair in ~/Downloads",
             [
               {
-                "insert": "--timeline <json>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--timeline <json>"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--note",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--note"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--out",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--out"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--clipboard",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--clipboard"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--transcriber",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--transcriber"
               }
             ]
           ],
           [
             [
               {
-                "insert": "devices",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "devices"
               }
             ],
             "Lists cabled iPhones and iPads",
@@ -569,10 +574,10 @@
           [
             [
               {
-                "insert": "retranscribe <bundle>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "retranscribe <bundle>"
               }
             ],
             "Transcribes a bundle again with Apple Speech, in place",
@@ -581,84 +586,84 @@
           [
             [
               {
-                "insert": "reprocess <bundle>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "reprocess <bundle>"
               }
             ],
             "Rebuilds a bundle into a new folder with the current rules",
             [
               {
-                "insert": "--out <dir>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--out <dir>"
               },
               {
                 "insert": " required, "
               },
               {
-                "insert": "--transcriber",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--transcriber"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--app-state",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--app-state"
               }
             ]
           ],
           [
             [
               {
-                "insert": "recover",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "recover"
               }
             ],
             "Builds bundles whose build died with the app, in place",
             [
               {
-                "insert": "[bundle]",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "[bundle]"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--captures <dir>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--captures <dir>"
               }
             ]
           ],
           [
             [
               {
-                "insert": "mic list|set <id>|watch",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "mic list|set <id>|watch"
               }
             ],
             "Lists microphones or picks the one Mac captures use",
             [
               {
-                "insert": "set default",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "set default"
               },
               {
                 "insert": " follows macOS"
@@ -668,10 +673,10 @@
           [
             [
               {
-                "insert": "hex status",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "hex status"
               }
             ],
             "Shows Hex's connection, ready models and the next transcriber",
@@ -680,10 +685,10 @@
           [
             [
               {
-                "insert": "inspect",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "inspect"
               }
             ],
             [
@@ -691,349 +696,349 @@
                 "insert": "Prints "
               },
               {
-                "insert": "summary.md",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "summary.md"
               },
               {
                 "insert": ", or "
               },
               {
-                "insert": "scrawl.json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley.json"
               },
               {
                 "insert": " with "
               },
               {
-                "insert": "--json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--json"
               }
             ],
             [
               {
-                "insert": "--json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--json"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--marks",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--marks"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--app-state",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--app-state"
               }
             ]
           ],
           [
             [
               {
-                "insert": "frames <bundle>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "frames <bundle>"
               }
             ],
             "Extracts a dense burst of frames in a time range",
             [
               {
-                "insert": "--from",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--from"
               },
               {
                 "insert": " and "
               },
               {
-                "insert": "--to",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--to"
               },
               {
                 "insert": " required, "
               },
               {
-                "insert": "--fps 4",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--fps 4"
               }
             ]
           ],
           [
             [
               {
-                "insert": "zoom",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "zoom"
               }
             ],
             "Makes a dense sheet around a time, a phrase or a mark",
             [
               {
-                "insert": "--at <time|phrase>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--at <time|phrase>"
               },
               {
                 "insert": " or "
               },
               {
-                "insert": "--mark <n>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--mark <n>"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--frame",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--frame"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--span 2",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--span 2"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--frames 12",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--frames 12"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--full",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--full"
               }
             ]
           ],
           [
             [
               {
-                "insert": "measure",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "measure"
               }
             ],
             "Measures boxes and gaps on a keyframe in pt and px",
             [
               {
-                "insert": "--frame <n>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--frame <n>"
               },
               {
                 "insert": " required, "
               },
               {
-                "insert": "--at X,Y",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--at X,Y"
               },
               {
                 "insert": " or "
               },
               {
-                "insert": "--region X0,Y0,X1,Y1",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--region X0,Y0,X1,Y1"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--json"
               }
             ]
           ],
           [
             [
               {
-                "insert": "appshot",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "appshot"
               }
             ],
             "Prints the app state saved with each keyframe",
             [
               {
-                "insert": "--frame <n>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--frame <n>"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--json"
               }
             ]
           ],
           [
             [
               {
-                "insert": "export",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "export"
               }
             ],
             "Writes one shareable .mp4 with ink and audio",
             [
               {
-                "insert": "--out",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--out"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--crop auto",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--crop auto"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--size",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--size"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--zoom",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--zoom"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--no-ink",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--no-ink"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--no-clicks",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--no-clicks"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--hevc",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--hevc"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--fps",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--fps"
               }
             ]
           ],
           [
             [
               {
-                "insert": "clean",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "clean"
               }
             ],
             "Runs one cleanup pass on old captures now",
             [
               {
-                "insert": "--dry-run",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--dry-run"
               }
             ]
           ],
           [
             [
               {
-                "insert": "pin",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "pin"
               }
             ],
             "Keeps a bundle out of cleanup",
             [
               {
-                "insert": "--off",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--off"
               },
               {
                 "insert": " lets it go again"
@@ -1043,214 +1048,214 @@
           [
             [
               {
-                "insert": "autocrop",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "autocrop"
               }
             ],
             "Opens the auto-crop playground for a Screen capture",
             [
               {
-                "insert": "--open",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--open"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--serve",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--serve"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--port",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--port"
               }
             ]
           ],
           [
             [
               {
-                "insert": "send",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "send"
               }
             ],
             "Sends a bundle to an OpenCode session or the clipboard",
             [
               {
-                "insert": "--session <ses_…>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--session <ses_…>"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--reroute",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--reroute"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--clipboard",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--clipboard"
               }
             ]
           ],
           [
             [
               {
-                "insert": "route",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "route"
               }
             ],
             "Prints which session a browser tab capture goes to, without sending",
             [
               {
-                "insert": "--url",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--url"
               },
               {
                 "insert": " or "
               },
               {
-                "insert": "--browser <bundle id>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--browser <bundle id>"
               }
             ]
           ],
           [
             [
               {
-                "insert": "preview",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "preview"
               }
             ],
             "Opens a bundle in the GPUI review window",
             [
               {
-                "insert": "--capture-screenshot <png>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--capture-screenshot <png>"
               }
             ]
           ],
           [
             [
               {
-                "insert": "link",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "link"
               }
             ],
-            "Prints a ScrawlKit setup link and QR code",
+            "Prints a ParleyKit setup link and QR code",
             [
               {
-                "insert": "--scheme",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--scheme"
               },
               {
                 "insert": " required, "
               },
               {
-                "insert": "--url",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--url"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--session",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--session"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--port",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--port"
               }
             ]
           ],
           [
             [
               {
-                "insert": "serve",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "serve"
               }
             ],
-            "Runs the headless ScrawlKit ingest server",
+            "Runs the headless ParleyKit ingest server",
             [
               {
-                "insert": "--port",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--port"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--usb",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--usb"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "--no-opencode",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--no-opencode"
               }
             ]
           ],
           [
             [
               {
-                "insert": "skill",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "skill"
               }
             ],
             "Prints the agent skill",
@@ -1567,7 +1572,7 @@
           "insert": "The output goes to "
         },
         {
-          "insert": "~/Movies/Scrawl/<bundle>.mp4",
+          "insert": "~/Movies/Parley/<bundle>.mp4",
           "attributes": {
             "code": true
           }
@@ -1743,7 +1748,7 @@
       },
       "text": [
         {
-          "insert": "scrawl demo --out /tmp/demo.scrawl\nscrawl preview /tmp/demo.scrawl\nscrawl inspect /tmp/demo.scrawl --json\nscrawl frames /tmp/demo.scrawl --from 0:02 --to 0:07\nscrawl zoom latest --at 0:12\nscrawl inspect latest --marks\nscrawl zoom latest --mark 2\nscrawl send /tmp/demo.scrawl --clipboard\nscrawl send /tmp/demo.scrawl --session <ses_id>\nscrawl route --url http://localhost:5173/\nscrawl record --iphone --duration 8\nscrawl import ~/Downloads/20261013T164000.mp4 --timeline ~/Downloads/20261013T164000.json\nscrawl reprocess latest --out /tmp/again.scrawl\nscrawl autocrop latest --serve --open\nscrawl export latest --zoom --out /tmp/demo.mp4\nscrawl appshot latest --frame 2\nscrawl clean --dry-run\nscrawl pin latest"
+          "insert": "parley demo --out /tmp/demo.parley\nparley preview /tmp/demo.parley\nparley inspect /tmp/demo.parley --json\nparley frames /tmp/demo.parley --from 0:02 --to 0:07\nparley zoom latest --at 0:12\nparley inspect latest --marks\nparley zoom latest --mark 2\nparley send /tmp/demo.parley --clipboard\nparley send /tmp/demo.parley --session <ses_id>\nparley route --url http://localhost:5173/\nparley record --iphone --duration 8\nparley import ~/Downloads/20261013T164000.mp4 --timeline ~/Downloads/20261013T164000.json\nparley reprocess latest --out /tmp/again.parley\nparley autocrop latest --serve --open\nparley export latest --zoom --out /tmp/demo.mp4\nparley appshot latest --frame 2\nparley clean --dry-run\nparley pin latest"
         }
       ],
       "children": []
@@ -1793,10 +1798,10 @@
           [
             [
               {
-                "insert": "sck-probe [--watch <s>]",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "sck-probe [--watch <s>]"
               }
             ],
             "Tries a one-frame ScreenCaptureKit capture and prints JSON"
@@ -1804,10 +1809,10 @@
           [
             [
               {
-                "insert": "lab pill <scene>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "lab pill <scene>"
               }
             ],
             "Replays a capsule scene for traces and tuning"
@@ -1815,10 +1820,10 @@
           [
             [
               {
-                "insert": "tune list|set|preset|reset|rust",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "tune list|set|preset|reset|rust"
               }
             ],
             [
@@ -1826,20 +1831,20 @@
                 "insert": "Edits the capsule springs in "
               },
               {
-                "insert": "~/.config/scrawl/tune.json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/.config/parley/tune.json"
               }
             ]
           ],
           [
             [
               {
-                "insert": "fixture <scenario>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "fixture <scenario>"
               }
             ],
             "Builds a bundle from a simulated Screen capture"
@@ -1847,10 +1852,10 @@
           [
             [
               {
-                "insert": "capture-sim <scenario>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "capture-sim <scenario>"
               }
             ],
             "Drives a simulated Screen capture headless and prints timings"
@@ -1858,10 +1863,10 @@
           [
             [
               {
-                "insert": "autocrop-eval <bundles>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "autocrop-eval <bundles>"
               }
             ],
             "Scores auto-crop against simulated captures with ground truth"
@@ -1869,10 +1874,10 @@
           [
             [
               {
-                "insert": "windows [--repeat <n>]",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "windows [--repeat <n>]"
               }
             ],
             "Prints the window list that Screen mode would store, and its cost"
