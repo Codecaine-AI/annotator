@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "doc-e200bad8b848671d5f0d3bf76ef14c45",
-  "title": "Annotator and Scrawl",
+  "title": "Parley, Annotator, and Scrawl",
   "root": "root",
   "blocks": {
     "root": {
@@ -33,7 +33,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator is Codecaine's fork of kitlangton/scrawl by Kit Langton, forked at v0.3.14. The app shows the name Annotator, but the command, the bundle format, and the data folders keep the Scrawl name. Two copies run on one Mac: the live Annotator.app that Ford uses every day and Annotator Dev.app for agent tests. This page lists the names kept from Scrawl and the identity of each app."
+          "insert": "Parley is Codecaine's macOS app, originally forked from kitlangton/scrawl at v0.3.14 and previously named Annotator. The repo left the upstream fork network, and the app, CLI, bundle format, and folders now use Parley. Two copies run on one Mac: the live Parley.app and Parley Dev.app for agent tests. This page covers the rename, legacy names, folder migration, and the identity of each copy."
         }
       ],
       "children": []
@@ -57,7 +57,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The fork ships only as a local build from this repo. Upstream's app can stay installed beside it."
+          "insert": "Parley ships only as a local macOS build from Codecaine-AI/parley. Upstream's Scrawl.app can stay installed beside it."
         }
       ],
       "children": []
@@ -114,7 +114,7 @@
       },
       "text": [
         {
-          "insert": "The Windows build is upstream's. The fork does not publish Windows releases."
+          "insert": "The Windows build was removed in PR #21. Pull requests go only to Codecaine-AI/parley, never to kitlangton/scrawl."
         }
       ],
       "children": []
@@ -181,7 +181,7 @@
       },
       "text": [
         {
-          "insert": "Scrawl.app and the live Annotator.app share the shortcut and the captures folder, so only one can run. The live install quits a running Scrawl.app."
+          "insert": "Scrawl.app and Parley.app share the Record shortcut, so only one can run. The live install quits Scrawl.app or Annotator.app, and deletes Annotator.app after signing Parley.app."
         }
       ],
       "children": []
@@ -194,7 +194,7 @@
       },
       "text": [
         {
-          "insert": "Names Kept From Scrawl"
+          "insert": "Legacy Names and Migration"
         }
       ],
       "children": []
@@ -205,7 +205,47 @@
       "props": {},
       "text": [
         {
-          "insert": "Five names stay Scrawl, so the scrawl agent skill and old captures keep working. The table lists them from the command to the helper."
+          "insert": "Old Scrawl and Annotator names stay only where data, signing, or aliases depend on them. At each start, "
+        },
+        {
+          "insert": "migrate::run_at_start",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/migrate.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/migrate.rs"
+            }
+          }
+        },
+        {
+          "insert": " copies the old "
+        },
+        {
+          "insert": "scrawl",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " config, Application Support, and "
+        },
+        {
+          "insert": "Scrawl",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " log folders once under a lock. The old folders stay on disk."
         }
       ],
       "children": []
@@ -215,92 +255,87 @@
       "type": "structured-table",
       "props": {
         "columns": [
-          "Name",
-          "What it is"
+          "Legacy name",
+          "Where it stays and why"
         ],
         "rows": [
           [
             [
               {
-                "insert": "scrawl",
                 "attributes": {
                   "code": true
-                }
-              }
-            ],
-            [
-              {
-                "insert": "The command, the binary inside Annotator.app. "
-              },
-              {
-                "insert": "scrawl skill",
-                "attributes": {
-                  "code": true
-                }
-              },
-              {
-                "insert": " prints the agent skill."
-              }
-            ]
-          ],
-          [
-            [
-              {
-                "insert": ".scrawl",
-                "attributes": {
-                  "code": true
-                }
-              }
-            ],
-            "The capture bundle folder"
-          ],
-          [
-            [
-              {
-                "insert": "scrawl",
-                "attributes": {
-                  "code": true
-                }
+                },
+                "insert": ".scrawl"
               },
               {
                 "insert": " and "
               },
               {
-                "insert": "Scrawl",
                 "attributes": {
                   "code": true
-                }
-              },
-              {
-                "insert": " folders"
+                },
+                "insert": "scrawl.json"
               }
             ],
-            "The config, captures, logs, and exports folders of the live app"
+            "Old capture bundles made before the rename. Readers accept both names through app_identity::is_bundle_path and manifest_path."
           ],
           [
             [
               {
-                "insert": "skills/scrawl/SKILL.md",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "<scrawl_capture>"
               }
             ],
-            "The repo copy of the agent skill"
+            "Old paste prefix. Both the app and the agent skill accept <parley_capture> and <scrawl_capture>."
           ],
           [
             [
               {
-                "insert": "scrawl-helper",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "SCRAWL_*"
               }
             ],
-            "The Swift helper binary inside each app"
+            "Environment variable fallback. app_identity::env_os checks PARLEY_* first, then SCRAWL_*."
+          ],
+          [
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Annotator Local Development"
+              }
+            ],
+            "Pinned code-signing certificate in ~/.config/annotator/signing.json so macOS TCC grants persist across rebuilds."
+          ],
+          [
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Application Support/ScrawlOutbox"
+              }
+            ],
+            "iOS outbox folder inside Sources/ParleyKit/Parley.swift so queued phone recordings stay readable."
+          ],
+          [
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "skills/scrawl/SKILL.md"
+              }
+            ],
+            "Thin alias pointing to skills/parley/SKILL.md."
           ]
         ],
-        "title": "Names kept from Scrawl"
+        "title": "Legacy names still recognized in Parley"
       },
       "children": []
     },
@@ -312,13 +347,16 @@
       },
       "text": [
         {
-          "insert": "bunx skills add kitlangton/scrawl",
+          "insert": "A failed config or Application Support copy in "
+        },
+        {
+          "insert": "migrate::run_at_start",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " installs upstream's copy of the skill, not the repo copy."
+          "insert": " stops startup with an alert so the next start retries. A failed log copy only prints to stderr."
         }
       ],
       "children": []
@@ -331,7 +369,7 @@
       },
       "text": [
         {
-          "insert": "Live App and Annotator Dev"
+          "insert": "Live App and Parley Dev"
         }
       ],
       "children": []
@@ -394,25 +432,25 @@
         "columns": [
           "Property",
           "Live app",
-          "Annotator Dev"
+          "Parley Dev"
         ],
         "rows": [
           [
             "App",
             [
               {
-                "insert": "/Applications/Annotator.app",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "/Applications/Parley.app"
               }
             ],
             [
               {
-                "insert": "~/Applications/Annotator Dev.app",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Applications/Parley Dev.app"
               }
             ]
           ],
@@ -420,18 +458,18 @@
             "Bundle id",
             [
               {
-                "insert": "ai.codecaine.annotator",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley"
               }
             ],
             [
               {
-                "insert": "ai.codecaine.annotator.dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley.dev"
               }
             ]
           ],
@@ -439,18 +477,18 @@
             "Helper id",
             [
               {
-                "insert": "ai.codecaine.annotator.helper",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley.helper"
               }
             ],
             [
               {
-                "insert": "ai.codecaine.annotator.dev.helper",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley.dev.helper"
               }
             ]
           ],
@@ -458,18 +496,18 @@
             "Config",
             [
               {
-                "insert": "~/.config/scrawl/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/.config/parley/"
               }
             ],
             [
               {
-                "insert": "~/.config/scrawl-dev/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/.config/parley-dev/"
               }
             ]
           ],
@@ -477,18 +515,56 @@
             "Captures",
             [
               {
-                "insert": "~/Library/Application Support/scrawl/captures/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Library/Application Support/parley/captures/"
               }
             ],
             [
               {
-                "insert": "~/Library/Application Support/scrawl-dev/captures/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Library/Application Support/parley-dev/captures/"
+              }
+            ]
+          ],
+          [
+            "Dictations queue",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "~/Library/Application Support/parley/dictations/"
+              }
+            ],
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "~/Library/Application Support/parley-dev/dictations/"
+              }
+            ]
+          ],
+          [
+            "Capture cache",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "~/Library/Caches/ai.codecaine.parley/capture/"
+              }
+            ],
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "~/Library/Caches/ai.codecaine.parley.dev/capture/"
               }
             ]
           ],
@@ -496,18 +572,18 @@
             "Logs",
             [
               {
-                "insert": "~/Library/Logs/Scrawl/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Library/Logs/Parley/"
               }
             ],
             [
               {
-                "insert": "~/Library/Logs/Scrawl Dev/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Library/Logs/Parley Dev/"
               }
             ]
           ],
@@ -515,18 +591,18 @@
             "Exports",
             [
               {
-                "insert": "~/Movies/Scrawl/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Movies/Parley/"
               }
             ],
             [
               {
-                "insert": "~/Movies/Scrawl Dev/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Movies/Parley Dev/"
               }
             ]
           ],
@@ -534,37 +610,75 @@
             "Ingest port",
             [
               {
-                "insert": "47777",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "47777"
               }
             ],
             [
               {
-                "insert": "47778",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "47778"
               }
             ]
           ],
           [
-            "Record",
+            "Record shortcut",
             [
               {
-                "insert": "⌥⇧S",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌥⇧S"
               }
             ],
             [
               {
-                "insert": "⌃⌥S",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌃⌥S"
+              }
+            ]
+          ],
+          [
+            "Capture shortcut",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "⌥⇧C"
+              }
+            ],
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "⌃⌥C"
+              }
+            ]
+          ],
+          [
+            "Dictate default key",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Right ⌥"
+              }
+            ],
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Right ⌃"
               }
             ]
           ],
@@ -572,28 +686,28 @@
             "Default shortcut aliases",
             [
               {
-                "insert": "⌃⌥⇧",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌃⌥⇧"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "⌘⌥⇧",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌘⌥⇧"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "⌃⌥⌘",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌃⌥⌘"
               }
             ],
             "None"
@@ -602,18 +716,18 @@
             "Command",
             [
               {
-                "insert": "scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley"
               }
             ],
             [
               {
-                "insert": "scrawl-dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley-dev"
               }
             ]
           ],
@@ -621,27 +735,27 @@
             "Command links",
             [
               {
-                "insert": "/usr/local/bin/scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "/usr/local/bin/parley"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "~/bin/scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/bin/parley"
               }
             ],
             [
               {
-                "insert": "~/bin/scrawl-dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/bin/parley-dev"
               }
             ]
           ],
@@ -649,23 +763,23 @@
             "Install script",
             [
               {
-                "insert": "./scripts/install-app.sh",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "./scripts/install-app.sh"
               }
             ],
             [
               {
-                "insert": "./scripts/install-dev-app.sh",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "./scripts/install-dev-app.sh"
               }
             ]
           ]
         ],
-        "title": "Live app and Annotator Dev"
+        "title": "Live app and Parley Dev"
       },
       "children": []
     },
@@ -693,10 +807,10 @@
       },
       "text": [
         {
-          "insert": "Annotator Dev.app, "
+          "insert": "Parley Dev.app, "
         },
         {
-          "insert": "target/debug/scrawl",
+          "insert": "target/debug/parley",
           "attributes": {
             "code": true
           }
@@ -750,10 +864,10 @@
       },
       "text": [
         {
-          "insert": "Agents test in Annotator Dev.app and never in the live app. Open it with "
+          "insert": "Agents test in Parley Dev.app and never in the live app. Open it with "
         },
         {
-          "insert": "open -a \"$HOME/Applications/Annotator Dev.app\"",
+          "insert": "open -a \"$HOME/Applications/Parley Dev.app\"",
           "attributes": {
             "code": true
           }
@@ -772,7 +886,7 @@
       },
       "text": [
         {
-          "insert": "Annotator Dev.app asks for Screen Recording, Microphone, and Accessibility once. The pinned signing identity keeps these grants across rebuilds, as it does for the live app."
+          "insert": "Parley Dev.app asks for Screen Recording, Microphone, and Accessibility once. The pinned signing identity keeps these grants across rebuilds, as it does for the live app."
         }
       ],
       "children": []
