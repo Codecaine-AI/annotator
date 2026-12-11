@@ -5,7 +5,7 @@
 //! | Kind       | Waits in                                  | Sent once it is              | Then             |
 //! |------------|-------------------------------------------|------------------------------|------------------|
 //! | transcript | the dictation queue (`dictate::queue`)    | queued                       | taken off the queue |
-//! | appshot    | the app shot cache (`capture::cache`)     | in the cache (7 days)        | marked as sent   |
+//! | appshot    | the app shot cache (`capture::cache`)     | in the cache (7 days, longer while it waits for a set Hub) | marked as sent   |
 //! | annotation | the captures folder                       | made after the sender first ran, and finished | marked as sent |
 //!
 //! The client id of each record is the id Parley gave it (the dictation id, the `shot-<ms>`
@@ -756,6 +756,26 @@ impl Places {
     }
 }
 
+/// Whether the cache sweep must keep the app shot in `dir`: a Hub is set (`hub` names an
+/// address, even one the sender cannot use yet) and the shot has a `shot.json` the sender posts
+/// but no sent or rejected mark. With no Hub, or once it is marked, the cache's 7 days apply.
+pub fn waits_for_hub(hub: &Result<Target, Off>, places: &Places, dir: &Path) -> bool {
+    let set = !matches!(hub, Err(Off::TurnedOff | Off::NoAddress));
+    set && app_shot_post(dir).is_some_and(|(client, _, _)| !places.done("appshot", &client))
+}
+
+/// `waits_for_hub` for this copy of Parley, with its config and folders as they are now.
+pub fn shot_waits() -> impl Fn(&Path) -> bool {
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+    let hub = target_in(
+        &config_now(),
+        Variant::current(),
+        &home.join(CLIENT_DIR_IN_HOME),
+    );
+    let places = Places::current();
+    move |dir| waits_for_hub(&hub, &places, dir)
+}
+
 /// What one pass did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pass {
@@ -1266,6 +1286,42 @@ mod tests {
             ),
             Pass::default()
         );
+    }
+
+    /// The app shot cache is the sender's only queue of app shots: one older than the cache's
+    /// 7 days stays while a set Hub has not taken it, and goes once it is marked sent, or at
+    /// once when no Hub is set.
+    #[test]
+    fn the_cache_sweep_keeps_an_old_app_shot_until_the_hub_has_it() {
+        use crate::features::capture::cache;
+        let temp = Temp::new("sweep");
+        let places = places(&temp);
+        let now = std::time::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let old = now - Duration::from_secs(8 * 24 * 60 * 60);
+        let shot = |at| {
+            let dir = cache::new_shot_dir(&places.shots, at).unwrap();
+            std::fs::write(
+                dir.join("shot.json"),
+                json!({"app": "Messages"}).to_string(),
+            )
+            .unwrap();
+            dir
+        };
+        let unsent = shot(old);
+        let sent = shot(old + Duration::from_secs(1));
+        let client = sent.file_name().unwrap().to_str().unwrap();
+        places.record("sent", "appshot", client, "s-1");
+
+        let set: Result<Target, Off> = Ok(local("http://127.0.0.1:1"));
+        let swept = cache::sweep(&places.shots, now, |dir| waits_for_hub(&set, &places, dir));
+        assert_eq!(swept, 1);
+        assert!(unsent.exists(), "an app shot the Hub has not taken went");
+        assert!(!sent.exists());
+
+        let none: Result<Target, Off> = Err(Off::NoAddress);
+        let swept = cache::sweep(&places.shots, now, |dir| waits_for_hub(&none, &places, dir));
+        assert_eq!(swept, 1);
+        assert!(!unsent.exists());
     }
 
     #[test]
