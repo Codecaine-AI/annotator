@@ -17,6 +17,8 @@
         "sd-pages-p",
         "sd-h-rec",
         "sd-l10",
+        "sd-l12",
+        "sd-l14",
         "sd-l60",
         "sd-l85",
         "sd-h-build",
@@ -24,6 +26,7 @@
         "sd-l30",
         "sd-l35",
         "sd-l40",
+        "sd-l45",
         "sd-h-del",
         "sd-l50",
         "sd-l80",
@@ -38,7 +41,7 @@
       "props": {},
       "text": [
         {
-          "insert": "System Design says what Annotator does, from the press that starts a capture to the paste that an agent reads. The outline below shows that path. The page list after it groups the 11 pages by the phase that each one covers."
+          "insert": "System Design describes what Parley does across its three modes: Annotate, Capture, and Dictate. The outline below traces an Annotate capture from hotkey press to agent paste. The page list groups every design page by phase."
         }
       ],
       "children": []
@@ -62,7 +65,7 @@
       "props": {},
       "text": [
         {
-          "insert": "One capture runs through four phases. A cabled iPhone and ScrawlKit enter at the Build phase with their own recording."
+          "insert": "One Annotate capture runs through four phases. A cabled iPhone and ParleyKit enter at the Build phase with their own recording."
         }
       ],
       "children": []
@@ -73,10 +76,8 @@
       "props": {
         "steps": [
           {
-            "text": "One Capture",
             "steps": [
               {
-                "text": "Record",
                 "steps": [
                   {
                     "text": "Press the Record shortcut, or pick a target in the picker"
@@ -90,10 +91,10 @@
                   {
                     "text": "Press the Record shortcut again to finish"
                   }
-                ]
+                ],
+                "text": "Record"
               },
               {
-                "text": "Build",
                 "steps": [
                   {
                     "text": "Transcribe `audio.wav`"
@@ -105,33 +106,38 @@
                     "text": "Draw `contact-sheet.png` and `frames/`"
                   },
                   {
-                    "text": "Write `scrawl.json` and `summary.md`"
+                    "text": "Write `parley.json` and `summary.md`"
                   }
-                ]
+                ],
+                "text": "Build"
               },
               {
-                "text": "Deliver",
                 "steps": [
                   {
                     "text": "Copy `summary.md` to the clipboard"
                   },
                   {
                     "text": "When a destination is found, send the capture to its OpenCode session"
+                  },
+                  {
+                    "text": "Send the finished bundle to the Hub work trail when configured"
                   }
-                ]
+                ],
+                "text": "Deliver"
               },
               {
-                "text": "Keep",
                 "steps": [
                   {
-                    "text": "Show the capture in History"
+                    "text": "Show the capture in History and Recent Captures"
                   },
                   {
                     "text": "Shrink or remove heavy media under the retention limits"
                   }
-                ]
+                ],
+                "text": "Keep"
               }
-            ]
+            ],
+            "text": "One Annotate Capture"
           }
         ]
       },
@@ -156,7 +162,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The groups follow the phases of the outline. Onboarding and Settings and Windows cover the whole app, so they come last."
+          "insert": "The groups follow the phases of the outline. Capture mode, Dictate mode, and app-wide pages sit in their matching sections."
         }
       ],
       "children": []
@@ -191,7 +197,51 @@
           }
         },
         {
-          "insert": ": shortcuts, the picker, ink and pins, pause and resume, and displays."
+          "insert": ": Annotate shortcuts, picker, ink, boxes, pause and resume, and displays."
+        }
+      ],
+      "children": []
+    },
+    "sd-l12": {
+      "id": "sd-l12",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Capture Mode",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "10-system-design/10-capture/20-capture-mode"
+            }
+          }
+        },
+        {
+          "insert": ": one-hotkey app shot to Knowledge Intake, T3 Code follow-up dictation, and cache cleanup."
+        }
+      ],
+      "children": []
+    },
+    "sd-l14": {
+      "id": "sd-l14",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Dictate Mode",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "10-system-design/10-capture/30-dictate-mode"
+            }
+          }
+        },
+        {
+          "insert": ": Dictate key list, tap or hold control, caret-verified insertion, and local queue."
         }
       ],
       "children": []
@@ -204,7 +254,7 @@
       },
       "text": [
         {
-          "insert": "iPhone and ScrawlKit",
+          "insert": "iPhone and ParleyKit",
           "attributes": {
             "reference": {
               "kind": "doc",
@@ -216,7 +266,7 @@
           "insert": ": cabled iPhone capture, the iOS SDK, ingest, and "
         },
         {
-          "insert": "scrawl serve",
+          "insert": "parley serve",
           "attributes": {
             "code": true
           }
@@ -282,16 +332,16 @@
           "insert": ": the files of a "
         },
         {
-          "insert": ".scrawl",
+          "insert": ".parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " folder, the paste template, and the "
+          "insert": " folder, the XML paste template, and the "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -364,6 +414,28 @@
         },
         {
           "insert": ": what clicks and marks land on, app shots, and the privacy policy."
+        }
+      ],
+      "children": []
+    },
+    "sd-l45": {
+      "id": "sd-l45",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Place IDs",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "10-system-design/45-place-ids"
+            }
+          }
+        },
+        {
+          "insert": ": how clicks, pins, and marks resolve app-defined element identifiers."
         }
       ],
       "children": []
@@ -468,7 +540,7 @@
       },
       "text": [
         {
-          "insert": "Windows",
+          "insert": "Windows (Removed) and Crash Recovery",
           "attributes": {
             "reference": {
               "kind": "doc",
@@ -477,7 +549,7 @@
           }
         },
         {
-          "insert": ": the Windows port and how it differs from macOS."
+          "insert": ": why Windows support was removed and how crash recovery works on macOS."
         }
       ],
       "children": []

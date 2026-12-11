@@ -62,7 +62,7 @@
           "insert": "The Mac app is one Rust and GPUI binary, "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
@@ -71,13 +71,13 @@
           "insert": ", and one Swift executable, "
         },
         {
-          "insert": "scrawl-helper",
+          "insert": "parley-helper",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", that ships beside it in "
+          "insert": ", shipped beside it in "
         },
         {
           "insert": "Contents/MacOS",
@@ -86,55 +86,7 @@
           }
         },
         {
-          "insert": ". The Rust binary is the menu-bar app, the review window and the command-line tool. The helper holds the Apple frameworks that Rust cannot reach. This page records how the two split the work, how they talk, and how one build knows which app it is, in "
-        },
-        {
-          "insert": "src/main.rs",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "src/main.rs"
-            }
-          }
-        },
-        {
-          "insert": ", "
-        },
-        {
-          "insert": "src/helper.rs",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "src/helper.rs"
-            }
-          }
-        },
-        {
-          "insert": ", "
-        },
-        {
-          "insert": "src/app_identity.rs",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "src/app_identity.rs"
-            }
-          }
-        },
-        {
-          "insert": " and "
-        },
-        {
-          "insert": "helper/",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
+          "insert": ". The Rust binary is the menu-bar app, review window, and CLI. The helper handles Apple frameworks that have no Rust binding."
         }
       ],
       "children": []
@@ -194,7 +146,7 @@
           "insert": ", "
         },
         {
-          "insert": "iPhone and ScrawlKit",
+          "insert": "iPhone and ParleyKit",
           "attributes": {
             "reference": {
               "kind": "doc",
@@ -215,7 +167,7 @@
           }
         },
         {
-          "insert": " and "
+          "insert": ", and "
         },
         {
           "insert": "Export and Retention",
@@ -227,7 +179,7 @@
           }
         },
         {
-          "insert": " set the behavior that the helper runs."
+          "insert": " define the helper's jobs."
         }
       ],
       "children": []
@@ -289,30 +241,30 @@
       "props": {
         "boundaries": [
           {
-            "after": "scrawl",
-            "rule": "`scrawl` starts the helper only through `helper::path`. Arguments go in, JSON comes out on stdout, and long jobs take commands on stdin."
+            "after": "parley",
+            "rule": "`parley` starts the helper only through `helper::path`. Arguments go in, JSON comes out on stdout, and long jobs take commands on stdin."
           },
           {
-            "after": "scrawl-helper",
+            "after": "parley-helper",
             "rule": "`src/onboarding.rs` and `src/settings.rs` decide what the helper's windows show, and send it to the helper as JSON lines on stdin."
           }
         ],
         "nodes": [
           {
-            "name": "scrawl",
             "badge": "rust",
             "detail": "src/main.rs · `ui::run_app` · `helper::path`",
+            "name": "parley",
             "uses": "child process"
           },
           {
-            "name": "scrawl-helper",
             "badge": "swift",
             "detail": "helper/main.swift · one subcommand per job",
+            "name": "parley-helper",
             "uses": "Swift API"
           },
           {
-            "name": "Swift-only Apple frameworks",
-            "detail": "SpeechAnalyzer · CoreMediaIO and AVFoundation · SwiftUI · CoreAudio"
+            "detail": "SpeechAnalyzer · CoreMediaIO and AVFoundation · SwiftUI · CoreAudio",
+            "name": "Swift-only Apple frameworks"
           }
         ]
       },
@@ -340,22 +292,13 @@
           "insert": "The "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " binary picks its role from the "
-        },
-        {
-          "insert": "clap",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " subcommand that "
+          "insert": " binary picks its role from the clap subcommand that "
         },
         {
           "insert": "main",
@@ -364,7 +307,7 @@
           }
         },
         {
-          "insert": " parses. The rows below are in the order that "
+          "insert": " parses. The rows below are in the order "
         },
         {
           "insert": "main",
@@ -392,10 +335,10 @@
             "Menu-bar app",
             [
               {
-                "insert": "scrawl app",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley app"
               },
               {
                 "insert": ", or macOS opening the app with no subcommand"
@@ -403,13 +346,13 @@
             ],
             [
               {
-                "insert": "ui::run_app",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ui::run_app"
               },
               {
-                "insert": ": hotkeys, input tap, status item, ingest server, cleanup, recovery"
+                "insert": ": hotkeys for all three modes, input tap, status item, ingest server, Hub sender, cleanup, recovery"
               }
             ]
           ],
@@ -417,10 +360,10 @@
             "Help text",
             [
               {
-                "insert": "scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley"
               },
               {
                 "insert": " with no subcommand in a terminal"
@@ -432,18 +375,18 @@
             "Review window",
             [
               {
-                "insert": "scrawl preview <bundle>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley preview <bundle>"
               }
             ],
             [
               {
-                "insert": "ui::run_app",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ui::run_app"
               },
               {
                 "insert": " with one bundle open in the GPUI review window"
@@ -935,7 +878,7 @@
       },
       "text": [
         {
-          "insert": "target/debug/scrawl-helper devices\ntarget/debug/scrawl-helper permissions\ntarget/debug/scrawl-helper transcribe audio.wav\ntarget/debug/scrawl-helper frames recording.mov --out-dir /tmp/f --at 1000,2000 --max-edge 1600\ntarget/debug/scrawl-helper shrink recording.mov --out /tmp/small.mov --max-edge 1600\ntarget/debug/scrawl-helper export plan.json\ntarget/debug/scrawl-helper permission-panel --permission screen-recording --preview"
+          "insert": "target/debug/parley-helper devices\ntarget/debug/parley-helper permissions\ntarget/debug/parley-helper transcribe audio.wav\ntarget/debug/parley-helper frames recording.mov --out-dir /tmp/f --at 1000,2000 --max-edge 1600\ntarget/debug/parley-helper qr \"updown://parley?url=...\""
         }
       ],
       "children": []
@@ -1014,7 +957,7 @@
           "insert": "A failed job exits 1 and writes "
         },
         {
-          "insert": "scrawl-helper: <message>",
+          "insert": "parley-helper: <message>",
           "attributes": {
             "code": true
           }
@@ -1436,7 +1379,7 @@
           }
         },
         {
-          "insert": " reads the "
+          "insert": " reads "
         },
         {
           "insert": "CFBundleIdentifier",
@@ -1454,52 +1397,25 @@
           }
         },
         {
-          "insert": " that holds the running executable, once per process. On macOS, only "
+          "insert": " holding the executable once per process. Only "
         },
         {
-          "insert": "ai.codecaine.annotator",
+          "insert": "ai.codecaine.parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " gives "
+          "insert": " gives Live. Parley Dev.app, "
         },
         {
-          "insert": "Live",
+          "insert": "target/debug/parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". Annotator Dev.app, "
-        },
-        {
-          "insert": "target/debug/scrawl",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and every other path give "
-        },
-        {
-          "insert": "Dev",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ". Tests and builds for other platforms always get "
-        },
-        {
-          "insert": "Live",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
+          "insert": ", and every other path give Dev."
         }
       ],
       "children": []
@@ -1518,18 +1434,18 @@
             "Bundle id",
             [
               {
-                "insert": "ai.codecaine.annotator",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley"
               }
             ],
             [
               {
-                "insert": "ai.codecaine.annotator.dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ai.codecaine.parley.dev"
               }
             ]
           ],
@@ -1537,18 +1453,18 @@
             "Config",
             [
               {
-                "insert": "~/.config/scrawl/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/.config/parley/"
               }
             ],
             [
               {
-                "insert": "~/.config/scrawl-dev/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/.config/parley-dev/"
               }
             ]
           ],
@@ -1556,18 +1472,56 @@
             "Captures",
             [
               {
-                "insert": "~/Library/Application Support/scrawl/captures/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Library/Application Support/parley/captures/"
               }
             ],
             [
               {
-                "insert": "~/Library/Application Support/scrawl-dev/captures/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Library/Application Support/parley-dev/captures/"
+              }
+            ]
+          ],
+          [
+            "Dictations queue",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "~/Library/Application Support/parley/dictations/"
+              }
+            ],
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "~/Library/Application Support/parley-dev/dictations/"
+              }
+            ]
+          ],
+          [
+            "Capture cache",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "~/Library/Caches/ai.codecaine.parley/capture/"
+              }
+            ],
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "~/Library/Caches/ai.codecaine.parley.dev/capture/"
               }
             ]
           ],
@@ -1575,18 +1529,18 @@
             "Logs",
             [
               {
-                "insert": "~/Library/Logs/Scrawl/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Library/Logs/Parley/"
               }
             ],
             [
               {
-                "insert": "~/Library/Logs/Scrawl Dev/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Library/Logs/Parley Dev/"
               }
             ]
           ],
@@ -1594,18 +1548,18 @@
             "Exports",
             [
               {
-                "insert": "~/Movies/Scrawl/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Movies/Parley/"
               }
             ],
             [
               {
-                "insert": "~/Movies/Scrawl Dev/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Movies/Parley Dev/"
               }
             ]
           ],
@@ -1613,18 +1567,18 @@
             "Command link",
             [
               {
-                "insert": "scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley"
               }
             ],
             [
               {
-                "insert": "scrawl-dev",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley-dev"
               }
             ]
           ],
@@ -1632,18 +1586,18 @@
             "Ingest port",
             [
               {
-                "insert": "47777",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "47777"
               }
             ],
             [
               {
-                "insert": "47778",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "47778"
               }
             ]
           ],
@@ -1651,24 +1605,54 @@
             "Default shortcuts",
             [
               {
-                "insert": "⌥⇧S",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌥⇧S"
               },
               {
-                "insert": ", with aliases"
+                "insert": " (with aliases), "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "⌥⇧C"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Right ⌥"
               }
             ],
             [
               {
-                "insert": "⌃⌥S",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌃⌥S"
               },
               {
-                "insert": ", no aliases"
+                "insert": " (no aliases), "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "⌃⌥C"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Right ⌃"
               }
             ]
           ]
@@ -1682,43 +1666,16 @@
       "props": {},
       "text": [
         {
-          "insert": "The live default keys also register "
+          "insert": "The live default keys also register ⌃⌥⇧, ⌘⌥⇧, and ⌃⌥⌘ with the same letter. Dev uses ⌃⌥ because none of those aliases hold it. "
         },
         {
-          "insert": "⌃⌥⇧",
+          "insert": "PARLEY_CONFIG",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", "
-        },
-        {
-          "insert": "⌘⌥⇧",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and "
-        },
-        {
-          "insert": "⌃⌥⌘",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " with the same letter. Dev uses "
-        },
-        {
-          "insert": "⌃⌥",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " because none of those aliases hold it. The "
+          "insert": " (or legacy "
         },
         {
           "insert": "SCRAWL_CONFIG",
@@ -1727,7 +1684,7 @@
           }
         },
         {
-          "insert": " environment variable overrides the config path for either variant."
+          "insert": ") overrides the config path."
         }
       ],
       "children": []
@@ -2187,7 +2144,16 @@
           }
         },
         {
-          "insert": ". It uses "
+          "insert": ". It checks "
+        },
+        {
+          "insert": "PARLEY_HELPER",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
         },
         {
           "insert": "SCRAWL_HELPER",
@@ -2196,16 +2162,16 @@
           }
         },
         {
-          "insert": " when that is set, else "
+          "insert": "), else "
         },
         {
-          "insert": "scrawl-helper",
+          "insert": "parley-helper",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " beside the canonical executable or one folder up from it."
+          "insert": " beside the canonical executable or one folder up."
         }
       ],
       "children": []
@@ -2240,7 +2206,7 @@
           "insert": "A "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
@@ -2434,7 +2400,7 @@
       },
       "text": [
         {
-          "insert": "The live app and Annotator Dev.app must run at the same time. A development build must never read or write the live app's state."
+          "insert": "The live app and Parley Dev.app must run at the same time. A development build must never read or write the live app's state."
         }
       ],
       "children": []

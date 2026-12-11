@@ -78,10 +78,10 @@
       "props": {},
       "text": [
         {
-          "insert": "In the app, every finished capture goes to the clipboard. A Mac capture of a browser tab can also go to a destination, an OpenCode session on this Mac or on the agent host. This page covers how Annotator picks that session, how a send is retried, and how the clipboard hands a capture to an agent. A cabled iPhone and ScrawlKit recordings use the same delivery, as "
+          "insert": "In the app, every finished Annotate capture goes to the clipboard. A Mac capture of a browser tab can also go to a destination, an OpenCode session on this Mac or on the agent host. This page covers how Parley picks that session, retries delivery, and copies captures. Cabled iPhone and ParleyKit recordings use the same delivery, as "
         },
         {
-          "insert": "iPhone and ScrawlKit",
+          "insert": "iPhone and ParleyKit",
           "attributes": {
             "reference": {
               "kind": "doc",
@@ -138,7 +138,7 @@
                 "attributes": {
                   "code": true
                 },
-                "insert": ".scrawl"
+                "insert": ".parley"
               },
               {
                 "insert": " bundle."
@@ -153,7 +153,7 @@
             "Recorded destination",
             [
               {
-                "insert": "The session a recording carries: a ScrawlKit timeline's top-level "
+                "insert": "The session a recording carries: a ParleyKit timeline's top-level "
               },
               {
                 "attributes": {
@@ -168,7 +168,7 @@
                 "attributes": {
                   "code": true
                 },
-                "insert": "scrawl.json"
+                "insert": "parley.json"
               },
               {
                 "insert": "."
@@ -243,7 +243,7 @@
                         "text": "Stop routing"
                       }
                     ],
-                    "text": "If `autoSend` is `false` or `SCRAWL_NO_OPENCODE` is set"
+                    "text": "If `autoSend` is `false` or `PARLEY_NO_OPENCODE` is set"
                   },
                   {
                     "text": "Run the ladder with `routing::route_capture`",
@@ -274,7 +274,7 @@
                 "steps": [
                   {
                     "kind": "note",
-                    "text": "`route_arrived` in `ScrawlCoordinator` runs this phase"
+                    "text": "`route_arrived` in `ParleyCoordinator` runs this phase"
                   },
                   {
                     "steps": [
@@ -309,7 +309,7 @@
               {
                 "steps": [
                   {
-                    "text": "Write the destination into `scrawl.json` and `summary.md`"
+                    "text": "Write the destination into `parley.json` and `summary.md`"
                   },
                   {
                     "text": "Queue the bundle into the session with `delivery::deliver`",
@@ -363,16 +363,7 @@
       },
       "text": [
         {
-          "insert": "Turn routing off with "
-        },
-        {
-          "insert": "Send dev-site captures to OpenCode",
-          "attributes": {
-            "bold": true
-          }
-        },
-        {
-          "insert": " in Settings › General, or with "
+          "insert": "Turn routing off with Send dev-site captures to OpenCode in Settings › General, or with "
         },
         {
           "insert": "\"autoSend\": false",
@@ -393,13 +384,22 @@
           "insert": ". The environment variable "
         },
         {
+          "insert": "PARLEY_NO_OPENCODE=1",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
+        },
+        {
           "insert": "SCRAWL_NO_OPENCODE=1",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " also turns it off."
+          "insert": ") also turns it off."
         }
       ],
       "children": []
@@ -480,7 +480,7 @@
       },
       "text": [
         {
-          "insert": "macOS asks once whether Annotator can control the browser. If you decline, captures stay on the clipboard."
+          "insert": "macOS asks once whether Parley can control the browser. If you decline, captures stay on the clipboard."
         }
       ],
       "children": []
@@ -1033,7 +1033,7 @@
       "props": {},
       "text": [
         {
-          "insert": "A dev page can name its session with one dev-only script tag. Annotator serves "
+          "insert": "A dev page can name its session with one dev-only script tag. Parley serves "
         },
         {
           "insert": "src/sdk.js",
@@ -1046,25 +1046,7 @@
           }
         },
         {
-          "insert": " itself on its ingest port, "
-        },
-        {
-          "insert": "47777",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " for Annotator and "
-        },
-        {
-          "insert": "47778",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " for Annotator Dev."
+          "insert": " itself on its ingest port: 47777 for Parley and 47778 for Parley Dev."
         }
       ],
       "children": []
@@ -1392,7 +1374,7 @@
       },
       "text": [
         {
-          "insert": "// vite.config.ts\nplugins: [{\n  name: \"scrawl\",\n  apply: \"serve\",\n  transformIndexHtml: () => [{\n    tag: \"script\",\n    attrs: { src: \"http://127.0.0.1:47777/sdk.js\", \"data-directory\": process.cwd() },\n    injectTo: \"head\",\n  }],\n}]"
+          "insert": "// vite.config.ts\nplugins: [{\n  name: \"parley\",\n  apply: \"serve\",\n  transformIndexHtml: () => [{\n    tag: \"script\",\n    attrs: { src: \"http://127.0.0.1:47777/sdk.js\", \"data-directory\": process.cwd() },\n    injectTo: \"head\",\n  }],\n}]"
         }
       ],
       "children": []
@@ -1451,7 +1433,7 @@
           "insert": "A recorded destination tells "
         },
         {
-          "insert": "scrawl send",
+          "insert": "parley send",
           "attributes": {
             "code": true
           }
@@ -1501,7 +1483,7 @@
           }
         },
         {
-          "insert": " of the bundle's ScrawlKit "
+          "insert": " of the bundle's ParleyKit "
         },
         {
           "insert": "timeline.json",
@@ -1532,7 +1514,7 @@
           "insert": " in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1552,7 +1534,7 @@
           "insert": "A routed capture keeps its destination in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1576,19 +1558,10 @@
           }
         },
         {
-          "insert": ", after the "
+          "insert": ", after "
         },
         {
           "insert": "<bundle>",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " tag, such as "
-        },
-        {
-          "insert": "<destination session=\"ses_…\" title=\"SCRAWL\" page=\"http://localhost:5173/\" />",
           "attributes": {
             "code": true
           }
@@ -1612,7 +1585,7 @@
       "id": "rd-dest-shape",
       "type": "state-shape",
       "props": {
-        "example": "{\"session\":\"ses_example01\",\"title\":\"SCRAWL\",\"via\":\"localhost\",\"url\":\"http://localhost:5173/\",\"directory\":\"/Users/you/code/scrawl\"}",
+        "example": "{\"session\":\"ses_example01\",\"title\":\"PARLEY\",\"via\":\"localhost\",\"url\":\"http://localhost:5173/\",\"directory\":\"/Users/you/code/parley\"}",
         "fields": [
           {
             "description": "OpenCode session ID, starting with `ses`.",
@@ -1677,7 +1650,7 @@
       },
       "text": [
         {
-          "insert": "scrawl send",
+          "insert": "parley send",
           "attributes": {
             "code": true
           }
@@ -1701,7 +1674,7 @@
           }
         },
         {
-          "insert": " picks a root session whose title matches the app, else "
+          "insert": " matches a root session title, else "
         },
         {
           "insert": "$OPENCODE_SESSION_ID",
@@ -1723,7 +1696,7 @@
       },
       "text": [
         {
-          "insert": "scrawl send --session <id>",
+          "insert": "parley send --session <id>",
           "attributes": {
             "code": true
           }
@@ -1821,7 +1794,7 @@
           }
         },
         {
-          "insert": ", with "
+          "insert": " with "
         },
         {
           "insert": "contact-sheet.png",
@@ -1833,7 +1806,7 @@
           "insert": " attached and a "
         },
         {
-          "insert": "scrawl zoom",
+          "insert": "parley zoom",
           "attributes": {
             "code": true
           }
@@ -1874,16 +1847,7 @@
       },
       "text": [
         {
-          "insert": "If the send fails, "
-        },
-        {
-          "insert": "deliver",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " writes "
+          "insert": "If the send fails, deliver writes "
         },
         {
           "insert": ".deliver.json",
@@ -1892,7 +1856,7 @@
           }
         },
         {
-          "insert": " into the bundle and reports the capture as queued. The island says \"Copied · couldn't reach SCRAWL\"."
+          "insert": " into the bundle and reports the capture as queued. The island shows \"Copied · couldn't reach <title>\"."
         }
       ],
       "children": []
@@ -1939,7 +1903,7 @@
           "insert": ". Each try is logged to "
         },
         {
-          "insert": "scrawl.log",
+          "insert": "parley.log",
           "attributes": {
             "code": true
           }
@@ -1982,7 +1946,7 @@
       "props": {},
       "text": [
         {
-          "insert": "A capture has one paste path. The text goes on the clipboard at finish, and you press ⌘V in the agent. Annotator posts no key press."
+          "insert": "A capture has one paste path. The text goes on the clipboard at finish, and you press ⌘V in the agent. Parley posts no key press."
         }
       ],
       "children": []
@@ -2188,7 +2152,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl route",
+          "insert": "parley route",
           "attributes": {
             "code": true
           }
@@ -2226,7 +2190,7 @@
                 "attributes": {
                   "code": true
                 },
-                "insert": "scrawl route --url <url>"
+                "insert": "parley route --url <url>"
               }
             ],
             "The ladder's destination as JSON, or clipboard only with the reason"
@@ -2237,13 +2201,13 @@
                 "attributes": {
                   "code": true
                 },
-                "insert": "scrawl route --browser <bundle-id>"
+                "insert": "parley route --browser <bundle-id>"
               }
             ],
             "The same for the front tab of that browser"
           ]
         ],
-        "title": "scrawl route forms"
+        "title": "parley route forms"
       },
       "children": []
     }

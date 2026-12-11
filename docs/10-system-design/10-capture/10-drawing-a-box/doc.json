@@ -85,7 +85,7 @@
           }
         },
         {
-          "insert": ") and Windows recordings."
+          "insert": ") recordings."
         }
       ],
       "children": []
@@ -248,7 +248,7 @@
       "props": {},
       "text": [
         {
-          "insert": "When the key tap keeps a press while the draw key is held alone, Annotator resolves it by distance and duration."
+          "insert": "When the key tap keeps a press while the draw key is held alone, Parley resolves it by distance and duration."
         }
       ],
       "children": []
@@ -297,10 +297,10 @@
                 "insert": "The key tap kept the press on a Mac screen recording. No box won. Release is 12 pt to under 24 pt ("
               },
               {
-                "insert": "FLICK_MAX_PT",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "FLICK_MAX_PT"
               },
               {
                 "insert": "), within 1,000 ms."
@@ -345,22 +345,22 @@
             "Box unavailable",
             [
               {
-                "insert": "blockDrawClicks",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "blockDrawClicks"
               },
               {
                 "insert": " is off, capture mode is "
               },
               {
-                "insert": "Device",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "Device"
               },
               {
-                "insert": ", the platform is Windows, or the key tap did not keep the press."
+                "insert": ", or the key tap did not keep the press."
               }
             ],
             [
@@ -537,7 +537,7 @@
       },
       "text": [
         {
-          "insert": "A draw press on an Annotator window, a macOS prompt, or an unrecorded window passes to macOS and never starts a box."
+          "insert": "A draw press on a Parley window, a macOS prompt, or an unrecorded window passes to macOS and never starts a box."
         }
       ],
       "children": []
@@ -745,7 +745,7 @@
       },
       "text": [
         {
-          "insert": "On release, Annotator compares the stored target frame with the frame saved at press. A difference over 0.5 pt in x, y, width or height cancels the mark."
+          "insert": "On release, Parley compares the stored target frame with the frame saved at press. A difference over 0.5 pt in x, y, width or height cancels the mark."
         }
       ],
       "children": []
@@ -1039,51 +1039,51 @@
       "id": "ss-box-stroke",
       "type": "state-shape",
       "props": {
-        "description": "One committed box stroke in scrawl.json. Fields pin and laser are omitted when unused.",
+        "description": "One committed box stroke in parley.json. Fields pin and laser are omitted when unused.",
         "example": "{\n  \"t0\": 14200,\n  \"t1\": 15100,\n  \"fw\": 1728,\n  \"fh\": 1117,\n  \"on\": \"group “Sidebar”\",\n  \"boxed\": true,\n  \"place\": {\n    \"app\": \"com.apple.Safari\",\n    \"id\": \"panel:sidebar\",\n    \"block\": \"block:sidebar\",\n    \"source\": \"accessibility\"\n  },\n  \"pts\": [1200, 2000, 0, 5800, 7100, 900]\n}",
         "fields": [
           {
+            "description": "Press time in ms on the bundle clock.",
             "name": "t0",
-            "type": "u64",
-            "description": "Press time in ms on the bundle clock."
+            "type": "u64"
           },
           {
+            "description": "Release time in ms on the bundle clock.",
             "name": "t1",
-            "type": "u64",
-            "description": "Release time in ms on the bundle clock."
+            "type": "u64"
           },
           {
+            "description": "Target frame width in points when the box completed.",
             "name": "fw",
-            "type": "u32",
-            "description": "Target frame width in points when the box completed."
+            "type": "u32"
           },
           {
+            "description": "Target frame height in points when the box completed.",
             "name": "fh",
-            "type": "u32",
-            "description": "Target frame height in points when the box completed."
+            "type": "u32"
           },
           {
+            "description": "Optional description of what the box marks. App state can supply it from Accessibility or a matching browser page mark.",
             "name": "on",
-            "type": "String",
             "required": false,
-            "description": "Optional description of what the box marks. App state can supply it from Accessibility or a matching browser page mark."
+            "type": "String"
           },
           {
+            "description": "Marks this stroke as a box. Omitted when false.",
             "name": "boxed",
-            "type": "bool",
             "required": false,
-            "description": "Marks this stroke as a box. Omitted when false."
+            "type": "bool"
           },
           {
+            "description": "Optional place lookup result when app state is on. It includes a source and can include an ID, block, page, app, route, and selection state.",
             "name": "place",
-            "type": "Place",
             "required": false,
-            "description": "Optional place lookup result when app state is on. It includes a source and can include an ID, block, page, app, route, and selection state."
+            "type": "Place"
           },
           {
+            "description": "Two flat triples `[x0, y0, 0, x1, y1, t1 - t0]`. Coordinates are normalized to integers from 0 through 10,000. The third value of each triple is milliseconds since `t0`.",
             "name": "pts",
-            "type": "Vec<i32>",
-            "description": "Two flat triples `[x0, y0, 0, x1, y1, t1 - t0]`. Coordinates are normalized to integers from 0 through 10,000. The third value of each triple is milliseconds since `t0`."
+            "type": "Vec<i32>"
           }
         ],
         "name": "Stroke (boxed)",

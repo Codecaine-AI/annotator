@@ -20,7 +20,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator records what a person sees, says, points at and draws on screen, and turns it into a bundle that a coding agent can act on. Foundation states why the app exists, the principles that every change keeps, and how this fork relates to upstream Scrawl. Read it before System Design, which says how each part behaves."
+          "insert": "Parley merges three macOS modes for coding agents: Annotate, Dictate, and Capture. Annotate records the screen with voice and ink. Dictate inserts speech into the focused field, and Capture sends app shots to Intake. Foundation states why Parley exists, its five principles, and its history from Scrawl and Annotator."
         }
       ],
       "children": []
@@ -42,7 +42,7 @@
           }
         },
         {
-          "insert": ": the feedback loop, the three capture entry points, and the five principles."
+          "insert": ": the feedback loop, the three modes, the Annotate entry points, and the five principles."
         }
       ],
       "children": []
@@ -55,7 +55,7 @@
       },
       "text": [
         {
-          "insert": "Annotator and Scrawl",
+          "insert": "Parley, Annotator, and Scrawl",
           "attributes": {
             "reference": {
               "kind": "doc",
@@ -64,7 +64,7 @@
           }
         },
         {
-          "insert": ": the fork, the names kept from Scrawl, and the live app beside Annotator Dev.app."
+          "insert": ": the rename history, the legacy names that remain, migration, and the live app beside Parley Dev.app."
         }
       ],
       "children": []

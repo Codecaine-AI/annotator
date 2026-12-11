@@ -10,6 +10,9 @@
       "props": {},
       "children": [
         "intro",
+        "modes-h",
+        "modes-p",
+        "modes-table",
         "loop-h",
         "loop-p",
         "loop-outline",
@@ -33,7 +36,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator is the human-to-agent half of a feedback loop. The agent builds, the human looks, points, talks, and draws, and the agent understands what was meant and acts. A capture records the screen, the voice, the cursor, the clicks, and the "
+          "insert": "Parley is the human-to-agent half of a feedback loop on macOS. It merges three modes in one menu-bar app: Annotate, Dictate, and Capture. An Annotate capture records the screen, voice, cursor, clicks, and "
         },
         {
           "insert": "⇧",
@@ -42,18 +45,118 @@
           }
         },
         {
-          "insert": " ink, and Annotator compiles it into a compact "
+          "insert": " ink into a compact "
         },
         {
-          "insert": ".scrawl",
+          "insert": ".parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " bundle. This page states what the product is for and the five principles that every change keeps."
+          "insert": " bundle. This page states what Parley is for and the five principles every change keeps."
         }
       ],
+      "children": []
+    },
+    "modes-h": {
+      "id": "modes-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Three Modes in One App"
+        }
+      ],
+      "children": []
+    },
+    "modes-p": {
+      "id": "modes-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Parley combines three workflows that share one microphone path, one hotkey registry, one bar, and one Hub work trail."
+        }
+      ],
+      "children": []
+    },
+    "modes-table": {
+      "id": "modes-table",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Mode",
+          "Default key",
+          "What it does",
+          "Code root"
+        ],
+        "rows": [
+          [
+            "Annotate",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "⌥⇧S"
+              }
+            ],
+            "Records screen video, voice, clicks, and ink into a .parley bundle for an agent",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/capture.rs"
+              }
+            ]
+          ],
+          [
+            "Dictate",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Right ⌥"
+              }
+            ],
+            "Transcribes speech and inserts the words into the focused text field",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/features/dictate/"
+              }
+            ]
+          ],
+          [
+            "Capture",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "⌥⇧C"
+              }
+            ],
+            "Takes one app shot of the front window, posts it to Intake, and opens T3 Code",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "src/features/capture/"
+              }
+            ]
+          ]
+        ],
+        "title": "Parley modes"
+      },
       "children": []
     },
     "loop-h": {
@@ -86,21 +189,19 @@
       "props": {
         "steps": [
           {
-            "text": "Feedback Loop",
             "steps": [
               {
-                "text": "Agent Builds",
                 "steps": [
                   {
                     "text": "The agent changes an app or a page"
                   }
-                ]
+                ],
+                "text": "Agent Builds"
               },
               {
-                "text": "Human Shows",
                 "steps": [
                   {
-                    "text": "Start a capture with `⌥⇧S`, a cabled iPhone, or ScrawlKit"
+                    "text": "Start an Annotate capture with `⌥⇧S`, a cabled iPhone, or ParleyKit"
                   },
                   {
                     "text": "Talk about what is on the screen"
@@ -109,26 +210,26 @@
                     "text": "Point and click at the parts that matter"
                   },
                   {
-                    "text": "Hold `⇧` to draw red ink on the screen"
+                    "text": "Hold `⇧` to draw red ink or boxes on the screen"
                   },
                   {
                     "text": "Finish the capture"
                   }
-                ]
+                ],
+                "text": "Human Shows"
               },
               {
-                "text": "Annotator Compiles",
                 "steps": [
                   {
                     "text": "Cut keyframes on real actions, marks, and visual changes"
                   },
                   {
-                    "text": "Write the `.scrawl` bundle to the captures folder"
+                    "text": "Write the `.parley` bundle to the captures folder"
                   }
-                ]
+                ],
+                "text": "Parley Compiles"
               },
               {
-                "text": "Agent Acts",
                 "steps": [
                   {
                     "text": "Deliver the bundle by auto-routing, or press `⌘V` to paste the clipboard into the agent"
@@ -137,14 +238,16 @@
                     "text": "The agent opens `contact-sheet.png` first, at the absolute path the paste names"
                   },
                   {
-                    "text": "The agent looks closer with `scrawl zoom`"
+                    "text": "The agent looks closer with `parley zoom`"
                   },
                   {
                     "text": "The agent changes the app or page again"
                   }
-                ]
+                ],
+                "text": "Agent Acts"
               }
-            ]
+            ],
+            "text": "Feedback Loop"
           }
         ]
       },
@@ -169,7 +272,7 @@
       "props": {},
       "text": [
         {
-          "insert": "A capture starts in one of three ways. The table lists them by the device that is on screen."
+          "insert": "An Annotate capture starts in one of three ways. The table lists them by the device on screen."
         }
       ],
       "children": []
@@ -181,17 +284,17 @@
         "columns": [
           "Entry point",
           "Trigger",
-          "What Annotator records"
+          "What Parley records"
         ],
         "rows": [
           [
             "Mac screen",
             [
               {
-                "insert": "⌥⇧S",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "⌥⇧S"
               },
               {
                 "insert": " to start and again to finish"
@@ -206,10 +309,10 @@
                 "insert": "Plug in the iPhone and pick "
               },
               {
-                "insert": "iPhone",
                 "attributes": {
                   "bold": true
-                }
+                },
+                "insert": "iPhone"
               },
               {
                 "insert": " in the picker"
@@ -218,22 +321,22 @@
             "The iPhone mirror window plus the native video"
           ],
           [
-            "ScrawlKit",
+            "ParleyKit",
             "A three-finger long press inside an iOS app",
             [
               {
                 "insert": "A recording that the Mac imports, also with "
               },
               {
-                "insert": "scrawl import",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley import"
               }
             ]
           ]
         ],
-        "title": "Capture entry points"
+        "title": "Annotate capture entry points"
       },
       "children": []
     },
@@ -260,7 +363,7 @@
           "insert": " and "
         },
         {
-          "insert": "iPhone and ScrawlKit",
+          "insert": "iPhone and ParleyKit",
           "attributes": {
             "reference": {
               "kind": "doc",
@@ -285,7 +388,7 @@
           "insert": "Each path writes a "
         },
         {
-          "insert": ".scrawl",
+          "insert": ".parley",
           "attributes": {
             "code": true
           }
@@ -321,7 +424,7 @@
           "insert": ", and "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -363,7 +466,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Five principles decide what a change to Annotator must keep. They come in order of weight: the human's time comes first."
+          "insert": "Five principles decide what a change to Parley must keep. They come in order of weight: the human's time comes first."
         }
       ],
       "children": []
@@ -448,7 +551,7 @@
       },
       "text": [
         {
-          "insert": "Do not make the agent guess what Scrawl can capture.",
+          "insert": "Do not make the agent guess what Parley can capture.",
           "attributes": {
             "bold": true
           }
@@ -503,7 +606,7 @@
           }
         },
         {
-          "insert": " holds what Annotator records and the privacy policy for each stored string."
+          "insert": " holds what Parley records and the privacy policy for each stored string."
         }
       ],
       "children": []
@@ -677,7 +780,7 @@
           "insert": "Point the agent at "
         },
         {
-          "insert": "scrawl zoom",
+          "insert": "parley zoom",
           "attributes": {
             "code": true
           }
@@ -716,19 +819,19 @@
       },
       "text": [
         {
-          "insert": "After each change to Annotator, and after Kit tests a capture, read the latest bundles in "
+          "insert": "After each change to Parley, inspect the latest bundles in "
         },
         {
-          "insert": "~/Library/Application Support/scrawl/captures/",
+          "insert": "~/Library/Application Support/parley/captures/",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". Annotator Dev.app writes to "
+          "insert": ". Parley Dev.app writes to "
         },
         {
-          "insert": "~/Library/Application Support/scrawl-dev/captures/",
+          "insert": "~/Library/Application Support/parley-dev/captures/",
           "attributes": {
             "code": true
           }
@@ -759,7 +862,7 @@
           "insert": " and "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }

@@ -81,13 +81,22 @@
           "insert": "A capture is one "
         },
         {
+          "insert": ".parley",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " folder (old bundles end in "
+        },
+        {
           "insert": ".scrawl",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " folder that holds the images, the text and the data of one recording. Its "
+          "insert": ") that holds the images, text, and data of one recording. Its "
         },
         {
           "insert": "summary.md",
@@ -96,16 +105,16 @@
           }
         },
         {
-          "insert": " is the paste, the plain text that the clipboard carries to an agent. Its "
+          "insert": " is the paste carried to an agent. Its "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " is the manifest, which stores every stroke, mark, event and keyframe. This page shows the folder, the paste template and the manifest shape."
+          "insert": " is the manifest storing every stroke, mark, event, and keyframe. This page shows the folder, paste template, and manifest shape."
         }
       ],
       "children": []
@@ -160,16 +169,16 @@
           "insert": "The live app writes each capture to "
         },
         {
-          "insert": "~/Library/Application Support/scrawl/captures/",
+          "insert": "~/Library/Application Support/parley/captures/",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". Annotator Dev writes to "
+          "insert": ". Parley Dev writes to "
         },
         {
-          "insert": "~/Library/Application Support/scrawl-dev/captures/",
+          "insert": "~/Library/Application Support/parley-dev/captures/",
           "attributes": {
             "code": true
           }
@@ -186,13 +195,22 @@
       "props": {},
       "text": [
         {
+          "insert": "PARLEY_CAPTURES_DIR",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
+        },
+        {
           "insert": "SCRAWL_CAPTURES_DIR",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " overrides that folder, and next comes "
+          "insert": ") overrides that folder, then "
         },
         {
           "insert": "capturesDir",
@@ -210,7 +228,7 @@
           }
         },
         {
-          "insert": " (Settings › Storage). "
+          "insert": ". "
         },
         {
           "insert": "handoff::default_captures_dir",
@@ -219,7 +237,7 @@
           }
         },
         {
-          "insert": " uses the built-in folder when the chosen one is missing or not writable."
+          "insert": " falls back to the built-in folder if the chosen one is unusable."
         }
       ],
       "children": []
@@ -250,7 +268,7 @@
           "insert": "The folder name is the capture id plus "
         },
         {
-          "insert": ".scrawl",
+          "insert": ".parley",
           "attributes": {
             "code": true
           }
@@ -278,16 +296,16 @@
           }
         },
         {
-          "insert": " builds the id as "
+          "insert": " formats the id as "
         },
         {
-          "insert": "scrawl-<epoch ms>-<pid in hex>",
+          "insert": "parley-<epoch ms>-<pid in hex>",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", and adds "
+          "insert": " and appends "
         },
         {
           "insert": "-<n>",
@@ -296,7 +314,7 @@
           }
         },
         {
-          "insert": " to every id after the first one a process makes."
+          "insert": " for later ids in the same process."
         }
       ],
       "children": []
@@ -346,16 +364,16 @@
       "props": {},
       "text": [
         {
-          "insert": "The finish step writes the keyframes, the contact sheet, "
+          "insert": "The finish step writes keyframes, contact sheet, "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " and "
+          "insert": ", and "
         },
         {
           "insert": "summary.md",
@@ -386,7 +404,7 @@
           }
         },
         {
-          "insert": ". Recording, auto-crop, app shots, routing and retention add the other files. Orange marks the heavy media ("
+          "insert": ". Recording, auto-crop, app shots, routing, and retention add the other files. Orange marks heavy media ("
         },
         {
           "insert": "handoff::HEAVY_MEDIA",
@@ -404,7 +422,7 @@
           }
         },
         {
-          "insert": "), which retention can remove while the rest of the folder stays."
+          "insert": ") that retention can remove."
         }
       ],
       "children": []
@@ -415,114 +433,114 @@
       "props": {
         "entries": [
           {
-            "path": "scrawl-1795022226471-4475.scrawl/",
-            "note": "one capture"
+            "note": "one capture (older bundles end in .scrawl)",
+            "path": "parley-1795022226471-4475.parley/"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/summary.md",
-            "note": "the paste: plain text that an agent reads first"
+            "note": "the paste: plain text that an agent reads first",
+            "path": "parley-1795022226471-4475.parley/summary.md"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/scrawl.json",
-            "note": "the manifest, ScrawlBundle as pretty-printed JSON"
+            "note": "the manifest, ParleyBundle as pretty-printed JSON (scrawl.json in old bundles)",
+            "path": "parley-1795022226471-4475.parley/parley.json"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/contact-sheet.png",
-            "note": "every keyframe on one image, cropped when auto-crop ran"
+            "note": "every keyframe on one image, cropped when auto-crop ran",
+            "path": "parley-1795022226471-4475.parley/contact-sheet.png"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/contact-sheet-full.png",
+            "color": "orange",
             "note": "the uncropped contact sheet, auto-cropped Screen captures only",
-            "color": "orange"
+            "path": "parley-1795022226471-4475.parley/contact-sheet-full.png"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/frames/",
-            "note": "one image per keyframe"
+            "note": "one image per keyframe",
+            "path": "parley-1795022226471-4475.parley/frames/"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/frames/frame-01.png",
-            "note": "frame-XX.png, numbered from 01 like the keyframes"
+            "note": "frame-XX.png, numbered from 01 like the keyframes",
+            "path": "parley-1795022226471-4475.parley/frames/frame-01.png"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/frames-full/",
+            "color": "orange",
             "note": "the uncropped keyframes with the same file names, auto-crop only",
-            "color": "orange"
+            "path": "parley-1795022226471-4475.parley/frames-full/"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/recording.mp4",
+            "color": "orange",
             "note": "the Mac screen recording",
-            "color": "orange"
+            "path": "parley-1795022226471-4475.parley/recording.mp4"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/recording.mov",
-            "note": "a cabled iPhone recording. A ScrawlKit import keeps its movie's extension",
-            "color": "orange"
+            "color": "orange",
+            "note": "a cabled iPhone recording. A ParleyKit import keeps its movie extension",
+            "path": "parley-1795022226471-4475.parley/recording.mov"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/audio.wav",
+            "color": "orange",
             "note": "the microphone audio that the transcriber reads",
-            "color": "orange"
+            "path": "parley-1795022226471-4475.parley/audio.wav"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/appshots/",
-            "note": "app shots, only with Save app state on (macOS)"
+            "note": "app shots, only with Save app state on (macOS)",
+            "path": "parley-1795022226471-4475.parley/appshots/"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/appshots/shot-01.json",
-            "note": "one file per distinct window state"
+            "note": "one file per distinct window state",
+            "path": "parley-1795022226471-4475.parley/appshots/shot-01.json"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/appshots/timeline.json",
-            "note": "each time a shot was seen"
+            "note": "each time a shot was seen",
+            "path": "parley-1795022226471-4475.parley/appshots/timeline.json"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/appshots/.spool/",
-            "note": "shots written while recording. The finish step turns them into the files above"
+            "note": "shots written while recording. The finish step turns them into the files above",
+            "path": "parley-1795022226471-4475.parley/appshots/.spool/"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/timeline.json",
-            "note": "the ScrawlKit timeline that an iPhone import came with"
+            "note": "the ParleyKit timeline that an iPhone import came with",
+            "path": "parley-1795022226471-4475.parley/timeline.json"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/zoom/",
-            "note": "sheets from scrawl zoom and frame ranges from scrawl frames",
-            "color": "orange"
+            "color": "orange",
+            "note": "sheets from parley zoom and frame ranges from parley frames",
+            "path": "parley-1795022226471-4475.parley/zoom/"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/unfinished.json",
-            "note": "the recovery journal while the build runs, removed when it ends"
+            "note": "the recovery journal while the build runs, removed when it ends",
+            "path": "parley-1795022226471-4475.parley/unfinished.json"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/.recovering",
-            "note": "present while scrawl recover builds the capture"
+            "note": "present while parley recover builds the capture",
+            "path": "parley-1795022226471-4475.parley/.recovering"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/.transcript-pending",
-            "note": "waits for a speech model, then the bundle is transcribed again in place"
+            "note": "waits for a speech model, then the bundle is transcribed again in place",
+            "path": "parley-1795022226471-4475.parley/.transcript-pending"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/.media-pending",
-            "note": "in a copy on another Mac while its heavy media still arrives"
+            "note": "in a copy on another Mac while its heavy media still arrives",
+            "path": "parley-1795022226471-4475.parley/.media-pending"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/.media-sending",
-            "note": "on this Mac while the heavy media streams to another Mac"
+            "note": "on this Mac while the heavy media streams to another Mac",
+            "path": "parley-1795022226471-4475.parley/.media-sending"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/.media-cleaned",
-            "note": "when retention moved the heavy media to the Trash, and after how many days"
+            "note": "when retention moved the heavy media to the Trash, and after how many days",
+            "path": "parley-1795022226471-4475.parley/.media-cleaned"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/.pinned",
-            "note": "keeps the capture forever"
+            "note": "keeps the capture forever",
+            "path": "parley-1795022226471-4475.parley/.pinned"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/.deliver.json",
-            "note": "a forward to OpenCode that is still retried"
+            "note": "a forward to OpenCode that is still retried",
+            "path": "parley-1795022226471-4475.parley/.deliver.json"
           },
           {
-            "path": "scrawl-1795022226471-4475.scrawl/.deliver-failed.json",
-            "note": "a forward that was given up on after 24 hours"
+            "note": "a forward that was given up on after 24 hours",
+            "path": "parley-1795022226471-4475.parley/.deliver-failed.json"
           }
         ]
       },
@@ -629,7 +647,7 @@
       },
       "text": [
         {
-          "insert": "<scrawl_capture id=\"<capture id>\" duration=\"M:SS\">\n    <instructions>\n        First, open <absolute bundle folder>/contact-sheet.png.\n        It shows every moment on one image, numbered by the white chip in its corner. ...\n    </instructions>\n\n    <source app=\"<app>\" window=\"<title>\" screen=\"<screen>\" cropped_to=\"<label>\" uncropped=\"frames-full/\" />\n    <bundle path=\"<absolute bundle folder>\" />\n    <destination session=\"<session id>\" title=\"<title>\" page=\"<url>\" />\n    <app_shots command=\"scrawl appshot <capture id> --frame N\" />\n    <context>\n        - <key>: <value>\n    </context>\n    <note>\n        <note>\n    </note>\n    <no_transcript>\n        <reason>\n    </no_transcript>\n\n    <moments count=\"N\">\n        <moment n=\"1\" t=\"M:SS\"> ... </moment>\n    </moments>\n</scrawl_capture>"
+          "insert": "<parley_capture id=\"<capture id>\" duration=\"M:SS\">\n    <instructions>\n        First, open <absolute bundle folder>/contact-sheet.png.\n        It shows every moment on one image, numbered by the white chip in its corner. ...\n    </instructions>\n\n    <source app=\"<app>\" window=\"<title>\" screen=\"<screen>\" cropped_to=\"<label>\" uncropped=\"frames-full/\" />\n    <bundle path=\"<absolute bundle folder>\" />\n    <destination session=\"<session id>\" title=\"<title>\" page=\"<url>\" />\n    <app_shots command=\"parley appshot <capture id> --frame N\" />\n    <context>\n        - <key>: <value>\n    </context>\n    <note>\n        <note>\n    </note>\n    <no_transcript>\n        <reason>\n    </no_transcript>\n\n    <moments count=\"N\">\n        <moment n=\"1\" t=\"M:SS\"> ... </moment>\n    </moments>\n</parley_capture>"
         }
       ],
       "children": []
@@ -918,16 +936,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The "
-        },
-        {
-          "insert": "window",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " title goes through "
+          "insert": "The window title goes through "
         },
         {
           "insert": "privacy::window_title",
@@ -948,7 +957,7 @@
           "insert": ") stay in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -992,7 +1001,7 @@
           "insert": " names the command of the build that wrote it: "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
@@ -1001,13 +1010,22 @@
           "insert": ", or "
         },
         {
-          "insert": "scrawl-dev",
+          "insert": "parley-dev",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " in Annotator Dev."
+          "insert": " in Parley Dev. Older captures start with "
+        },
+        {
+          "insert": "<scrawl_capture>",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", and the skill accepts both."
         }
       ],
       "children": []
@@ -1175,7 +1193,7 @@
           }
         },
         {
-          "insert": " appears when the screen that the app named differs from the last screen the paste showed. ScrawlKit apps name their screens."
+          "insert": " appears when the screen that the app named differs from the last screen the paste showed. ParleyKit apps name their screens."
         }
       ],
       "children": []
@@ -1533,7 +1551,7 @@
       },
       "text": [
         {
-          "insert": "<scrawl_capture id=\"scrawl-1795095712207-71a2-2\" duration=\"0:49\">\n    <instructions>\n        First, open /Users/you/Library/Application Support/scrawl/captures/scrawl-1795095712207-71a2-2.scrawl/contact-sheet.png.\n        It shows every moment on one image, numbered by the white chip in its corner. Read it\n        before you change anything: the marks and words only make sense on the images. Open a\n        moment's image for full size.\n    </instructions>\n\n    <source app=\"Google Chrome\" window=\"Knowledge System\" cropped_to=\"Google Chrome\"\n            uncropped=\"frames-full/\" />\n    <bundle path=\"/Users/you/Library/Application Support/scrawl/captures/scrawl-1795095712207-71a2-2.scrawl\" />\n\n    <moments count=\"3\">\n        <moment n=\"1\" t=\"0:09\">\n            <image>/Users/you/Library/Application Support/scrawl/captures/scrawl-1795095712207-71a2-2.scrawl/frames/frame-01.png</image>\n            <action>clicked</action>\n            <said>\n                Option three is the best, where we can see the pieces here.\n            </said>\n        </moment>\n        <moment n=\"2\" t=\"0:18\">\n            <image>/Users/you/Library/Application Support/scrawl/captures/scrawl-1795095712207-71a2-2.scrawl/frames/frame-02.png</image>\n            <marks>\n                - 0:18 pin 1, with ink drawn from it\n            </marks>\n            <said>\n                This text feels a little big on this page.\n            </said>\n        </moment>\n        <moment n=\"3\" t=\"0:20\">\n            <image>/Users/you/Library/Application Support/scrawl/captures/scrawl-1795095712207-71a2-2.scrawl/frames/frame-03.png</image>\n            <action>clicked</action>\n        </moment>\n    </moments>\n</scrawl_capture>"
+          "insert": "<parley_capture id=\"parley-1795095712207-71a2-2\" duration=\"0:49\">\n    <instructions>\n        First, open /Users/you/Library/Application Support/parley/captures/parley-1795095712207-71a2-2.parley/contact-sheet.png.\n        It shows every moment on one image, numbered by the white chip in its corner. Read it\n        before you change anything: the marks and words only make sense on the images. Open a\n        moment's image for full size.\n    </instructions>\n\n    <source app=\"Google Chrome\" window=\"Knowledge System\" cropped_to=\"Google Chrome\"\n            uncropped=\"frames-full/\" />\n    <bundle path=\"/Users/you/Library/Application Support/parley/captures/parley-1795095712207-71a2-2.parley\" />\n\n    <moments count=\"3\">\n        <moment n=\"1\" t=\"0:09\">\n            <image>/Users/you/Library/Application Support/parley/captures/parley-1795095712207-71a2-2.parley/frames/frame-01.png</image>\n            <action>clicked</action>\n            <said>\n                Option three is the best, where we can see the pieces here.\n            </said>\n        </moment>\n        <moment n=\"2\" t=\"0:18\">\n            <image>/Users/you/Library/Application Support/parley/captures/parley-1795095712207-71a2-2.parley/frames/frame-02.png</image>\n            <marks>\n                - 0:18 pin 1, with ink drawn from it\n            </marks>\n            <said>\n                This text feels a little big on this page.\n            </said>\n        </moment>\n        <moment n=\"3\" t=\"0:20\">\n            <image>/Users/you/Library/Application Support/parley/captures/parley-1795095712207-71a2-2.parley/frames/frame-03.png</image>\n            <action>clicked</action>\n        </moment>\n    </moments>\n</parley_capture>"
         }
       ],
       "children": []
@@ -1774,22 +1792,22 @@
           "insert": " reads "
         },
         {
+          "insert": "parley.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
+        },
+        {
           "insert": "scrawl.json",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " and builds the summary again with the current Save app state setting, so it matches "
-        },
-        {
-          "insert": "summary.md",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " while that setting is unchanged."
+          "insert": ") and builds the summary with the current Save app state setting."
         }
       ],
       "children": []
@@ -1903,13 +1921,13 @@
           "insert": " into "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " and the "
+          "insert": " and "
         },
         {
           "insert": "<destination>",
@@ -1918,7 +1936,7 @@
           }
         },
         {
-          "insert": " section into "
+          "insert": " into "
         },
         {
           "insert": "summary.md",
@@ -1980,10 +1998,10 @@
           [
             [
               {
-                "insert": "scrawl zoom <bundle> --at 0:12",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley zoom <bundle> --at 0:12"
               }
             ],
             [
@@ -1991,20 +2009,20 @@
                 "insert": "A dense sheet of frames around a time or a spoken phrase, with the words said, in "
               },
               {
-                "insert": "zoom/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "zoom/"
               }
             ]
           ],
           [
             [
               {
-                "insert": "scrawl zoom <bundle> --mark 2",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley zoom <bundle> --mark 2"
               }
             ],
             "The same sheet centred on mark ✎②, with its ink drawn"
@@ -2012,10 +2030,10 @@
           [
             [
               {
-                "insert": "scrawl frames <bundle> --from 0:02 --to 0:05",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley frames <bundle> --from 0:02 --to 0:05"
               }
             ],
             [
@@ -2023,20 +2041,20 @@
                 "insert": "Every frame of a range, 4 per second by default, in "
               },
               {
-                "insert": "zoom/range-<from>-<to>/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "zoom/range-<from>-<to>/"
               }
             ]
           ],
           [
             [
               {
-                "insert": "scrawl appshot <id> --frame N",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley appshot <id> --frame N"
               }
             ],
             "The app, title, URL and Accessibility outline of the window that keyframe N shows"
@@ -2044,10 +2062,10 @@
           [
             [
               {
-                "insert": "scrawl measure <bundle> --frame N --at X,Y",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley measure <bundle> --frame N --at X,Y"
               }
             ],
             "Exact sizes and gaps from keyframe N"
@@ -2055,10 +2073,10 @@
           [
             [
               {
-                "insert": "scrawl inspect <bundle> --json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley inspect <bundle> --json"
               }
             ],
             [
@@ -2066,10 +2084,10 @@
                 "insert": "The manifest. Without "
               },
               {
-                "insert": "--json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--json"
               },
               {
                 "insert": ", the summary"
@@ -2096,10 +2114,22 @@
           }
         },
         {
-          "insert": " says what an app shot holds. Keyframes and Images says how "
+          "insert": " says what an app shot holds. "
         },
         {
-          "insert": "scrawl measure",
+          "insert": "Keyframes and Images",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "10-system-design/30-keyframes-and-images"
+            }
+          }
+        },
+        {
+          "insert": " says how "
+        },
+        {
+          "insert": "parley measure",
           "attributes": {
             "code": true
           }
@@ -2174,45 +2204,45 @@
                 "insert": "Stroke in "
               },
               {
-                "insert": "scrawl.json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley.json"
               }
             ],
             [
               {
-                "insert": "\"boxed\": true",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "\"boxed\": true"
               },
               {
                 "insert": ", left out when false, so old bundles load unchanged. "
               },
               {
-                "insert": "pts",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "pts"
               },
               {
-                "insert": " holds the two corners: the press at "
+                "insert": " holds the two corners: press at "
               },
               {
-                "insert": "dt",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "dt"
               },
               {
-                "insert": " 0 and the release at "
+                "insert": " 0 and release at "
               },
               {
-                "insert": "t1 - t0",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "t1 - t0"
               },
               {
                 "insert": "."
@@ -2220,10 +2250,10 @@
             ],
             [
               {
-                "insert": "model::Stroke",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "model::Stroke"
               }
             ]
           ],
@@ -2233,27 +2263,27 @@
                 "insert": "Mark in "
               },
               {
-                "insert": "scrawl.json",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley.json"
               }
             ],
             [
               {
-                "insert": "\"shape\": \"box\"",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "\"shape\": \"box\""
               },
               {
                 "insert": ", with "
               },
               {
-                "insert": "boxNorm",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "boxNorm"
               },
               {
                 "insert": " its exact rectangle. A box never merges with other strokes, and no classifier sees it."
@@ -2261,10 +2291,10 @@
             ],
             [
               {
-                "insert": "sketch::marks_of",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "sketch::marks_of"
               }
             ]
           ],
@@ -2274,27 +2304,27 @@
                 "insert": "Mark "
               },
               {
-                "insert": "description",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "description"
               }
             ],
             [
               {
-                "insert": "boxed region x 0.12–0.58, y 0.20–0.71",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "boxed region x 0.12–0.58, y 0.20–0.71"
               },
               {
                 "insert": ", plus "
               },
               {
-                "insert": " over …",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": " over …"
               },
               {
                 "insert": " when the stroke probe names what it holds."
@@ -2302,10 +2332,10 @@
             ],
             [
               {
-                "insert": "sketch::describe_mark",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "sketch::describe_mark"
               }
             ]
           ],
@@ -2315,10 +2345,10 @@
                 "insert": "Mark line in "
               },
               {
-                "insert": "summary.md",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "summary.md"
               },
               {
                 "insert": " and the paste"
@@ -2326,10 +2356,10 @@
             ],
             [
               {
-                "insert": "- 0:14 boxed",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "- 0:14 boxed"
               },
               {
                 "insert": ", plus what the box holds when the stroke probe names it. No coordinates."
@@ -2337,10 +2367,10 @@
             ],
             [
               {
-                "insert": "agent_context::mark_text",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "agent_context::mark_text"
               }
             ]
           ],
@@ -2348,19 +2378,19 @@
             "Place line",
             [
               {
-                "insert": "for=\"box\"",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "for=\"box\""
               },
               {
-                "insert": ", in the moment of the box's keyframe. Capture stores a place only when app state is on. The paste writes it with app state on, for a stored source other than "
+                "insert": ", in the moment of the box's keyframe. Capture stores a place only when app state is on. The paste writes it for a stored source other than "
               },
               {
-                "insert": "none",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "none"
               },
               {
                 "insert": "."
@@ -2368,10 +2398,10 @@
             ],
             [
               {
-                "insert": "paste_xml::place_tags",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "paste_xml::place_tags"
               }
             ]
           ]
@@ -2500,7 +2530,7 @@
       "props": {},
       "text": [
         {
-          "insert": "ScrawlBundle",
+          "insert": "ParleyBundle",
           "attributes": {
             "code": true
           }
@@ -2519,7 +2549,7 @@
           }
         },
         {
-          "insert": " is the manifest, and serde writes it with camelCase keys. The writer leaves out an empty list or map, a zero "
+          "insert": " is the manifest, and serde writes it with camelCase keys. The writer omits empty lists or maps, a zero "
         },
         {
           "insert": "videoOffsetMs",
@@ -2528,7 +2558,7 @@
           }
         },
         {
-          "insert": " and a missing value. A coordinate is a fraction of the capture, from 0 to 1, unless its field says otherwise."
+          "insert": ", and missing values. A coordinate is a fraction of the capture, from 0 to 1, unless its field says otherwise."
         }
       ],
       "children": []
@@ -2537,147 +2567,147 @@
       "id": "ss-bundle",
       "type": "state-shape",
       "props": {
-        "description": "The top level of scrawl.json.",
-        "example": "{\n  \"version\": 1,\n  \"id\": \"scrawl-1795022226471-4475\",\n  \"createdAtMs\": 1795022256282,\n  \"durationMs\": 29288,\n  \"target\": {\n    \"mode\": \"display\",\n    \"app\": \"Safari\",\n    \"displayId\": 5,\n    \"frame\": {\"x\": 0, \"y\": 0, \"width\": 1728, \"height\": 1117, \"scale\": 2}\n  },\n  \"transcript\": {\n    \"source\": \"deepgram:nova-3\",\n    \"text\": \"This header is too tall.\",\n    \"segments\": [{\"t0\": 828, \"t1\": 2300, \"text\": \"This header is too tall.\"}]\n  },\n  \"strokes\": [],\n  \"marks\": [],\n  \"events\": [],\n  \"keyframes\": [\n    {\"index\": 1, \"t\": 3631, \"reason\": \"speech\", \"file\": \"frames/frame-01.png\", \"event\": \"scene changed\"}\n  ],\n  \"contactSheet\": \"contact-sheet.png\",\n  \"video\": \"recording.mp4\",\n  \"videoOffsetMs\": 131,\n  \"audio\": \"audio.wav\"\n}",
+        "description": "The top level of parley.json.",
+        "example": "{\n  \"version\": 1,\n  \"id\": \"parley-1795022226471-4475\",\n  \"createdAtMs\": 1795022256282,\n  \"durationMs\": 29288,\n  \"target\": {\n    \"mode\": \"display\",\n    \"app\": \"Safari\",\n    \"displayId\": 5,\n    \"frame\": {\"x\": 0, \"y\": 0, \"width\": 1728, \"height\": 1117, \"scale\": 2}\n  },\n  \"transcript\": {\n    \"source\": \"deepgram:nova-3\",\n    \"text\": \"This header is too tall.\",\n    \"segments\": [{\"t0\": 828, \"t1\": 2300, \"text\": \"This header is too tall.\"}]\n  },\n  \"strokes\": [],\n  \"marks\": [],\n  \"events\": [],\n  \"keyframes\": [\n    {\"index\": 1, \"t\": 3631, \"reason\": \"speech\", \"file\": \"frames/frame-01.png\", \"event\": \"scene changed\"}\n  ],\n  \"contactSheet\": \"contact-sheet.png\",\n  \"video\": \"recording.mp4\",\n  \"videoOffsetMs\": 131,\n  \"audio\": \"audio.wav\"\n}",
         "fields": [
           {
+            "description": "Manifest version. The capture and import code writes `1`.",
             "name": "version",
-            "type": "u32",
-            "description": "Manifest version. The capture and import code writes `1`."
+            "type": "u32"
           },
           {
+            "description": "The capture id, the folder name without `.parley`. `parley appshot` and `parley measure` accept it.",
             "name": "id",
-            "type": "String",
-            "description": "The capture id, the folder name without `.scrawl`. `scrawl appshot` and `scrawl measure` accept it."
+            "type": "String"
           },
           {
+            "description": "Unix time in milliseconds.",
             "name": "createdAtMs",
-            "type": "u64",
-            "description": "Unix time in milliseconds."
+            "type": "u64"
           },
           {
+            "description": "Length of the capture in milliseconds, with pauses cut out. Every other time in the manifest counts from its start.",
             "name": "durationMs",
-            "type": "u64",
-            "description": "Length of the capture in milliseconds, with pauses cut out. Every other time in the manifest counts from its start."
+            "type": "u64"
           },
           {
+            "description": "What was recorded: the mode, the app and the frame.",
             "name": "target",
-            "type": "TargetInfo",
-            "description": "What was recorded: the mode, the app and the frame."
+            "type": "TargetInfo"
           },
           {
+            "description": "The words, with segment and word times.",
             "name": "transcript",
-            "type": "TranscriptData",
-            "description": "The words, with segment and word times."
+            "type": "TranscriptData"
           },
           {
+            "description": "A note given at capture or import. The summary prints it in `<note>`.",
             "name": "note",
-            "type": "String",
             "required": false,
-            "description": "A note given at capture or import. The summary prints it as `Note:`."
+            "type": "String"
           },
           {
+            "description": "Raw ink, laser and pin strokes.",
             "name": "strokes",
-            "type": "Vec<Stroke>",
-            "description": "Raw ink, laser and pin strokes."
+            "type": "Vec<Stroke>"
           },
           {
+            "description": "Strokes grouped and classified by shape.",
             "name": "marks",
-            "type": "Vec<Mark>",
-            "description": "Strokes grouped and classified by shape."
+            "type": "Vec<Mark>"
           },
           {
+            "description": "Clicks, drags, scrolls, points, keys, app changes and app events.",
             "name": "events",
-            "type": "Vec<InteractionEvent>",
-            "description": "Clicks, drags, scrolls, points, keys, app changes and app events."
+            "type": "Vec<InteractionEvent>"
           },
           {
+            "description": "The chosen frames in time order.",
             "name": "keyframes",
-            "type": "Vec<Keyframe>",
-            "description": "The chosen frames in time order."
+            "type": "Vec<Keyframe>"
           },
           {
+            "description": "Relative path of the contact sheet, `contact-sheet.png`.",
             "name": "contactSheet",
-            "type": "String",
-            "description": "Relative path of the contact sheet, `contact-sheet.png`."
+            "type": "String"
           },
           {
+            "description": "Relative path of the movie, such as `recording.mp4`.",
             "name": "video",
-            "type": "String",
             "required": false,
-            "description": "Relative path of the movie, such as `recording.mp4`."
+            "type": "String"
           },
           {
+            "description": "When the movie starts on the bundle clock. Video time is bundle time minus this.",
             "name": "videoOffsetMs",
-            "type": "u64",
             "required": false,
-            "description": "When the movie starts on the bundle clock. Video time is bundle time minus this."
+            "type": "u64"
           },
           {
+            "description": "Relative path of the audio, `audio.wav`.",
             "name": "audio",
-            "type": "String",
             "required": false,
-            "description": "Relative path of the audio, `audio.wav`."
+            "type": "String"
           },
           {
+            "description": "Where the pictures came from when it is not this Mac's screen: `iphone`.",
             "name": "source",
-            "type": "String",
             "required": false,
-            "description": "Where the pictures came from when it is not this Mac's screen: `iphone`."
+            "type": "String"
           },
           {
+            "description": "The phone behind an iPhone bundle.",
             "name": "device",
-            "type": "DeviceInfo",
             "required": false,
-            "description": "The phone behind an iPhone bundle."
+            "type": "DeviceInfo"
           },
           {
+            "description": "Values a ParleyKit app set with `Parley.context` when the recording started.",
             "name": "context",
-            "type": "BTreeMap<String, String>",
             "required": false,
-            "description": "Values a ScrawlKit app set with `Scrawl.context` when the recording started."
+            "type": "BTreeMap<String, String>"
           },
           {
+            "description": "Changes to `context` during the recording: `t`, `key` and `value`, which is null when the key was cleared.",
             "name": "contextChanges",
-            "type": "Vec<ContextChange>",
             "required": false,
-            "description": "Changes to `context` during the recording: `t`, `key` and `value`, which is null when the key was cleared."
+            "type": "Vec<ContextChange>"
           },
           {
+            "description": "The screen a ParleyKit app said it was on, as `t0`, `t1` and `name` spans.",
             "name": "screens",
-            "type": "Vec<ScreenSpan>",
             "required": false,
-            "description": "The screen a ScrawlKit app said it was on, as `t0`, `t1` and `name` spans."
+            "type": "Vec<ScreenSpan>"
           },
           {
+            "description": "Screen and Area modes: the on-screen windows over time, front to back, stored only when they change.",
             "name": "windows",
-            "type": "Vec<WindowSnapshot>",
             "required": false,
-            "description": "Screen and Area modes: the on-screen windows over time, front to back, stored only when they change."
+            "type": "Vec<WindowSnapshot>"
           },
           {
+            "description": "Screen and Area modes: the cursor at up to 15 Hz while it moves, as `[t, x, y]`.",
             "name": "cursor",
-            "type": "Vec<CursorSample>",
             "required": false,
-            "description": "Screen and Area modes: the cursor at up to 15 Hz while it moves, as `[t, x, y]`."
+            "type": "Vec<CursorSample>"
           },
           {
+            "description": "Screen mode: how each keyframe was cropped.",
             "name": "autocrop",
-            "type": "AutocropInfo",
             "required": false,
-            "description": "Screen mode: how each keyframe was cropped."
+            "type": "AutocropInfo"
           },
           {
+            "description": "The OpenCode session that a dev-site capture went to, so `parley send` recovers to the same place.",
             "name": "destination",
-            "type": "Destination",
             "required": false,
-            "description": "The OpenCode session that a dev-site capture went to, so `scrawl send` recovers to the same place."
+            "type": "Destination"
           }
         ],
-        "name": "ScrawlBundle",
+        "name": "ParleyBundle",
         "source": {
           "path": "src/model.rs",
-          "symbol": "ScrawlBundle"
+          "symbol": "ParleyBundle"
         }
       },
       "children": []
@@ -2767,56 +2797,56 @@
         "example": "{\n  \"source\": \"deepgram:nova-3\",\n  \"model\": \"nova-3\",\n  \"text\": \"Look here.\",\n  \"segments\": [{\"t0\": 500, \"t1\": 1100, \"text\": \"Look here.\"}],\n  \"words\": [\n    {\"t0\": 500, \"t1\": 760, \"text\": \"Look\"},\n    {\"t0\": 800, \"t1\": 1100, \"text\": \"here.\"}\n  ]\n}",
         "fields": [
           {
+            "description": "The transcriber, such as `deepgram:nova-3`, `hex:<model>` or `command:<name>`.",
             "name": "source",
-            "type": "String",
-            "description": "The transcriber, such as `deepgram:nova-3`, `hex:<model>` or `command:<name>`."
+            "type": "String"
           },
           {
+            "description": "The model name, when the transcriber gives one.",
             "name": "model",
-            "type": "String",
             "required": false,
-            "description": "The model name, when the transcriber gives one."
+            "type": "String"
           },
           {
+            "description": "All the words as one string.",
             "name": "text",
-            "type": "String",
-            "description": "All the words as one string."
+            "type": "String"
           },
           {
+            "description": "Utterances as `t0`, `t1` in ms and `text`.",
             "name": "segments",
-            "type": "Vec<TranscriptSegment>",
-            "description": "Utterances as `t0`, `t1` in ms and `text`."
+            "type": "Vec<TranscriptSegment>"
           },
           {
+            "description": "One entry per word: `t0`, `t1` in ms and `text`.",
             "name": "words",
-            "type": "Vec<WordTiming>",
             "required": false,
-            "description": "One entry per word: `t0`, `t1` in ms and `text`."
+            "type": "Vec<WordTiming>"
           },
           {
+            "description": "`true` when word times were spread over detected speech, not measured. Keyframe selection then skips spoken cues.",
             "name": "estimated",
-            "type": "bool",
             "required": false,
-            "description": "`true` when word times were spread over detected speech, not measured. Keyframe selection then skips spoken cues."
+            "type": "bool"
           },
           {
-            "name": "missing",
-            "type": "MissingTranscript",
-            "required": false,
             "description": "Why there is no transcript although there was audio.",
             "fields": [
               {
+                "description": "One plain sentence. The summary prints it in `<no_transcript>`.",
                 "name": "reason",
-                "type": "String",
-                "description": "One plain sentence. The summary prints it as `No transcript:`."
+                "type": "String"
               },
               {
+                "description": "`true` when Parley transcribes the bundle again once the speech model is installed.",
                 "name": "retry",
-                "type": "bool",
                 "required": false,
-                "description": "`true` when Scrawl transcribes the bundle again once the speech model is installed."
+                "type": "bool"
               }
-            ]
+            ],
+            "name": "missing",
+            "required": false,
+            "type": "MissingTranscript"
           }
         ],
         "name": "TranscriptData",
@@ -2900,69 +2930,69 @@
         "example": "{\n  \"id\": \"m1\",\n  \"strokes\": [0],\n  \"t0\": 2492,\n  \"t1\": 3621,\n  \"boxNorm\": [0.2826, 0.3853, 0.6925, 0.8391],\n  \"shape\": \"circle\",\n  \"description\": \"circled region x 0.28–0.69, y 0.39–0.84\",\n  \"frame\": \"frames/frame-01.png\"\n}",
         "fields": [
           {
+            "description": "`m1`, `m2` and on. `parley zoom --mark m2` takes it.",
             "name": "id",
-            "type": "String",
-            "description": "`m1`, `m2` and on. `scrawl zoom --mark m2` takes it."
+            "type": "String"
           },
           {
+            "description": "Indexes into `strokes`.",
             "name": "strokes",
-            "type": "Vec<usize>",
-            "description": "Indexes into `strokes`."
+            "type": "Vec<usize>"
           },
           {
+            "description": "Start in ms.",
             "name": "t0",
-            "type": "u64",
-            "description": "Start in ms."
+            "type": "u64"
           },
           {
+            "description": "End in ms.",
             "name": "t1",
-            "type": "u64",
-            "description": "End in ms."
+            "type": "u64"
           },
           {
+            "description": "Bounding box `[x0, y0, x1, y1]`. For a circle with a lead-in or tail, the loop alone.",
             "name": "boxNorm",
-            "type": "[f32; 4]",
-            "description": "Bounding box `[x0, y0, x1, y1]`. For a circle with a lead-in or tail, the loop alone."
+            "type": "[f32; 4]"
           },
           {
+            "description": "One of `circle`, `underline`, `line`, `arrow`, `tap`, `pin`, `mark`, `box` or `flag`.",
             "name": "shape",
-            "type": "Shape",
-            "description": "One of `circle`, `underline`, `line`, `arrow`, `tap`, `pin`, `mark`, `box` or `flag`."
+            "type": "Shape"
           },
           {
+            "description": "An arrow's shaft start.",
             "name": "from",
-            "type": "[f32; 2]",
             "required": false,
-            "description": "An arrow's shaft start."
+            "type": "[f32; 2]"
           },
           {
+            "description": "An arrow's tip.",
             "name": "to",
-            "type": "[f32; 2]",
             "required": false,
-            "description": "An arrow's tip."
+            "type": "[f32; 2]"
           },
           {
+            "description": "The pin number that the images and the summary show.",
             "name": "pin",
-            "type": "u32",
             "required": false,
-            "description": "The pin number that the images and the summary show."
+            "type": "u32"
           },
           {
+            "description": "What the mark was drawn on, from app state.",
             "name": "on",
-            "type": "String",
             "required": false,
-            "description": "What the mark was drawn on, from app state."
+            "type": "String"
           },
           {
+            "description": "Plain words for the mark, such as `circled region x 0.28–0.69, y 0.39–0.84`.",
             "name": "description",
-            "type": "String",
-            "description": "Plain words for the mark, such as `circled region x 0.28–0.69, y 0.39–0.84`."
+            "type": "String"
           },
           {
+            "description": "The keyframe image that draws this mark's ink.",
             "name": "frame",
-            "type": "String",
             "required": false,
-            "description": "The keyframe image that draws this mark's ink."
+            "type": "String"
           }
         ],
         "name": "Mark",
@@ -3275,67 +3305,67 @@
       "id": "ss-device",
       "type": "state-shape",
       "props": {
-        "description": "The phone behind an iPhone bundle. iPhone and ScrawlKit owns how it is filled.",
-        "example": "{\n  \"name\": \"iPhone\",\n  \"capture\": \"scrawlkit\",\n  \"width\": 1206,\n  \"height\": 2622,\n  \"screen\": [402.0, 874.0, 3.0],\n  \"app\": \"OpenCode\",\n  \"appVersion\": \"354\",\n  \"appShortVersion\": \"1.4\"\n}",
+        "description": "The phone behind an iPhone bundle. iPhone and ParleyKit owns how it is filled.",
+        "example": "{\n  \"name\": \"iPhone\",\n  \"capture\": \"parleykit\",\n  \"width\": 1206,\n  \"height\": 2622,\n  \"screen\": [402.0, 874.0, 3.0],\n  \"app\": \"OpenCode\",\n  \"appVersion\": \"354\",\n  \"appShortVersion\": \"1.4\"\n}",
         "fields": [
           {
+            "description": "Device name. It replaces the app in the summary header.",
             "name": "name",
-            "type": "String",
-            "description": "Device name. It replaces the app in the summary header."
+            "type": "String"
           },
           {
+            "description": "`mirror` for a cabled capture, `parleykit` for an in-app SDK recording.",
             "name": "capture",
-            "type": "String",
-            "description": "`mirror` for a cabled capture, `scrawlkit` for an in-app SDK recording."
+            "type": "String"
           },
           {
             "name": "id",
-            "type": "String",
-            "required": false
+            "required": false,
+            "type": "String"
           },
           {
             "name": "model",
-            "type": "String",
-            "required": false
+            "required": false,
+            "type": "String"
           },
           {
             "name": "system",
-            "type": "String",
-            "required": false
+            "required": false,
+            "type": "String"
           },
           {
+            "description": "Native video width in pixels.",
             "name": "width",
-            "type": "u32",
-            "description": "Native video width in pixels."
+            "type": "u32"
           },
           {
+            "description": "Native video height in pixels.",
             "name": "height",
-            "type": "u32",
-            "description": "Native video height in pixels."
+            "type": "u32"
           },
           {
+            "description": "Screen width and height in points, and the scale, when the recording says.",
             "name": "screen",
-            "type": "[f64; 3]",
             "required": false,
-            "description": "Screen width and height in points, and the scale, when the recording says."
+            "type": "[f64; 3]"
           },
           {
+            "description": "The recorded app.",
             "name": "app",
-            "type": "String",
             "required": false,
-            "description": "The recorded app."
+            "type": "String"
           },
           {
+            "description": "The app's build.",
             "name": "appVersion",
-            "type": "String",
             "required": false,
-            "description": "The app's build."
+            "type": "String"
           },
           {
+            "description": "The marketing version, `CFBundleShortVersionString`.",
             "name": "appShortVersion",
-            "type": "String",
             "required": false,
-            "description": "The marketing version, `CFBundleShortVersionString`."
+            "type": "String"
           }
         ],
         "name": "DeviceInfo",

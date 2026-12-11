@@ -14,7 +14,6 @@
         "engines-lead",
         "engines-table",
         "eng-default",
-        "eng-win",
         "eng-none",
         "h-choose",
         "choose-lead",
@@ -113,7 +112,16 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator turns a recording's narration in "
+          "insert": "Parley shares one speech path in "
+        },
+        {
+          "insert": "src/shared/speech/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " across Annotate and Dictate. For Annotate, it transcribes "
         },
         {
           "insert": "audio.wav",
@@ -122,16 +130,16 @@
           }
         },
         {
-          "insert": " into a transcript with a start and end time for each word, and stores it in "
+          "insert": " with word times and stores the result in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". One of four engines makes it, and Apple Speech takes over a recording when another engine fails. The word times give each keyframe its words and let spoken cues cut keyframes, as "
+          "insert": ". One of four engines makes the transcript, and Apple Speech takes over when another engine fails. Word times align speech to keyframes and trigger spoken cues, as "
         },
         {
           "insert": "Keyframes and Images",
@@ -207,28 +215,28 @@
             "Deepgram nova-3",
             [
               {
-                "insert": "\"deepgram\"",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "\"deepgram\""
               }
             ],
             "Deepgram's API, over HTTPS",
             "Measured",
             [
               {
-                "insert": "deepgram:nova-3",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "deepgram:nova-3"
               }
             ],
             [
               {
-                "insert": "hexLanguage",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "hexLanguage"
               }
             ]
           ],
@@ -236,37 +244,37 @@
             "Apple Speech",
             [
               {
-                "insert": "\"apple\"",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "\"apple\""
               }
             ],
-            "On the Mac, in scrawl-helper",
+            "On the Mac, in parley-helper",
             "Measured",
             [
               {
-                "insert": "speech-analyzer",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "speech-analyzer"
               },
               {
                 "insert": " or "
               },
               {
-                "insert": "sf-speech-recognizer",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "sf-speech-recognizer"
               }
             ],
             [
               {
-                "insert": "appleLocale",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "appleLocale"
               }
             ]
           ],
@@ -274,28 +282,28 @@
             "Hex",
             [
               {
-                "insert": "\"hex\"",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "\"hex\""
               }
             ],
             "The local Hex app",
             "Estimated",
             [
               {
-                "insert": "hex:<model>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "hex:<model>"
               }
             ],
             [
               {
-                "insert": "hexLanguage",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "hexLanguage"
               }
             ]
           ],
@@ -303,20 +311,20 @@
             "Command",
             [
               {
-                "insert": "\"command\"",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "\"command\""
               }
             ],
-            "Your own program, macOS only",
+            "Your own program on macOS",
             "Measured or estimated",
             [
               {
-                "insert": "command:<name>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "command:<name>"
               }
             ],
             "The program's own arguments"
@@ -332,62 +340,25 @@
       "props": {},
       "text": [
         {
-          "insert": "Deepgram is the default on macOS. Every other system defaults to its on-device engine ("
+          "insert": "Deepgram nova-3 is the default engine on macOS ("
         },
         {
           "insert": "transcribe::Engine",
           "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "src/transcribe.rs",
-              "symbol": "Engine"
-            }
+            "code": true
           }
         },
         {
-          "insert": ")."
-        }
-      ],
-      "children": []
-    },
-    "eng-win": {
-      "id": "eng-win",
-      "type": "list-item",
-      "props": {},
-      "text": [
-        {
-          "insert": "On Windows, "
+          "insert": "). Dictate uses the same Deepgram-then-Apple-Speech path through "
         },
         {
-          "insert": "\"apple\"",
+          "insert": "src/shared/speech/",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " means Parakeet through "
-        },
-        {
-          "insert": "transcribe.cpp",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", and menus call it \"Parakeet (on this PC)\". "
-        },
-        {
-          "insert": "Windows",
-          "attributes": {
-            "reference": {
-              "kind": "doc",
-              "path": "10-system-design/90-windows"
-            }
-          }
-        },
-        {
-          "insert": " holds that engine."
+          "insert": "."
         }
       ],
       "children": []
@@ -506,7 +477,7 @@
           "insert": " in "
         },
         {
-          "insert": "~/.config/scrawl/config.json",
+          "insert": "~/.config/parley/config.json",
           "attributes": {
             "code": true
           }
@@ -532,7 +503,7 @@
           "insert": " on "
         },
         {
-          "insert": "scrawl reprocess",
+          "insert": "parley reprocess",
           "attributes": {
             "code": true
           }
@@ -541,7 +512,7 @@
           "insert": " and "
         },
         {
-          "insert": "scrawl import",
+          "insert": "parley import",
           "attributes": {
             "code": true
           }
@@ -613,33 +584,29 @@
       "props": {
         "steps": [
           {
-            "text": "Transcribe One Recording",
             "steps": [
               {
-                "text": "Check the Audio",
                 "steps": [
                   {
-                    "text": "If the recording has no WAV or no samples",
                     "steps": [
                       {
                         "text": "Return a transcript with `source` `none`"
                       }
-                    ]
+                    ],
+                    "text": "If the recording has no WAV or no samples"
                   }
-                ]
+                ],
+                "text": "Check the Audio"
               },
               {
-                "text": "Ask Another Engine",
                 "steps": [
                   {
-                    "text": "When the preferred engine is Deepgram, Hex, or Command",
                     "steps": [
                       {
                         "text": "Ask the preferred engine",
                         "trace": true
                       },
                       {
-                        "text": "If the engine returns a transcript",
                         "steps": [
                           {
                             "text": "Clear the saved Deepgram fallback reason"
@@ -647,14 +614,14 @@
                           {
                             "text": "Return the engine's transcript"
                           }
-                        ]
+                        ],
+                        "text": "If the engine returns a transcript"
                       },
                       {
-                        "text": "If the engine is not available",
                         "steps": [
                           {
-                            "text": "Hex is not connected, Hex has no ready model, or `transcribeCommand` is unusable.",
-                            "kind": "note"
+                            "kind": "note",
+                            "text": "Hex is not connected, Hex has no ready model, or `transcribeCommand` is unusable."
                           },
                           {
                             "text": "Log the reason once per app run"
@@ -662,10 +629,10 @@
                           {
                             "text": "Go to Transcribe With Apple Speech"
                           }
-                        ]
+                        ],
+                        "text": "If the engine is not available"
                       },
                       {
-                        "text": "If the engine fails",
                         "steps": [
                           {
                             "text": "Log `<engine> transcription failed, using Apple Speech: <reason>`",
@@ -677,21 +644,22 @@
                           {
                             "text": "Go to Transcribe With Apple Speech"
                           }
-                        ]
+                        ],
+                        "text": "If the engine fails"
                       }
-                    ]
+                    ],
+                    "text": "When the preferred engine is Deepgram, Hex, or Command"
                   }
-                ]
+                ],
+                "text": "Ask Another Engine"
               },
               {
-                "text": "Transcribe With Apple Speech",
                 "steps": [
                   {
-                    "text": "Run `scrawl-helper transcribe` on `audio.wav`",
+                    "text": "Run `parley-helper transcribe` on `audio.wav`",
                     "trace": true
                   },
                   {
-                    "text": "If the helper reports no speech model",
                     "steps": [
                       {
                         "text": "Store the `missing` reason"
@@ -699,23 +667,26 @@
                       {
                         "text": "Start the speech model check when the reason can pass"
                       }
-                    ]
+                    ],
+                    "text": "If the helper reports no speech model"
                   }
-                ]
+                ],
+                "text": "Transcribe With Apple Speech"
               },
               {
-                "text": "Move Times to the Capture Clock",
                 "steps": [
                   {
                     "text": "Shift every word and segment time by `audio.offset_ms`"
                   },
                   {
-                    "text": "Engines time words from the first sample they get, which the microphone heard `offset_ms` into the capture.",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "Engines time words from the first sample they get, which the microphone heard `offset_ms` into the capture."
                   }
-                ]
+                ],
+                "text": "Move Times to the Capture Clock"
               }
-            ]
+            ],
+            "text": "Transcribe One Recording"
           }
         ]
       },
@@ -752,7 +723,7 @@
           "insert": " field of "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -782,90 +753,90 @@
         "example": "{\"source\":\"deepgram:nova-3\",\"model\":\"nova-3\",\"text\":\"Click here.\",\"segments\":[{\"t0\":1300,\"t1\":1980,\"text\":\"Click here.\"}],\"words\":[{\"t0\":1300,\"t1\":1610,\"text\":\"Click\"},{\"t0\":1640,\"t1\":1980,\"text\":\"here.\"}]}",
         "fields": [
           {
+            "description": "The engine: `deepgram:nova-3`, `speech-analyzer`, `sf-speech-recognizer`, `hex:<model>` or `command:<name>`. `offline` means Apple Speech gave no transcript, and `none` means there was no audio.",
             "name": "source",
-            "type": "String",
-            "description": "The engine: `deepgram:nova-3`, `speech-analyzer`, `sf-speech-recognizer`, `hex:<model>` or `command:<name>`. `offline` means Apple Speech gave no transcript, and `none` means there was no audio."
+            "type": "String"
           },
           {
+            "description": "`nova-3` for Deepgram, the engine and locale for Apple Speech (`SpeechTranscriber en_US`), the Hex model id, or the command's own `model`.",
             "name": "model",
-            "type": "Option<String>",
             "required": false,
-            "description": "`nova-3` for Deepgram, the engine and locale for Apple Speech (`SpeechTranscriber en_US`), the Hex model id, or the command's own `model`."
+            "type": "Option<String>"
           },
           {
+            "description": "The whole transcript as one string. Empty when nobody spoke.",
             "name": "text",
-            "type": "String",
-            "description": "The whole transcript as one string. Empty when nobody spoke."
+            "type": "String"
           },
           {
-            "name": "segments",
-            "type": "Vec<TranscriptSegment>",
             "description": "Phrases in time order. Deepgram gives one per utterance.",
             "fields": [
               {
+                "description": "Start, in ms.",
                 "name": "t0",
-                "type": "u64",
-                "description": "Start, in ms."
+                "type": "u64"
               },
               {
+                "description": "End, in ms.",
                 "name": "t1",
-                "type": "u64",
-                "description": "End, in ms."
+                "type": "u64"
               },
               {
+                "description": "The phrase as spoken.",
                 "name": "text",
-                "type": "String",
-                "description": "The phrase as spoken."
+                "type": "String"
               }
-            ]
+            ],
+            "name": "segments",
+            "type": "Vec<TranscriptSegment>"
           },
           {
-            "name": "words",
-            "type": "Vec<WordTiming>",
-            "required": false,
             "description": "One entry per word, with punctuation attached. Left out of the file when empty.",
             "fields": [
               {
+                "description": "Start, in ms.",
                 "name": "t0",
-                "type": "u64",
-                "description": "Start, in ms."
+                "type": "u64"
               },
               {
+                "description": "End, in ms.",
                 "name": "t1",
-                "type": "u64",
-                "description": "End, in ms."
+                "type": "u64"
               },
               {
+                "description": "The word, as `punctuated_word` for Deepgram.",
                 "name": "text",
-                "type": "String",
-                "description": "The word, as `punctuated_word` for Deepgram."
+                "type": "String"
               }
-            ]
+            ],
+            "name": "words",
+            "required": false,
+            "type": "Vec<WordTiming>"
           },
           {
+            "description": "`true` when word times were spread over speech, not measured. Spoken cues never cut keyframes from such words. Left out when `false`.",
             "name": "estimated",
-            "type": "bool",
             "required": false,
-            "description": "`true` when word times were spread over speech, not measured. Spoken cues never cut keyframes from such words. Left out when `false`."
+            "type": "bool"
           },
           {
-            "name": "missing",
-            "type": "Option<MissingTranscript>",
-            "required": false,
             "description": "Why there is no transcript although there was audio. Set only by Apple Speech.",
             "fields": [
               {
+                "description": "One plain sentence that `summary.md` prints after `No transcript:`.",
                 "name": "reason",
-                "type": "String",
-                "description": "One plain sentence that `summary.md` prints after `No transcript:`."
+                "type": "String"
               },
               {
+                "description": "`true` when Parley transcribes the bundle again once the speech model is ready. Left out when `false`.",
                 "name": "retry",
-                "type": "bool",
                 "required": false,
-                "description": "`true` when Annotator transcribes the bundle again once the speech model is ready. Left out when `false`."
+                "type": "bool"
               }
-            ]
+            ],
+            "name": "missing",
+            "required": false,
+            "type": "Option<MissingTranscript>"
           }
         ],
         "name": "TranscriptData",
@@ -901,17 +872,17 @@
       "props": {},
       "text": [
         {
-          "insert": "src/deepgram.rs",
+          "insert": "src/shared/speech/deepgram.rs",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "src/deepgram.rs"
+              "path": "src/shared/speech/deepgram.rs"
             }
           }
         },
         {
-          "insert": " sends the whole "
+          "insert": " sends "
         },
         {
           "insert": "audio.wav",
@@ -1392,7 +1363,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator still checks the Apple Speech model for Deepgram users, because the fallback needs it."
+          "insert": "Parley still checks the Apple Speech model for Deepgram users, because the fallback needs it."
         }
       ],
       "children": []
@@ -1406,7 +1377,7 @@
           "insert": "To try Deepgram on an old bundle, run "
         },
         {
-          "insert": "scrawl reprocess <bundle> --out <dir> --transcriber deepgram",
+          "insert": "parley reprocess <bundle> --out <dir> --transcriber deepgram",
           "attributes": {
             "code": true
           }
@@ -1439,7 +1410,7 @@
           "insert": "Apple Speech runs on the Mac through "
         },
         {
-          "insert": "scrawl-helper transcribe",
+          "insert": "parley-helper transcribe",
           "attributes": {
             "code": true
           }
@@ -1746,7 +1717,7 @@
       "props": {},
       "text": [
         {
-          "insert": "A fresh Mac does not have the speech model, so "
+          "insert": "A fresh Mac has no speech model, so "
         },
         {
           "insert": "src/speech_model.rs",
@@ -1759,10 +1730,10 @@
           }
         },
         {
-          "insert": " checks and installs it in the background at launch. It runs "
+          "insert": " checks and installs it at launch. It runs "
         },
         {
-          "insert": "scrawl-helper speech-model --install",
+          "insert": "parley-helper speech-model --install",
           "attributes": {
             "code": true
           }
@@ -1779,19 +1750,10 @@
       "props": {},
       "text": [
         {
-          "insert": "Each app reserves the model through "
+          "insert": "Each app reserves the model through AssetInventory under its helper's bundle id, "
         },
         {
-          "insert": "AssetInventory",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " under its helper's bundle id, "
-        },
-        {
-          "insert": "ai.codecaine.annotator.helper",
+          "insert": "ai.codecaine.parley.helper",
           "attributes": {
             "code": true
           }
@@ -1800,7 +1762,7 @@
           "insert": " or "
         },
         {
-          "insert": "ai.codecaine.annotator.dev.helper",
+          "insert": "ai.codecaine.parley.dev.helper",
           "attributes": {
             "code": true
           }
@@ -1817,7 +1779,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Each language takes one reservation slot. At the limit, the helper releases languages Annotator no longer uses."
+          "insert": "Each language takes one reservation slot. At the limit, the helper releases languages Parley no longer uses."
         }
       ],
       "children": []
@@ -2108,7 +2070,7 @@
           "insert": "That row shows only when "
         },
         {
-          "insert": "scrawl-helper permissions",
+          "insert": "parley-helper permissions",
           "attributes": {
             "code": true
           }
@@ -2233,32 +2195,18 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl-helper transcribe",
+          "insert": "parley-helper transcribe",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " never waits for a download and never prompts. Without a model it returns a "
-        },
-        {
-          "insert": "missing",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " reason, and "
+          "insert": " never waits for a download and never prompts. Without a model it returns a missing reason, and "
         },
         {
           "insert": "speech_model::missing",
           "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "src/speech_model.rs",
-              "symbol": "missing"
-            }
+            "code": true
           }
         },
         {
@@ -2271,7 +2219,7 @@
           }
         },
         {
-          "insert": " prints that sentence in its "
+          "insert": " prints that sentence in "
         },
         {
           "insert": "<no_transcript>",
@@ -2280,7 +2228,7 @@
           }
         },
         {
-          "insert": " tag while the transcript is empty."
+          "insert": "."
         }
       ],
       "children": []
@@ -2386,10 +2334,10 @@
       "props": {},
       "text": [
         {
-          "insert": "When the model becomes ready, the app transcribes each pending bundle in place. It rewrites "
+          "insert": "When the model becomes ready, Parley transcribes each pending bundle in place. It rewrites "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -2415,7 +2363,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl retranscribe <bundle>",
+          "insert": "parley retranscribe <bundle>",
           "attributes": {
             "code": true
           }
@@ -2464,7 +2412,7 @@
           }
         },
         {
-          "insert": " uses the local API v2 of Hex, the dictation app, when Hex is running and has a ready model. Annotator never downloads or prepares a Hex model."
+          "insert": " uses the local API v2 of Hex when Hex is running and has a ready model. Parley never downloads or prepares a Hex model."
         }
       ],
       "children": []
@@ -2494,7 +2442,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator reads "
+          "insert": "Parley reads "
         },
         {
           "insert": "local-api.json",
@@ -2503,25 +2451,7 @@
           }
         },
         {
-          "insert": " from the "
-        },
-        {
-          "insert": "hex",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " data folder, then from the older "
-        },
-        {
-          "insert": "voice-control",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " folder. "
+          "insert": " from the hex data folder, then from the older voice-control folder. "
         },
         {
           "insert": "HEX_APPLICATION_SUPPORT_DIR",
@@ -2823,7 +2753,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Hex returns text with no word times. Annotator cuts the recording into speech islands ("
+          "insert": "Hex returns text with no word times. Parley cuts the recording into speech islands ("
         },
         {
           "insert": "audio::speech_islands",
@@ -2952,7 +2882,7 @@
           "insert": "Every clip refused, any other error, or more than 180 s in total sends the recording to Apple Speech. The log is "
         },
         {
-          "insert": "~/Library/Logs/Scrawl",
+          "insert": "~/Library/Logs/Parley",
           "attributes": {
             "code": true
           }
@@ -2969,7 +2899,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl hex status",
+          "insert": "parley hex status",
           "attributes": {
             "code": true
           }
@@ -3029,7 +2959,25 @@
       "props": {},
       "text": [
         {
-          "insert": "It runs on macOS only. On Windows, recordings keep the local engine."
+          "insert": "It runs on macOS when "
+        },
+        {
+          "insert": "transcriber",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " is set to "
+        },
+        {
+          "insert": "\"command\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
         }
       ],
       "children": []
@@ -3040,7 +2988,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator adds no network requests and does not sandbox the program."
+          "insert": "Parley adds no network requests and does not sandbox the program."
         }
       ],
       "children": []
@@ -3087,7 +3035,7 @@
           "insert": "Put the command in "
         },
         {
-          "insert": "~/.config/scrawl/config.json",
+          "insert": "~/.config/parley/config.json",
           "attributes": {
             "code": true
           }
@@ -3106,7 +3054,7 @@
       },
       "text": [
         {
-          "insert": "{\n  \"transcriber\": \"command\",\n  \"transcribeCommand\": [\"/Users/me/bin/whisper-scrawl\", \"--model\", \"large-v3-turbo\", \"{audio}\"],\n  \"transcribeTimeoutSeconds\": 600\n}"
+          "insert": "{\n  \"transcriber\": \"command\",\n  \"transcribeCommand\": [\"/Users/me/bin/whisper-parley\", \"--model\", \"large-v3-turbo\", \"{audio}\"],\n  \"transcribeTimeoutSeconds\": 600\n}"
         }
       ],
       "children": []
@@ -3181,7 +3129,7 @@
           }
         },
         {
-          "insert": ". Annotator passes no language to the program."
+          "insert": ". Parley passes no language to the program."
         }
       ],
       "children": []
@@ -3262,7 +3210,7 @@
           "insert": "The environment adds "
         },
         {
-          "insert": "SCRAWL_TRANSCRIBE_VERSION=1",
+          "insert": "PARLEY_TRANSCRIBE_VERSION=1",
           "attributes": {
             "code": true
           }
@@ -3271,13 +3219,31 @@
           "insert": " and "
         },
         {
-          "insert": "SCRAWL_AUDIO=<path>",
+          "insert": "PARLEY_AUDIO=<path>",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": "."
+          "insert": " (plus legacy "
+        },
+        {
+          "insert": "SCRAWL_TRANSCRIBE_VERSION",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and "
+        },
+        {
+          "insert": "SCRAWL_AUDIO",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ")."
         }
       ],
       "children": []
@@ -3308,7 +3274,7 @@
       "props": {},
       "text": [
         {
-          "insert": "On a timeout or more than 8 MiB of stdout, Annotator kills the whole group."
+          "insert": "On a timeout or more than 8 MiB of stdout, Parley kills the whole group."
         }
       ],
       "children": []
@@ -3470,16 +3436,16 @@
       "props": {},
       "text": [
         {
-          "insert": "Any other problem sends that recording to Apple Speech: a malformed config, a missing program, a non-zero exit, a signal, a timeout, invalid JSON, or another version. Each problem is one fixed line in "
+          "insert": "Any other problem sends that recording to Apple Speech: malformed config, missing program, non-zero exit, signal, timeout, invalid JSON, or another version. Each problem writes one fixed line in "
         },
         {
-          "insert": "~/Library/Logs/Scrawl",
+          "insert": "~/Library/Logs/Parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", and a malformed config is logged once. The log never holds the program's output, its arguments, or what was said."
+          "insert": "."
         }
       ],
       "children": []
@@ -3521,7 +3487,7 @@
           }
         },
         {
-          "insert": " is on, Annotator runs a separate preview stream for the capsule's live words on macOS."
+          "insert": " is on, Parley runs a separate preview stream for the capsule's live words."
         }
       ],
       "children": []
@@ -3561,7 +3527,7 @@
           "insert": " runs "
         },
         {
-          "insert": "scrawl-helper transcribe-stream",
+          "insert": "parley-helper transcribe-stream",
           "attributes": {
             "code": true
           }
@@ -3576,16 +3542,7 @@
           }
         },
         {
-          "insert": " and feeds 16 kHz "
-        },
-        {
-          "insert": "audio::pcm16",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " samples every 160 ms. The stream stops with the recording and never writes the final transcript."
+          "insert": " and feeds 16 kHz samples every 160 ms. The stream stops with the recording and never writes the final transcript."
         }
       ],
       "children": []
@@ -3630,17 +3587,17 @@
       "props": {},
       "text": [
         {
-          "insert": "src/deepgram.rs",
+          "insert": "src/shared/speech/",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "src/deepgram.rs"
+              "path": "src/shared/speech/mod.rs"
             }
           }
         },
         {
-          "insert": ", "
+          "insert": " holds the shared Deepgram and Apple Speech path, while "
         },
         {
           "insert": "src/hex.rs",
@@ -3653,7 +3610,7 @@
           }
         },
         {
-          "insert": ", and "
+          "insert": " and "
         },
         {
           "insert": "src/command_transcriber.rs",
@@ -3666,7 +3623,7 @@
           }
         },
         {
-          "insert": " hold the three other engines."
+          "insert": " hold the other engines."
         }
       ],
       "children": []

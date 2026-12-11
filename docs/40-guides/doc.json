@@ -22,7 +22,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Guides is a guides tier: it holds procedures, not contracts. Each page gives the steps for one job on the Annotator repo or app. Where a step depends on a rule, the page links to the System Design or Implementation page that owns the rule."
+          "insert": "Guides holds procedures, not contracts. Each page gives the steps for one job on the Parley repo or app. Where a step depends on a rule, the page links to the System Design or Implementation page that owns it."
         }
       ],
       "children": []
@@ -69,7 +69,7 @@
           "insert": ": every "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
@@ -119,7 +119,7 @@
           }
         },
         {
-          "insert": ": the version PR, the signed build, the appcast, the site, and Homebrew."
+          "insert": ": why Parley ships as local builds instead of upstream releases, and where Hub deployment lives."
         }
       ],
       "children": []

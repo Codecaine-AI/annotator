@@ -1,0 +1,583 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-503d81eb7b64d33b0a3c62828dc1da96",
+  "title": "Hub Server and Work Trail",
+  "root": "root",
+  "blocks": {
+    "root": {
+      "id": "root",
+      "type": "paragraph",
+      "props": {},
+      "children": [
+        "hub-open",
+        "hub-trail-h",
+        "hub-trail-p",
+        "hub-trail-t",
+        "hub-cfg-l1",
+        "hub-cfg-l2",
+        "hub-srv-h",
+        "hub-srv-p",
+        "hub-routes-t",
+        "hub-dev-h",
+        "hub-dev-p",
+        "hub-dev-code",
+        "hub-files-ft"
+      ]
+    },
+    "hub-open": {
+      "id": "hub-open",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "The Hub server in "
+        },
+        {
+          "insert": "server/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " stores Parley's work trail across all three modes: transcripts, annotations, and app shots. It runs on Bun and Effect 4 and serves the read-only Work bench viewer from "
+        },
+        {
+          "insert": "server/viewer/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". "
+        },
+        {
+          "insert": "src/shared/hub.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/shared/hub.rs"
+            }
+          }
+        },
+        {
+          "insert": " uploads each record from the Mac app."
+        }
+      ],
+      "children": []
+    },
+    "hub-trail-h": {
+      "id": "hub-trail-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Work Trail Sender on the Mac"
+        }
+      ],
+      "children": []
+    },
+    "hub-trail-p": {
+      "id": "hub-trail-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "src/shared/hub.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/shared/hub.rs"
+            }
+          }
+        },
+        {
+          "insert": " posts records to "
+        },
+        {
+          "insert": "POST /v1/records",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " using "
+        },
+        {
+          "insert": "curl",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " with the bearer token on stdin so secrets stay off the command line. The Hub derives a UUIDv5 id per kind, device, and client id so retries never duplicate records."
+        }
+      ],
+      "children": []
+    },
+    "hub-trail-t": {
+      "id": "hub-trail-t",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Kind",
+          "Local queue",
+          "Sent when",
+          "After 200 OK"
+        ],
+        "rows": [
+          [
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "transcript"
+              }
+            ],
+            "Dictation queue in Application Support/parley/dictations/",
+            "Queued by Dictate",
+            "Removed from the queue"
+          ],
+          [
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "appshot"
+              }
+            ],
+            "Capture cache in Library/Caches/<bundle id>/capture/",
+            "Saved by Capture (kept past 7 days while unsent for a set Hub)",
+            "Marked as sent"
+          ],
+          [
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "annotation"
+              }
+            ],
+            "Captures folder",
+            "Created after the sender first ran and finished settling (30 s)",
+            "Marked as sent"
+          ]
+        ],
+        "title": "Work trail record kinds"
+      },
+      "children": []
+    },
+    "hub-cfg-l1": {
+      "id": "hub-cfg-l1",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Address and token",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "hub-cfg-l1a",
+        "hub-cfg-l1b"
+      ]
+    },
+    "hub-cfg-l1a": {
+      "id": "hub-cfg-l1a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "hubUrl",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " sets Hub URLs (or "
+        },
+        {
+          "insert": "\"off\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to disable), falling back in live Parley to "
+        },
+        {
+          "insert": "~/.config/transcriber-hub-client/config.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". Parley Dev sends only to its own "
+        },
+        {
+          "insert": "hubUrl",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "hub-cfg-l1b": {
+      "id": "hub-cfg-l1b",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "hubTokenFile",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " defaults to "
+        },
+        {
+          "insert": "~/.config/transcriber-hub-client/token",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (mode 0600). HTTPS requires "
+        },
+        {
+          "insert": "hub-cert.pem",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and its SHA-256 pin, while plain HTTP works only on loopback hosts."
+        }
+      ],
+      "children": []
+    },
+    "hub-cfg-l2": {
+      "id": "hub-cfg-l2",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Retries and size cap",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "hub-cfg-l2a",
+        "hub-cfg-l2b"
+      ]
+    },
+    "hub-cfg-l2a": {
+      "id": "hub-cfg-l2a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "The sender polls every 60 s ("
+        },
+        {
+          "insert": "EVERY",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") and backs off up to 30 minutes ("
+        },
+        {
+          "insert": "MOST_WAIT",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") while unreachable. Permanent 4xx refusals are set aside."
+        }
+      ],
+      "children": []
+    },
+    "hub-cfg-l2b": {
+      "id": "hub-cfg-l2b",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Annotation uploads cap attached files at 300 MB before base64 ("
+        },
+        {
+          "insert": "MOST_FILE_BYTES",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "). Larger bundles drop video, then audio, then frames."
+        }
+      ],
+      "children": []
+    },
+    "hub-srv-h": {
+      "id": "hub-srv-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Hub Server and Work Bench Viewer"
+        }
+      ],
+      "children": []
+    },
+    "hub-srv-p": {
+      "id": "hub-srv-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "The server in "
+        },
+        {
+          "insert": "server/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " runs on Bun and Effect 4 with SQLite and content-addressed files. It serves the Hub API on port 8797 and the read-only Work bench viewer on 127.0.0.1:8798."
+        }
+      ],
+      "children": []
+    },
+    "hub-routes-t": {
+      "id": "hub-routes-t",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Surface",
+          "Routes",
+          "Notes"
+        ],
+        "rows": [
+          [
+            "Hub API",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "GET /healthz"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "POST /v1/records"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "POST /v1/records/{id}/reconfirm"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "GET /v1/search"
+              }
+            ],
+            "Requires Bearer device token except /healthz. Serves TLS unless HUB_TLS=off on loopback."
+          ],
+          [
+            "Work bench viewer API",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "GET /api/items"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "GET /api/facets"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "GET /api/annotations/{id}"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "GET /api/appshots/{id}"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "GET /files/{sha256}"
+              }
+            ],
+            "Read-only on 127.0.0.1. Also preserves legacy /api/records, /audio/{sha}.flac, /api/insights, and /api/nas routes."
+          ]
+        ],
+        "title": "Hub and viewer HTTP routes"
+      },
+      "children": []
+    },
+    "hub-dev-h": {
+      "id": "hub-dev-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Local Run and Files"
+        }
+      ],
+      "children": []
+    },
+    "hub-dev-p": {
+      "id": "hub-dev-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Run the Hub locally with no "
+        },
+        {
+          "insert": ".env",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and no TLS. "
+        },
+        {
+          "insert": "bun dev",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " creates "
+        },
+        {
+          "insert": "server/.data/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " with a mode-0600 dev token and listens on 127.0.0.1:18797 (Hub) and 127.0.0.1:18798 (viewer)."
+        }
+      ],
+      "children": []
+    },
+    "hub-dev-code": {
+      "id": "hub-dev-code",
+      "type": "code",
+      "props": {
+        "language": "sh"
+      },
+      "text": [
+        {
+          "insert": "cd server\nbun install\nbun dev\nbun run typecheck && bun test"
+        }
+      ],
+      "children": []
+    },
+    "hub-files-ft": {
+      "id": "hub-files-ft",
+      "type": "file-tree",
+      "props": {
+        "entries": [
+          {
+            "note": "Mac work trail sender, target resolution, and retry loop",
+            "path": "src/shared/hub.rs"
+          },
+          {
+            "note": "Hub server entry point and Effect 4 HTTP servers",
+            "path": "server/src/main.ts"
+          },
+          {
+            "note": "Hub API handlers for POST /v1/records and /v1/search",
+            "path": "server/src/hub.ts"
+          },
+          {
+            "note": "Work bench viewer API and static file server",
+            "path": "server/src/viewer.ts"
+          },
+          {
+            "note": "Work bench viewer frontend (HTML, JS, CSS, design-system tokens)",
+            "path": "server/viewer/"
+          },
+          {
+            "note": "SQLite schema and work-trail migration",
+            "path": "server/migrations/0001-work-trail.sql"
+          }
+        ]
+      },
+      "children": []
+    }
+  }
+}

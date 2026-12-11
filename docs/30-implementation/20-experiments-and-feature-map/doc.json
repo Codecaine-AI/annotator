@@ -22,10 +22,6 @@
         "chk-2",
         "chk-2b",
         "chk-3",
-        "site-p",
-        "site-1",
-        "site-2",
-        "site-3",
         "noexp-h",
         "noexp-p",
         "noexp-1",
@@ -60,12 +56,12 @@
           "insert": " and "
         },
         {
-          "insert": "site/src/features.json",
+          "insert": "features.json",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "site/src/features.json"
+              "path": "features.json"
             }
           }
         },
@@ -94,31 +90,17 @@
       "props": {},
       "text": [
         {
-          "insert": "site/src/features.json",
+          "insert": "features.json",
           "attributes": {
-            "code": true
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "features.json"
+            }
           }
         },
         {
-          "insert": " holds "
-        },
-        {
-          "insert": "groups",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", a five-step "
-        },
-        {
-          "insert": "flow",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and one "
+          "insert": " at the repo root holds groups, a five-step flow, and one "
         },
         {
           "insert": "features",
@@ -127,20 +109,7 @@
           }
         },
         {
-          "insert": " entry per user-facing feature. "
-        },
-        {
-          "insert": "site/src/features.ts",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "site/src/features.ts"
-            }
-          }
-        },
-        {
-          "insert": " types each entry as below."
+          "insert": " entry per user-facing feature. Each entry has the shape below."
         }
       ],
       "children": []
@@ -149,40 +118,40 @@
       "id": "map-shape",
       "type": "state-shape",
       "props": {
-        "example": "{\n  \"id\": \"box-mark\",\n  \"group\": \"record\",\n  \"name\": \"Box mark\",\n  \"says\": \"Draws a red box mark on Mac screen recordings with the draw key.\",\n  \"status\": \"main\",\n  \"platforms\": [\"mac\"],\n  \"added\": \"2026-10-19\",\n  \"docs\": [\"docs/10-system-design/10-capture/10-drawing-a-box\"]\n}",
+        "example": "{\n  \"id\": \"capture-app-shot\",\n  \"group\": \"start\",\n  \"name\": \"Capture an app shot\",\n  \"says\": \"Press ⌥⇧C or the menu's Capture App Shot to send an app shot of the front window to Intake.\",\n  \"status\": \"main\",\n  \"platforms\": [\"mac\"],\n  \"docs\": [\"README.md#capture\"]\n}",
         "fields": [
           {
-            "description": "Kebab-case and unique across the map. `shapeErrors` fails the site build on a duplicate.",
+            "description": "Kebab-case and unique across the map.",
             "name": "id",
             "type": "string"
           },
           {
-            "description": "One of the `groups` ids, such as `record` or `delivery`.",
+            "description": "One of the `groups` ids, such as `start`, `record`, `storage`, or `settings`.",
             "name": "group",
             "type": "string"
           },
           {
-            "description": "The title on the map page. The build needs it.",
+            "description": "Human-readable feature title.",
             "name": "name",
             "type": "string"
           },
           {
-            "description": "One sentence on what the user gets. The build needs it.",
+            "description": "One or two sentences describing what the user gets.",
             "name": "says",
             "type": "string"
           },
           {
-            "description": "`stable@<version>`, `main`, `branch:<name>` or `review:#<pr>`.",
+            "description": "`stable@<version>`, `main`, `branch:<name>`, or `review:#<pr>`.",
             "name": "status",
             "type": "string"
           },
           {
-            "description": "At least one of `mac`, `windows` and `linux`.",
+            "description": "Target platforms such as `mac` or `linux`.",
             "name": "platforms",
             "type": "Platform[]"
           },
           {
-            "description": "Landing day as `YYYY-MM-DD`. Required for every status except stable.",
+            "description": "Landing day as `YYYY-MM-DD`.",
             "name": "added",
             "required": false,
             "type": "string"
@@ -200,7 +169,7 @@
             "type": "string"
           },
           {
-            "description": "Must equal the number in a `review:#<pr>` status.",
+            "description": "PR number for a `review:#<pr>` or merged entry.",
             "name": "pr",
             "required": false,
             "type": "number"
@@ -218,7 +187,7 @@
             "type": "ConfigKey[]"
           },
           {
-            "description": "Repo paths, each with an optional `#heading` anchor.",
+            "description": "Repo paths, each with an optional `#heading` anchor. Checked for existence by `feature_map.rs`.",
             "name": "docs",
             "required": false,
             "type": "string[]"
@@ -226,8 +195,8 @@
         ],
         "name": "Feature",
         "source": {
-          "path": "site/src/features.ts",
-          "symbol": "Feature"
+          "path": "features.json",
+          "symbol": "features"
         }
       },
       "children": []
@@ -251,22 +220,16 @@
       "props": {},
       "text": [
         {
-          "insert": "decodeStatus",
+          "insert": "The map uses four status values. The first two count as code on main, so "
+        },
+        {
+          "insert": "src/feature_map.rs",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " accepts four forms and fails the site build on any other. The first two count as code on "
-        },
-        {
-          "insert": "main",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", so their config keys must exist."
+          "insert": " requires their config keys and doc links to exist."
         }
       ],
       "children": []
@@ -498,141 +461,6 @@
       ],
       "children": []
     },
-    "site-p": {
-      "id": "site-p",
-      "type": "paragraph",
-      "props": {},
-      "text": [
-        {
-          "insert": "The site build renders the map at the unlinked path "
-        },
-        {
-          "insert": "/map-tyyxsf5b/",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", from "
-        },
-        {
-          "insert": "MAP_DIR",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " in "
-        },
-        {
-          "insert": "site/scripts/feature-audit.ts",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "site/scripts/feature-audit.ts"
-            }
-          }
-        },
-        {
-          "insert": ". The path is in no sitemap, "
-        },
-        {
-          "insert": "llms.txt",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " or nav. The page shows a status board and a Needs a look list from "
-        },
-        {
-          "insert": "audit",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ":"
-        }
-      ],
-      "children": []
-    },
-    "site-1": {
-      "id": "site-1",
-      "type": "list-item",
-      "props": {
-        "ordered": false
-      },
-      "text": [
-        {
-          "insert": "A doc link to a missing file or a missing heading anchor."
-        }
-      ],
-      "children": []
-    },
-    "site-2": {
-      "id": "site-2",
-      "type": "list-item",
-      "props": {
-        "ordered": false
-      },
-      "text": [
-        {
-          "insert": "A "
-        },
-        {
-          "insert": "stable@",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " version newer than the newest item in "
-        },
-        {
-          "insert": "site/public/appcast.xml",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", or a stable feature without Windows and with no "
-        },
-        {
-          "insert": "note",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
-        }
-      ],
-      "children": []
-    },
-    "site-3": {
-      "id": "site-3",
-      "type": "list-item",
-      "props": {
-        "ordered": false
-      },
-      "text": [
-        {
-          "insert": "A "
-        },
-        {
-          "insert": "main",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " entry added before the newest release, or a review open longer than 14 days."
-        }
-      ],
-      "children": []
-    },
     "noexp-h": {
       "id": "noexp-h",
       "type": "heading",
@@ -652,7 +480,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator ships new features on without experiment flags. Remove a feature the owner does not want instead of hiding it behind a flag."
+          "insert": "Parley ships new features on as the default without experiment flags. Remove a feature the owner does not want instead of hiding it behind a flag."
         }
       ],
       "children": []
@@ -693,7 +521,7 @@
       },
       "text": [
         {
-          "insert": "scrawl reprocess",
+          "insert": "parley reprocess",
           "attributes": {
             "code": true
           }
@@ -702,7 +530,7 @@
           "insert": " and "
         },
         {
-          "insert": "scrawl inspect",
+          "insert": "parley inspect",
           "attributes": {
             "code": true
           }
@@ -832,34 +660,20 @@
       },
       "text": [
         {
-          "insert": "A pull request that adds, removes, renames or changes the status of a user-facing feature updates "
+          "insert": "A pull request that adds, removes, renames, or changes the status of a user-facing feature updates "
         },
         {
-          "insert": "site/src/features.json",
+          "insert": "features.json",
           "attributes": {
-            "code": true
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "features.json"
+            }
           }
         },
         {
-          "insert": ". A release moves each "
-        },
-        {
-          "insert": "main",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " entry to "
-        },
-        {
-          "insert": "stable@<version>",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
+          "insert": " in the same PR."
         }
       ],
       "children": []
@@ -890,16 +704,16 @@
       },
       "text": [
         {
-          "insert": "The config key check runs in "
+          "insert": "The config key and doc link check runs in "
         },
         {
-          "insert": "cargo test",
+          "insert": "cargo test feature_map",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", where CI sees it, so a stale map fails the PR. The site build checks only the shape."
+          "insert": ", so a stale map fails the suite."
         }
       ],
       "children": []
@@ -930,9 +744,13 @@
       },
       "text": [
         {
-          "insert": "site/src/features.json",
+          "insert": "features.json",
           "attributes": {
-            "code": true
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "features.json"
+            }
           }
         },
         {
@@ -941,23 +759,15 @@
         {
           "insert": "src/feature_map.rs",
           "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", and every new config key. "
-        },
-        {
-          "insert": "Release",
-          "attributes": {
+            "code": true,
             "reference": {
-              "kind": "doc",
-              "path": "40-guides/40-release"
+              "kind": "source",
+              "path": "src/feature_map.rs"
             }
           }
         },
         {
-          "insert": " has the release step."
+          "insert": ", and every new config key."
         }
       ],
       "children": []
