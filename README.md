@@ -409,7 +409,8 @@ waits and shows once the bar is free.
 - A browser's URL needs the Automation grant for that browser. Without it the app shot has the
   page's own address or none, and is still sent.
 - `shot.json` and `window.png` stay in `~/Library/Caches/<bundle id>/capture/` for 7 days,
-  also when the post fails. Parley clears older ones at launch, on each press and every 6 hours.
+  also when the post fails. Parley clears older ones at launch, on each press and every 6 hours,
+  except one that a set Hub has not taken yet: it stays until the Hub sender marks it.
 - The server is `"captureServer"` in the config, else `KS_API_URL` from the environment or
   `~/.config/codecaine/env`, else `https://knowledge.lascari.dev`. It is posted to
   `POST /api/intakes` with trigger `appshot`. A server that does not answer is a message in the

@@ -236,9 +236,14 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// One press: reads the front window, writes its app shot to `cache_root`, posts it and opens
-/// its thread. Expired app shots are swept first.
-pub fn run(outside: &dyn Outside, cache_root: &Path, now: SystemTime) -> Outcome {
-    let swept = cache::sweep(cache_root, now);
+/// its thread. Expired app shots are swept first, except those `keep` holds on to.
+pub fn run(
+    outside: &dyn Outside,
+    cache_root: &Path,
+    now: SystemTime,
+    keep: &dyn Fn(&Path) -> bool,
+) -> Outcome {
+    let swept = cache::sweep(cache_root, now, keep);
     if swept > 0 {
         parley_log(format!("Capture: deleted {swept} expired app shots"));
     }
@@ -449,7 +454,12 @@ mod live {
     /// One press on the real Mac. Runs off the main thread: the read, the image and the post
     /// can take seconds.
     pub fn run_live() -> Outcome {
-        run(&Live::new(), &cache_root(), SystemTime::now())
+        run(
+            &Live::new(),
+            &cache_root(),
+            SystemTime::now(),
+            &crate::shared::hub::shot_waits(),
+        )
     }
 }
 
@@ -568,7 +578,7 @@ mod tests {
         let root = temp("press");
         let mut fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
         fake.tab = Some("https://www.youtube.com/watch?v=abc&t=10#c".into());
-        let outcome = run(&fake, &root, now());
+        let outcome = run(&fake, &root, now(), &|_| false);
         assert!(!outcome.failed, "{outcome:?}");
         let dir = outcome.shot_dir.clone().unwrap();
         let shot = saved(&outcome);
@@ -619,13 +629,13 @@ mod tests {
     fn privacy_no_dictation_follows_a_sensitive_app_a_browsers_own_page_or_a_failed_post() {
         let root = temp("no-follow-up");
         let fake = Fake::new("1Password", "com.1password.1password", browser_window());
-        let outcome = run(&fake, &root, now());
+        let outcome = run(&fake, &root, now(), &|_| false);
         assert!(!outcome.failed, "the name alone is still sent");
         assert_eq!(outcome.opened, None);
 
         let mut fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
         fake.tab = Some("chrome://password-manager/passwords".into());
-        let outcome = run(&fake, &root, now() + Duration::from_millis(1));
+        let outcome = run(&fake, &root, now() + Duration::from_millis(1), &|_| false);
         assert_eq!(outcome.opened, None);
 
         let mut fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
@@ -633,7 +643,7 @@ mod tests {
             intake_id: "int_1".into(),
             error: "T3 Code is not running".into(),
         });
-        let outcome = run(&fake, &root, now() + Duration::from_millis(2));
+        let outcome = run(&fake, &root, now() + Duration::from_millis(2), &|_| false);
         assert!(outcome.failed);
         assert_eq!(outcome.opened, None);
 
@@ -644,7 +654,7 @@ mod tests {
             thread_id: "thread_1".into(),
             environment_id: None,
         });
-        let outcome = run(&fake, &root, now() + Duration::from_millis(3));
+        let outcome = run(&fake, &root, now() + Duration::from_millis(3), &|_| false);
         assert!(!outcome.failed);
         assert_eq!(outcome.opened, None);
 
@@ -657,7 +667,7 @@ mod tests {
                 ..browser_window()
             },
         );
-        let outcome = run(&fake, &root, now() + Duration::from_millis(4));
+        let outcome = run(&fake, &root, now() + Duration::from_millis(4), &|_| false);
         assert!(outcome.opened.is_some());
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -666,7 +676,7 @@ mod tests {
     fn privacy_a_sensitive_app_gives_only_its_name_no_read_and_no_image() {
         let root = temp("sensitive");
         let fake = Fake::new("1Password", "com.1password.1password", browser_window());
-        let outcome = run(&fake, &root, now());
+        let outcome = run(&fake, &root, now(), &|_| false);
         assert_eq!(
             saved(&outcome),
             AppShot {
@@ -702,7 +712,7 @@ mod tests {
     fn a_denied_automation_grant_still_gives_an_app_shot_with_the_pages_own_address() {
         let root = temp("no-automation");
         let fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
-        let outcome = run(&fake, &root, now());
+        let outcome = run(&fake, &root, now(), &|_| false);
         assert!(!outcome.failed);
         assert_eq!(
             saved(&outcome).url.as_deref(),
@@ -713,7 +723,7 @@ mod tests {
         read.document = None;
         read.outline.urls.clear();
         let fake = Fake::new("Google Chrome", "com.google.Chrome", read);
-        let outcome = run(&fake, &root, now() + Duration::from_millis(1));
+        let outcome = run(&fake, &root, now() + Duration::from_millis(1), &|_| false);
         assert!(!outcome.failed);
         assert_eq!(saved(&outcome).url, None);
         assert_eq!(fake.posted.borrow()[0].url, None);
@@ -732,7 +742,7 @@ mod tests {
             },
         );
         fake.post = Err(PostFailed::Unreachable("connection refused".into()));
-        let outcome = run(&fake, &root, now());
+        let outcome = run(&fake, &root, now(), &|_| false);
         assert!(outcome.failed);
         assert_eq!(
             outcome.message,
@@ -788,7 +798,12 @@ mod tests {
         {
             let mut fake = Fake::new("Google Chrome", "com.google.Chrome", browser_window());
             fake.tab = Some(page.into());
-            let outcome = run(&fake, &root, now() + Duration::from_millis(at as u64));
+            let outcome = run(
+                &fake,
+                &root,
+                now() + Duration::from_millis(at as u64),
+                &|_| false,
+            );
             let shot = saved(&outcome);
             assert_eq!(shot.withheld.as_deref(), Some("browser page"), "{page}");
             assert_eq!(
@@ -811,7 +826,7 @@ mod tests {
         };
         let mut fake = Fake::new("Google Chrome", "com.google.Chrome", read);
         fake.tab = Some("https://www.youtube.com/watch?v=abc".into());
-        let outcome = run(&fake, &root, now());
+        let outcome = run(&fake, &root, now(), &|_| false);
         assert_eq!(
             saved(&outcome),
             AppShot {
@@ -868,7 +883,7 @@ mod tests {
             ..browser_window()
         };
         let fake = Fake::new("Google Chrome", "com.google.Chrome", read);
-        let outcome = run(&fake, &root, now());
+        let outcome = run(&fake, &root, now(), &|_| false);
         assert!(!outcome.failed, "{outcome:?}");
         let shot = saved(&outcome);
         assert_eq!(
@@ -912,7 +927,7 @@ mod tests {
             ..browser_window()
         };
         let fake = Fake::new("Google Chrome", "com.google.Chrome", read);
-        run(&fake, &root, now());
+        run(&fake, &root, now(), &|_| false);
         assert!(!fake.asked.borrow().iter().any(|a| a == "tab"));
         let _ = std::fs::remove_dir_all(&root);
     }

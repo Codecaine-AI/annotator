@@ -64,7 +64,7 @@
       "says": "Press ⌥⇧C or the menu's Capture App Shot: Parley takes one app shot of the front window (app, title, selection, URL or document, outline and a window PNG), posts it to the Knowledge server's Intake and brings T3 Code to the front on the new intake thread with the focus in its composer. A dictation then starts in the bar: talk, tap the Dictate key, and the words go into the composer. Parley never presses Enter.",
       "status": "main",
       "platforms": ["mac"],
-      "note": "A password manager gives only its app name. A failed post, a password manager or a browser's own page starts no dictation. App shots stay in ~/Library/Caches/<bundle id>/capture/ for 7 days.",
+      "note": "A password manager gives only its app name. A failed post, a password manager or a browser's own page starts no dictation. App shots stay in ~/Library/Caches/<bundle id>/capture/ for 7 days, and longer while a set Hub has not taken them.",
       "shortcuts": [
         { "keys": "⌥⇧C", "does": "Send an app shot of the front window to Intake (⌃⌥C in Parley Dev)" }
       ],

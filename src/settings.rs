@@ -373,19 +373,72 @@ impl Shortcuts {
         (shortcuts, migrated)
     }
 
-    /// The saved shortcuts in `path` that `load_from` leaves out because they are on the
-    /// cancel key, for Settings to say so.
+    /// The shortcuts in `path` that `load_from` moves (a saved one on the cancel key, a
+    /// default on a saved one's key), for Settings to say so.
     pub fn dropped_in(path: &Path) -> Vec<Dropped> {
         Self::read(path, Path::new("")).2
     }
 
     /// The shortcuts in `path`, else a custom record shortcut from the old file at `legacy`
-    /// (returning `true` when that one should be moved across), and the saved shortcuts that
-    /// were on the cancel key. Nothing is written: the same file reads the same each time.
+    /// (returning `true` when that one should be moved across), and the shortcuts that moved:
+    /// a saved one on the cancel key, a default on a saved one's key. Nothing is written: the
+    /// same file reads the same each time.
     fn read(path: &Path, legacy: &Path) -> (Self, bool, Vec<Dropped>) {
-        let (mut shortcuts, migrated) = Self::stored_in(path, legacy);
-        let dropped = shortcuts.free_cancel_key();
+        let (mut shortcuts, migrated, saved) = Self::stored_in(path, legacy);
+        let mut dropped = shortcuts.free_cancel_key();
+        dropped.extend(shortcuts.free_saved_keys(&saved));
         (shortcuts, migrated, dropped)
+    }
+
+    /// Moves each shortcut the config does not hold (its default fills the gap) off a key that
+    /// a saved shortcut holds: a config saved before Capture had a key can hold Record on
+    /// Capture's default, and the hotkeys would keep Record and drop Capture without a word.
+    /// The saved one keeps its key. The other gets its default with one more modifier, the
+    /// first that is free (⌥⇧C becomes ⌃⌥⇧C), and its row says so.
+    fn free_saved_keys(&mut self, saved: &[ShortcutKind]) -> Vec<Dropped> {
+        let variant = Variant::current();
+        let mut dropped = Vec::new();
+        for kind in ShortcutKind::ALL {
+            if saved.contains(&kind) {
+                continue;
+            }
+            let row = Control::Shortcut(kind);
+            let Err(Rejection::Taken {
+                by: Control::Shortcut(taker),
+                ..
+            }) = check_in(variant, self, row)
+            else {
+                continue;
+            };
+            let was = self.get(kind).clone();
+            let free = [
+                CARBON_CONTROL_KEY,
+                CARBON_SHIFT_KEY,
+                CARBON_CMD_KEY,
+                CARBON_OPTION_KEY,
+            ]
+            .into_iter()
+            .filter(|&extra| was.carbon_modifiers & extra == 0)
+            .map(|extra| {
+                let modifiers = was.carbon_modifiers | extra;
+                ShortcutConfig {
+                    key_code: was.key_code,
+                    carbon_modifiers: modifiers,
+                    label: shortcut_label(modifiers, was.key_label()),
+                }
+            })
+            .find(|cfg| check_in(variant, &self.with(kind, cfg.clone()), row).is_ok());
+            if let Some(cfg) = free {
+                self.set(kind, cfg);
+            }
+            dropped.push(Dropped {
+                kind,
+                was: was.label,
+                taken_by: Some(taker),
+                was_saved: false,
+            });
+        }
+        dropped
     }
 
     /// Takes every shortcut off the cancel key, as `clash` would have refused it: a config
@@ -405,6 +458,7 @@ impl Shortcuts {
                 kind,
                 was,
                 taken_by: None,
+                was_saved: true,
             });
             match check(self, row) {
                 Ok(()) => {}
@@ -419,6 +473,7 @@ impl Shortcuts {
                         kind: other,
                         was,
                         taken_by: Some(kind),
+                        was_saved: true,
                     });
                 }
                 Err(_) => {}
@@ -427,17 +482,20 @@ impl Shortcuts {
         dropped
     }
 
-    /// What `path` holds as it was saved, else the old file's record shortcut.
-    fn stored_in(path: &Path, legacy: &Path) -> (Self, bool) {
+    /// What `path` holds as it was saved, else the old file's record shortcut, and the kinds
+    /// whose chord was saved.
+    fn stored_in(path: &Path, legacy: &Path) -> (Self, bool, Vec<ShortcutKind>) {
         let config = crate::shared::settings::read_config(path);
         let mut shortcuts = Self::default();
         shortcuts.dictate = crate::shared::settings::dictate_in(path, Variant::current());
         let stored = crate::shared::settings::shortcuts_in(&config);
+        let mut saved = Vec::new();
         for kind in ShortcutKind::STORED {
             if let Some(cfg) = crate::shared::settings::chord_in(&config, kind_key(kind))
                 .and_then(|s| from_stored(kind, s))
             {
                 shortcuts.set(kind, cfg);
+                saved.push(kind);
             }
         }
         let name = |key: &str| {
@@ -452,7 +510,7 @@ impl Shortcuts {
             shortcuts.cancel = cancel;
         }
         if stored.is_some() {
-            return (shortcuts, false);
+            return (shortcuts, false, saved);
         }
         let old = crate::shared::settings::read_config(legacy);
         let old = (
@@ -475,28 +533,37 @@ impl Shortcuts {
             && cfg.label != "⌃⌥⇧S"
         {
             shortcuts.record = cfg;
-            return (shortcuts, true);
+            return (shortcuts, true, vec![ShortcutKind::Record]);
         }
-        (shortcuts, false)
+        (shortcuts, false, saved)
     }
 }
 
-/// A saved shortcut that was on the cancel key, so it was not loaded
-/// (`Shortcuts::free_cancel_key`).
+/// A shortcut that moved at load: a saved one on the cancel key (`Shortcuts::free_cancel_key`),
+/// or a default on a saved one's key (`Shortcuts::free_saved_keys`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dropped {
     pub kind: ShortcutKind,
-    /// Its label as saved (`⇧F6`).
+    /// Its label as saved (`⇧F6`), or its default's when it was not saved.
     pub was: String,
-    /// The row that took its key back when the cancel key was freed, else `None` (it was on
-    /// the cancel key itself).
+    /// The row that holds its key, else `None` (it was on the cancel key itself).
     pub taken_by: Option<ShortcutKind>,
+    /// Whether `was` was saved; `false` for a default on a saved row's key.
+    pub was_saved: bool,
 }
 
 impl Dropped {
     /// One line for the log and for the row in Settings; `now` is what the row has instead.
     pub fn note(&self, now: &ShortcutConfig) -> String {
         let (was, cancel, name) = (&self.was, Control::Cancel.name(), self.kind.name());
+        if let (Some(taker), false) = (self.taken_by, self.was_saved) {
+            let taker = taker.name();
+            if now.label == *was {
+                return format!("{was} is {taker}'s, so {name} has no key. Pick another key.");
+            }
+            let now = &now.label;
+            return format!("{was} is {taker}'s, so {name} is {now}. Pick another key.");
+        }
         if let Some(taker) = self.taken_by {
             let (taker, now) = (taker.name(), &now.label);
             return format!(
@@ -3572,6 +3639,42 @@ mod tests {
             .expect("Undo is reported as moved");
         let note = undo.note(loaded.get(ShortcutKind::Undo));
         assert!(note.contains(ShortcutKind::Record.name()), "{note}");
+    }
+
+    /// A config saved before Capture had a key can hold Record on ⌥⇧C, Capture's new default,
+    /// and no Capture entry. Record keeps the key it was saved on. Capture moves off it, onto
+    /// a free chord, and its row in Settings says why.
+    #[test]
+    fn a_saved_record_on_capture_s_default_keeps_its_key_and_capture_moves() {
+        let dir = TempDir::new("saved-on-capture");
+        let host = fake(&dir);
+        let legacy = dir.0.join("legacy.json");
+        std::fs::write(
+            dir.0.join("config.json"),
+            serde_json::json!({"shortcuts": {
+                "record": {"keyCode": 8, "modifiers": 2560, "label": "⌥⇧C"},
+            }})
+            .to_string(),
+        )
+        .unwrap();
+        let (loaded, _) = Shortcuts::load_from(&host.path, &legacy);
+        assert_eq!(
+            (loaded.record.key_code, loaded.record.carbon_modifiers),
+            (8, 2560)
+        );
+        assert_eq!(loaded.capture.label, "⌃⌥⇧C");
+        for row in Control::ALL {
+            assert_eq!(check(&loaded, row), Ok(()), "{row:?} clashes after load");
+        }
+        let dropped = Shortcuts::dropped_in(&host.path);
+        let capture = dropped
+            .iter()
+            .find(|d| d.kind == ShortcutKind::Capture)
+            .expect("Capture is reported as moved");
+        assert_eq!(
+            capture.note(&loaded.capture),
+            "⌥⇧C is Record's, so Capture is ⌃⌥⇧C. Pick another key."
+        );
     }
 
     /// A config saved before Settings refused a shortcut on the cancel key is checked when it

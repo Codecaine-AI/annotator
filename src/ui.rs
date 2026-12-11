@@ -6223,7 +6223,7 @@ pub fn run_app(
         // The work trail: dictations, annotations and app shots to the Hub, when one is set.
         crate::shared::hub::start();
         // App shots past their time in the cache go, now and every few hours while Parley
-        // runs (each press sweeps too).
+        // runs (each press sweeps too). One the Hub has not taken yet stays.
         let _ = std::thread::Builder::new()
             .name("parley-capture-sweep".into())
             .spawn(|| {
@@ -6231,6 +6231,7 @@ pub fn run_app(
                     crate::features::capture::cache::sweep(
                         &crate::features::capture::cache_root(),
                         std::time::SystemTime::now(),
+                        crate::shared::hub::shot_waits(),
                     );
                     std::thread::sleep(crate::features::capture::cache::SWEEP_EVERY);
                 }

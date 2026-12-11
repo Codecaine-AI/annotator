@@ -1,6 +1,7 @@
 //! Where app shots stay: `~/Library/Caches/<bundle id>/capture/shot-<ms>/` with `shot.json`
 //! and `window.png`, so Parley and Parley Dev keep their own. An app shot is kept for
-//! `KEEP` after it was taken, whether its post worked or not, and then deleted (`sweep`).
+//! `KEEP` after it was taken, whether its post worked or not, and then deleted (`sweep`),
+//! unless the caller still needs it: the cache is also the Hub sender's queue of app shots.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -56,9 +57,10 @@ fn taken_at(dir: &Path) -> Option<SystemTime> {
     named.or_else(|| std::fs::metadata(dir).and_then(|m| m.modified()).ok())
 }
 
-/// Deletes every app shot in `root` taken more than `KEEP` before `now`. Returns how many went.
+/// Deletes every app shot in `root` taken more than `KEEP` before `now`, except one that `keep`
+/// holds on to (an app shot the Hub has not taken yet). Returns how many went.
 /// Anything in `root` that is not an app shot folder is left alone.
-pub fn sweep(root: &Path, now: SystemTime) -> usize {
+pub fn sweep(root: &Path, now: SystemTime, keep: impl Fn(&Path) -> bool) -> usize {
     let Ok(entries) = std::fs::read_dir(root) else {
         return 0;
     };
@@ -76,7 +78,7 @@ pub fn sweep(root: &Path, now: SystemTime) -> usize {
         let expired = taken_at(&dir)
             .and_then(|at| now.duration_since(at).ok())
             .is_some_and(|age| age > KEEP);
-        if expired && std::fs::remove_dir_all(&dir).is_ok() {
+        if expired && !keep(&dir) && std::fs::remove_dir_all(&dir).is_ok() {
             removed += 1;
         }
     }
@@ -108,7 +110,7 @@ mod tests {
         let stranger = root.join("notes");
         std::fs::create_dir_all(&stranger).unwrap();
 
-        assert_eq!(sweep(&root, now), 1);
+        assert_eq!(sweep(&root, now, |_| false), 1);
         assert!(!old.exists());
         assert!(recent.exists());
         assert!(stranger.exists());
