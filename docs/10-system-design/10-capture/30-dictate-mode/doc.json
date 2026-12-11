@@ -18,6 +18,7 @@
         "dm-keys-l3",
         "dm-keys-l4",
         "dm-insert-h",
+        "dm-insert-p2",
         "dm-insert-p",
         "dm-insert-t",
         "dm-insert-l1",
@@ -304,7 +305,9 @@
         }
       ],
       "children": [
-        "dm-keys-l3a"
+        "dm-keys-l3a",
+        "dm-keys-l3b",
+        "dm-keys-l3c"
       ]
     },
     "dm-keys-l3a": {
@@ -324,7 +327,33 @@
           }
         },
         {
-          "insert": ", key down starts or resumes and key up inserts. Any other key or click while held makes a chord and drops the dictation."
+          "insert": ", key down starts or resumes and key up inserts. A held Right Option, Right Control, or fn makes a chord when another key or a click arrives."
+        }
+      ],
+      "children": []
+    },
+    "dm-keys-l3b": {
+      "id": "dm-keys-l3b",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "A function key (F13 to F20) never makes a chord. Other input changes nothing, and the release inserts the words."
+        }
+      ],
+      "children": []
+    },
+    "dm-keys-l3c": {
+      "id": "dm-keys-l3c",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "A chord cancels the dictation only when that press started it. If the press resumed a paused dictation or took over one that started with no key, a chord pauses it and keeps the words."
         }
       ],
       "children": []
@@ -373,6 +402,39 @@
       ],
       "children": []
     },
+    "dm-insert-p2": {
+      "id": "dm-insert-p2",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "If Deepgram fails, Apple Speech runs instead. "
+        },
+        {
+          "insert": "insert::plan",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/features/dictate/insert.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/features/dictate/insert.rs"
+            }
+          }
+        },
+        {
+          "insert": " selects one of four delivery paths."
+        }
+      ],
+      "children": []
+    },
     "dm-insert-p": {
       "id": "dm-insert-p",
       "type": "paragraph",
@@ -397,38 +459,16 @@
           }
         },
         {
-          "insert": " and pauses streaming while paused. At finish, Deepgram nova-3 transcribes the audio when "
+          "insert": " and pauses streaming while paused. At finish, Dictate prefers Deepgram nova-3 unless the config sets "
         },
         {
-          "insert": "DEEPGRAM_API_KEY",
+          "insert": "\"transcriber\": \"apple\"",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " is present, else Apple Speech runs. "
-        },
-        {
-          "insert": "insert::plan",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " in "
-        },
-        {
-          "insert": "src/features/dictate/insert.rs",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "src/features/dictate/insert.rs"
-            }
-          }
-        },
-        {
-          "insert": " selects one of four delivery paths."
+          "insert": ". It uses Deepgram when preferred and a key is available. With the Apple setting it uses Apple Speech even when the key exists."
         }
       ],
       "children": []
