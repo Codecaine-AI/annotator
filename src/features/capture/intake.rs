@@ -7,7 +7,7 @@
 //!
 //! The server address (`server_address`): `captureServer` in Parley's config, else
 //! `KS_API_URL` from the environment, else from the machine env file
-//! `~/.config/codecaine/env` (as `ks upload` finds it), else `http://127.0.0.1:4870`.
+//! `~/.config/codecaine/env` (as `ks upload` finds it), else `https://knowledge.lascari.dev`.
 
 use std::io::Write as _;
 use std::process::{Command, Stdio};
@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-/// The Knowledge server when nothing names one: its default port on this Mac.
-pub const DEFAULT_SERVER: &str = "http://127.0.0.1:4870";
+/// The Knowledge server when nothing names one: the central server.
+pub const DEFAULT_SERVER: &str = "https://knowledge.lascari.dev";
 /// The machine env file under the home folder.
 pub const MACHINE_ENV_IN_HOME: &str = ".config/codecaine/env";
 /// The server answers once the intake thread launched; past this the press gives up waiting.
@@ -422,7 +422,7 @@ mod tests {
         );
         assert_eq!(
             server_address(None, None, Some("OTHER=1")),
-            "http://127.0.0.1:4870"
+            "https://knowledge.lascari.dev"
         );
     }
 }

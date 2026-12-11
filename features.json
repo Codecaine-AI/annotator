@@ -69,7 +69,7 @@
         { "keys": "⌥⇧C", "does": "Send an app shot of the front window to Intake (⌃⌥C in Parley Dev)" }
       ],
       "config": [
-        { "key": "captureServer", "value": "\"http://127.0.0.1:4870\"", "does": "The Knowledge server app shots go to (else KS_API_URL)" },
+        { "key": "captureServer", "value": "\"https://knowledge.lascari.dev\"", "does": "The Knowledge server app shots go to (else KS_API_URL)" },
         { "key": "captureDictates", "value": "true | false", "does": "Start a dictation into the new thread's composer after each press (default true)" }
       ],
       "docs": ["README.md#capture"]
@@ -767,7 +767,7 @@
         { "key": "dictateKeys", "value": "[\"fn\", \"f20\", \"f18\"]", "does": "The Dictate keys, as key caps: ＋ adds the next key pressed, ✕ removes one, never the last" },
         { "key": "dictateMode", "value": "\"tap\" | \"hold\"", "does": "How the Dictate keys are pressed" },
         { "key": "captureDictates", "value": "true | false", "does": "A dictation after each Capture" },
-        { "key": "captureServer", "value": "\"http://127.0.0.1:4870\"", "does": "Where Capture posts app shots" },
+        { "key": "captureServer", "value": "\"https://knowledge.lascari.dev\"", "does": "Where Capture posts app shots" },
         { "key": "barPosition", "value": "\"bottom\" | \"top\"", "does": "Where the one bar sits" }
       ],
       "docs": ["README.md#settings"]

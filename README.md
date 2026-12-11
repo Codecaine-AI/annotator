@@ -218,7 +218,7 @@ Settings › Shortcuts holds the keys of all three modes, in one section each:
 | Annotate | Cancel recording | `Esc` | Esc or F1 to F12. The first press pauses, the next cancels. | `"shortcuts".cancel` |
 | Capture | Capture | `⌥⇧C` (`⌃⌥C` in Parley Dev) | Any combination. | `"shortcuts".capture` |
 | Capture | Dictate after Capture | On | On or off | `"captureDictates"` |
-| Capture | Server | `KS_API_URL`, else `http://127.0.0.1:4870` | An http or https address | `"captureServer"` |
+| Capture | Server | `KS_API_URL`, else `https://knowledge.lascari.dev` | An http or https address | `"captureServer"` |
 
 To change Record, Undo or Capture, click its keys and press the new combination; `Esc` cancels.
 They need ⌘, ⌥ or ⌃ (a function key can stand alone). Parley turns down ⌘ with one key,
@@ -411,7 +411,7 @@ waits and shows once the bar is free.
 - `shot.json` and `window.png` stay in `~/Library/Caches/<bundle id>/capture/` for 7 days,
   also when the post fails. Parley clears older ones at launch, on each press and every 6 hours.
 - The server is `"captureServer"` in the config, else `KS_API_URL` from the environment or
-  `~/.config/codecaine/env`, else `http://127.0.0.1:4870`. It is posted to
+  `~/.config/codecaine/env`, else `https://knowledge.lascari.dev`. It is posted to
   `POST /api/intakes` with trigger `appshot`. A server that does not answer is a message in the
   bar, never an error at start.
 - The chord is stored as `shortcuts.capture` next to the Record shortcut.
