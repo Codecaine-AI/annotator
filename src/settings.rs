@@ -1752,7 +1752,7 @@ impl Panel {
                     // The address is not logged: it was typed, and may hold anything.
                     crate::capture::parley_log("Settings: ignoring captureServer");
                     self.server_error = Some(
-                        "Use an http:// or https:// address, like http://127.0.0.1:4870."
+                        "Use an http:// or https:// address, like https://knowledge.lascari.dev."
                             .to_owned(),
                     );
                 }

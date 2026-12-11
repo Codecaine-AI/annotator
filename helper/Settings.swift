@@ -10,7 +10,7 @@ import SwiftUI
 //    "autoSend":true,"barPosition":"bottom","dictateKeys":{"keys":[{"id":"fn","label":"fn"},…],
 //    "isDefault":false,"default":"rightOption","defaultLabel":"Right ⌥","recording":false,"error":null},
 //    "dictateMode":{"selected":"tap",…},"captureDictates":true,
-//    "captureServer":{"value":"","inUse":"http://127.0.0.1:4870","error":null},
+//    "captureServer":{"value":"","inUse":"https://knowledge.lascari.dev","error":null},
 //    "shortcuts":[{"kind":"record","title":"Record","label":"⌥⇧S","key":"S",
 //    "shift":true,"control":false,"option":true,"command":false,"isDefault":true,
 //    "defaultLabel":"⌥⇧S","recording":false,"error":null},…],
@@ -31,7 +31,7 @@ import SwiftUI
 // {"action":"record-dictate-key"}, {"action":"dictate-key","keyCode":79} (a key while it listens),
 // {"action":"remove-dictate-key","key":"f18"}, {"action":"set-dictate-mode","mode":"hold"},
 // {"action":"set","key":"barPosition","value":"top"}, {"action":"set","key":"captureDictates","value":false},
-// {"action":"set","key":"captureServer","value":"http://127.0.0.1:4870"} ("" resets),
+// {"action":"set","key":"captureServer","value":"https://knowledge.lascari.dev"} ("" resets),
 // {"action":"grant","permission":"camera"},
 // {"action":"reopen"}, {"action":"show-captures"},
 // {"action":"set","key":"capturesDir","value":"/Users/me/Captures"} ("" resets),
@@ -107,7 +107,7 @@ struct SettingsChoice: Decodable, Equatable {
 /// Where Capture posts app shots: `captureServer` as saved ("" for none), and the address in use.
 struct SettingsCaptureServer: Decodable, Equatable {
   var value = ""
-  var inUse = "http://127.0.0.1:4870"
+  var inUse = "https://knowledge.lascari.dev"
   var error: String?
 }
 
