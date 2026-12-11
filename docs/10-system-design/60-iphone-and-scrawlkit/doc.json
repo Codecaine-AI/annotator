@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "doc-e81517a8242c7ffb103823bc8e0a46a7",
-  "title": "iPhone and ScrawlKit",
+  "title": "iPhone and ParleyKit",
   "root": "root",
   "blocks": {
     "root": {
@@ -117,8 +117,6 @@
         "ip-serve-1",
         "ip-serve-2",
         "ip-serve-ld",
-        "ip-serve-ld1",
-        "ip-serve-ld2",
         "ip-serve-ld3"
       ]
     },
@@ -128,7 +126,7 @@
       "props": {},
       "text": [
         {
-          "insert": "An iPhone reaches Annotator in two ways. A cabled iPhone records through a mirror window on the Mac, with the phone's native video. ScrawlKit records inside your own iOS app and uploads to the Mac's ingest server, which builds a bundle and delivers it. "
+          "insert": "An iPhone reaches Parley in two ways. A cabled iPhone records through a mirror window on the Mac, with the phone's native video. ParleyKit records inside your own iOS app and uploads to the Mac's ingest server, which builds a bundle and delivers it. "
         },
         {
           "insert": "Routing and Delivery",
@@ -140,7 +138,7 @@
           }
         },
         {
-          "insert": " owns the retries and the recorded destination rule."
+          "insert": " owns retries and recorded destinations."
         }
       ],
       "children": []
@@ -380,7 +378,7 @@
           "insert": "From the terminal, "
         },
         {
-          "insert": "scrawl record --iphone --duration 8",
+          "insert": "parley record --iphone --duration 8",
           "attributes": {
             "code": true
           }
@@ -389,7 +387,7 @@
           "insert": " captures the cabled iPhone for 8 seconds. "
         },
         {
-          "insert": "scrawl devices",
+          "insert": "parley devices",
           "attributes": {
             "code": true
           }
@@ -419,7 +417,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl-helper",
+          "insert": "parley-helper",
           "attributes": {
             "code": true
           }
@@ -462,7 +460,7 @@
           "insert": "Picker discovery ("
         },
         {
-          "insert": "scrawl-helper devices",
+          "insert": "parley-helper devices",
           "attributes": {
             "code": true
           }
@@ -481,7 +479,7 @@
       },
       "text": [
         {
-          "insert": "If you choose iPhone without the Camera grant, Annotator closes the picker and opens the onboarding window's Camera row. The mirror's own prompt would land under the picker."
+          "insert": "If you choose iPhone without the Camera grant, Parley closes the picker and opens the onboarding window's Camera row. The mirror's own prompt would land under the picker."
         }
       ],
       "children": []
@@ -497,7 +495,7 @@
           "insert": "Transcription always uses the movie's audio exported on the asset timeline ("
         },
         {
-          "insert": "scrawl-helper audio",
+          "insert": "parley-helper audio",
           "attributes": {
             "code": true
           }
@@ -585,7 +583,7 @@
       },
       "text": [
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -609,7 +607,7 @@
           }
         },
         {
-          "insert": " object. It holds the name, the capture ("
+          "insert": " object. It holds the name, capture ("
         },
         {
           "insert": "mirror",
@@ -621,13 +619,13 @@
           "insert": " or "
         },
         {
-          "insert": "scrawlkit",
+          "insert": "parleykit",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": "), the id, model and system, the native size, the screen points and scale, and the app and its versions."
+          "insert": "), id, model, system, native size, screen size, and app versions."
         }
       ],
       "children": []
@@ -671,7 +669,7 @@
       },
       "text": [
         {
-          "insert": "scrawl frames",
+          "insert": "parley frames",
           "attributes": {
             "code": true
           }
@@ -680,7 +678,7 @@
           "insert": " and "
         },
         {
-          "insert": "scrawl zoom",
+          "insert": "parley zoom",
           "attributes": {
             "code": true
           }
@@ -699,7 +697,7 @@
       },
       "text": [
         {
-          "insert": "ScrawlKit"
+          "insert": "ParleyKit"
         }
       ],
       "children": []
@@ -710,22 +708,12 @@
       "props": {},
       "text": [
         {
-          "insert": "ScrawlKit",
+          "insert": "ParleyKit ("
+        },
+        {
+          "insert": "Sources/ParleyKit",
           "attributes": {
             "code": true
-          }
-        },
-        {
-          "insert": " ("
-        },
-        {
-          "insert": "Sources/ScrawlKit",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "Sources/ScrawlKit/Scrawl.swift"
-            }
           }
         },
         {
@@ -742,7 +730,7 @@
       },
       "text": [
         {
-          "insert": "Add ScrawlKit to an App"
+          "insert": "Add ParleyKit to an App"
         }
       ],
       "children": []
@@ -753,7 +741,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Three steps make an app record with ScrawlKit."
+          "insert": "Three steps make an app record with ParleyKit."
         }
       ],
       "children": []
@@ -769,7 +757,7 @@
           "insert": "Add this repository as a Swift package dependency, product "
         },
         {
-          "insert": "ScrawlKit",
+          "insert": "ParleyKit",
           "attributes": {
             "code": true
           }
@@ -791,7 +779,7 @@
           "insert": "Attach "
         },
         {
-          "insert": ".scrawl()",
+          "insert": ".parley()",
           "attributes": {
             "code": true
           }
@@ -812,7 +800,7 @@
       },
       "text": [
         {
-          "insert": "import ScrawlKit\n\nWindowGroup { ContentView().scrawl() }   // three-finger long press starts and stops\nScrawl.event(\"Done tapped\")              // optional: what the app did, on the timeline"
+          "insert": "import ParleyKit\n\nWindowGroup { ContentView().parley() }   // three-finger long press starts and stops\nParley.event(\"Done tapped\")              // optional: what the app did, on the timeline"
         }
       ],
       "children": []
@@ -848,7 +836,7 @@
           "insert": "To record without the microphone, set "
         },
         {
-          "insert": "Scrawl.shared.narration = false",
+          "insert": "Parley.shared.narration = false",
           "attributes": {
             "code": true
           }
@@ -878,7 +866,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Scrawl.shared.captureMethod",
+          "insert": "Parley.shared.captureMethod",
           "attributes": {
             "code": true
           }
@@ -912,10 +900,10 @@
           [
             [
               {
-                "insert": ".appFrames",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": ".appFrames"
               }
             ],
             [
@@ -923,10 +911,10 @@
                 "insert": "The app's own windows as H.264 "
               },
               {
-                "insert": ".mp4",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": ".mp4"
               },
               {
                 "insert": " at 30 fps and 2×, such as 880×1912 on a 440×956-point phone"
@@ -938,10 +926,10 @@
           [
             [
               {
-                "insert": ".replayKit",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": ".replayKit"
               }
             ],
             "ReplayKit's in-app screen recording, the exact pixels on screen",
@@ -949,7 +937,7 @@
             "Nothing"
           ]
         ],
-        "title": "ScrawlKit capture methods"
+        "title": "ParleyKit capture methods"
       },
       "children": []
     },
@@ -1095,16 +1083,7 @@
       "props": {},
       "text": [
         {
-          "insert": "A three-finger long press starts a recording, and the same press again sends it. ScrawlKit stays inert on a device that is not paired: no gesture recognizers, overlay window, network calls, files or background "
-        },
-        {
-          "insert": "URLSession",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
+          "insert": "A three-finger long press starts a recording, and the same press again sends it. ParleyKit stays inert on an unpaired device: no gesture recognizers, overlay window, network calls, files, or background URLSession."
         }
       ],
       "children": []
@@ -1184,7 +1163,7 @@
           "insert": "To keep those gestures, set "
         },
         {
-          "insert": "Scrawl.shared.suppressesSystemEditingGestures = false",
+          "insert": "Parley.shared.suppressesSystemEditingGestures = false",
           "attributes": {
             "code": true
           }
@@ -1344,12 +1323,12 @@
           "insert": "Drawn strokes are smooth and fade on their own. "
         },
         {
-          "insert": "Sources/ScrawlKit/Ink.swift",
+          "insert": "Sources/ParleyKit/Ink.swift",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "Sources/ScrawlKit/Ink.swift"
+              "path": "Sources/ParleyKit/Ink.swift"
             }
           }
         },
@@ -1657,7 +1636,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The app can say which screen it is on and add its own keys and values, so the agent does not guess from pixels. ScrawlKit sends only what the app passes in, plus its bundle ID, name, version and build."
+          "insert": "The app can name its screen and add key-value context so the agent does not guess from pixels. ParleyKit sends only what the app passes in, plus its bundle ID, name, version, and build."
         }
       ],
       "children": []
@@ -1670,7 +1649,7 @@
       },
       "text": [
         {
-          "insert": "SettingsView().scrawlScreen(\"Settings › Experimental\")   // while visible; restores the previous on disappear\nSessionView().scrawlContext(\"session\", session.id)       // follows the value; nil leaves it to enclosing views\nScrawl.screen(\"Onboarding\")                              // or set either one directly (nil clears)\nScrawl.context(\"server\", \"studio\")"
+          "insert": "SettingsView().parleyScreen(\"Settings › Recording\")      // while visible; restores the previous on disappear\nSessionView().parleyContext(\"session\", session.id)       // follows the value; nil leaves it to enclosing views\nParley.screen(\"Onboarding\")                              // or set either one directly (nil clears)\nParley.context(\"server\", \"studio\")"
         }
       ],
       "children": []
@@ -1790,7 +1769,7 @@
       },
       "text": [
         {
-          "insert": "<scrawl_capture id=\"20261014-101500\" duration=\"0:25\">\n    <instructions>\n        First, open /…/20261014-101500.scrawl/contact-sheet.png.\n        It shows every moment on one image, …\n    </instructions>\n\n    <source device=\"iPhone\" app=\"OpenCode\" version=\"1.4\" build=\"354\" screen=\"Sessions\" />\n    <bundle path=\"/…/20261014-101500.scrawl\" />\n    <context>\n        - server: studio\n        - session: ses_3f…\n    </context>\n\n    <moments count=\"3\">\n        <moment n=\"1\" t=\"0:01\">\n            <image>/…/20261014-101500.scrawl/frames/frame-01.png</image>\n            <said>\n                So here.\n            </said>\n        </moment>\n        <moment n=\"2\" t=\"0:03\">\n            <image>/…/20261014-101500.scrawl/frames/frame-02.png</image>\n            <action>tapped “Settings”</action>\n        </moment>\n        <moment n=\"3\" t=\"0:08\" screen=\"Settings › Experimental\">\n            <image>/…/20261014-101500.scrawl/frames/frame-03.png</image>\n            <action>tapped “Back”</action>\n            <events>\n                - 0:09 server → mini\n            </events>\n            <said>\n                Go back.\n            </said>\n        </moment>\n    </moments>\n</scrawl_capture>"
+          "insert": "<parley_capture id=\"20261014-101500\" duration=\"0:25\">\n    <instructions>\n        First, open /…/20261014-101500.parley/contact-sheet.png.\n        It shows every moment on one image, …\n    </instructions>\n\n    <source device=\"iPhone\" app=\"OpenCode\" version=\"1.4\" build=\"354\" screen=\"Sessions\" />\n    <bundle path=\"/…/20261014-101500.parley\" />\n    <context>\n        - server: studio\n        - session: ses_3f…\n    </context>\n\n    <moments count=\"3\">\n        <moment n=\"1\" t=\"0:01\">\n            <image>/…/20261014-101500.parley/frames/frame-01.png</image>\n            <said>\n                So here.\n            </said>\n        </moment>\n        <moment n=\"2\" t=\"0:03\">\n            <image>/…/20261014-101500.parley/frames/frame-02.png</image>\n            <action>tapped “Settings”</action>\n        </moment>\n        <moment n=\"3\" t=\"0:08\" screen=\"Settings › Recording\">\n            <image>/…/20261014-101500.parley/frames/frame-03.png</image>\n            <action>tapped “Back”</action>\n            <events>\n                - 0:09 server → mini\n            </events>\n            <said>\n                Go back.\n            </said>\n        </moment>\n    </moments>\n</parley_capture>"
         }
       ],
       "children": []
@@ -1814,7 +1793,7 @@
       "props": {},
       "text": [
         {
-          "insert": "ScrawlKit writes a timeline JSON beside each movie, and the bundle keeps it as "
+          "insert": "ParleyKit writes a timeline JSON beside each movie, and the bundle keeps it as "
         },
         {
           "insert": "timeline.json",
@@ -1823,7 +1802,7 @@
           }
         },
         {
-          "insert": ". Times are seconds from the start, and points are in the touch window's points. "
+          "insert": ". Times are seconds from start, and points are in touch-window points. "
         },
         {
           "insert": "phone::Timeline",
@@ -1832,34 +1811,7 @@
           }
         },
         {
-          "insert": " reads every field below except "
-        },
-        {
-          "insert": "duration",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", "
-        },
-        {
-          "insert": "capture",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and "
-        },
-        {
-          "insert": "audio",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
+          "insert": " reads every field below except duration, capture, and audio."
         }
       ],
       "children": []
@@ -1954,7 +1906,7 @@
           {
             "name": "events",
             "type": "[{t, label}]",
-            "description": "`Scrawl.event` calls. Each lands in `summary.md` under the keyframe on screen at `t`."
+            "description": "`Parley.event` calls. Each lands in `summary.md` under the keyframe on screen at `t`."
           },
           {
             "name": "touches",
@@ -2009,7 +1961,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl link",
+          "insert": "parley link",
           "attributes": {
             "code": true
           }
@@ -2028,7 +1980,7 @@
       },
       "text": [
         {
-          "insert": "scrawl link --scheme updown [--session ses_…]\n# updown://scrawl?url=http%3A%2F%2F<tailscale-ip>%3A47777&url=http%3A%2F%2F<lan-ip>%3A47777&token=…"
+          "insert": "parley link --scheme updown [--session ses_…]\n# updown://parley?url=http%3A%2F%2F<tailscale-ip>%3A47777&url=http%3A%2F%2F<lan-ip>%3A47777&token=…"
         }
       ],
       "children": []
@@ -2062,22 +2014,13 @@
           "insert": ". When it is missing, "
         },
         {
-          "insert": "scrawl link",
+          "insert": "parley link",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " makes a 32-byte hex token and writes the file with mode "
-        },
-        {
-          "insert": "0600",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": "."
+          "insert": " makes a 32-byte hex token and writes the file with mode 0600."
         }
       ],
       "children": []
@@ -2090,43 +2033,7 @@
       },
       "text": [
         {
-          "insert": "The URLs default to this Mac's Tailscale IPv4 address, then its "
-        },
-        {
-          "insert": "en0",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and "
-        },
-        {
-          "insert": "en1",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " LAN addresses, on port "
-        },
-        {
-          "insert": "47777",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " ("
-        },
-        {
-          "insert": "47778",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " for Annotator Dev)."
+          "insert": "The URLs default to this Mac's Tailscale IPv4 address, then its en0 and en1 LAN addresses, on port 47777 (47778 for Parley Dev)."
         }
       ],
       "children": [
@@ -2196,7 +2103,7 @@
           }
         },
         {
-          "insert": " pairs the app with one session. ScrawlKit then writes it as the timeline's top-level "
+          "insert": " pairs the app with one session. ParleyKit then writes it as the timeline's top-level "
         },
         {
           "insert": "session",
@@ -2218,7 +2125,16 @@
       },
       "text": [
         {
-          "insert": "The phone keeps the config in its Keychain under "
+          "insert": "The phone stores config in Keychain under "
+        },
+        {
+          "insert": "ai.codecaine.parley",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (migrating legacy "
         },
         {
           "insert": "dev.kitlangton.scrawl",
@@ -2227,10 +2143,10 @@
           }
         },
         {
-          "insert": ". Open "
+          "insert": "). Open "
         },
         {
-          "insert": "<scheme>://scrawl?reset=1",
+          "insert": "<scheme>://parley?reset=1",
           "attributes": {
             "code": true
           }
@@ -2249,16 +2165,7 @@
       },
       "text": [
         {
-          "insert": "For a cabled fallback through "
-        },
-        {
-          "insert": "devicectl",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", list the apps' bundle IDs under "
+          "insert": "For a cabled fallback through devicectl, list the apps' bundle IDs under "
         },
         {
           "insert": "\"usbApps\"",
@@ -2279,13 +2186,22 @@
           "insert": ". The Mac then reads recordings from each app's "
         },
         {
+          "insert": "Documents/Parley",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
+        },
+        {
           "insert": "Documents/Scrawl",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " folder."
+          "insert": ") folder."
         }
       ],
       "children": []
@@ -2309,19 +2225,10 @@
       "props": {},
       "text": [
         {
-          "insert": "The ingest server listens on "
+          "insert": "The ingest server listens on 0.0.0.0 at the ingest port. The app starts it at launch, and "
         },
         {
-          "insert": "0.0.0.0",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " at the ingest port. The app starts it at launch, and "
-        },
-        {
-          "insert": "scrawl serve",
+          "insert": "parley serve",
           "attributes": {
             "code": true
           }
@@ -2484,13 +2391,22 @@
           "insert": "The phone sets the wait in seconds with "
         },
         {
+          "insert": "X-Parley-Wait",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
+        },
+        {
           "insert": "X-Scrawl-Wait",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". Without the header the wait is 25 s, and it is never more than 45 s."
+          "insert": "). Without the header the wait is 25 s, capped at 45 s."
         }
       ],
       "children": []
@@ -2640,7 +2556,7 @@
           "insert": "With "
         },
         {
-          "insert": "SCRAWL_NO_OPENCODE",
+          "insert": "PARLEY_NO_OPENCODE",
           "attributes": {
             "code": true
           }
@@ -2649,22 +2565,13 @@
           "insert": " set, or with "
         },
         {
-          "insert": "scrawl serve --no-opencode",
+          "insert": "parley serve --no-opencode",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", nothing is sent and the reply says "
-        },
-        {
-          "insert": "saved",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ". The "
+          "insert": ", nothing is sent and the reply says saved. The "
         },
         {
           "insert": "autoSend",
@@ -2689,7 +2596,7 @@
           "insert": "The app also copies the bundle to the clipboard and shows it on the island. "
         },
         {
-          "insert": "scrawl serve",
+          "insert": "parley serve",
           "attributes": {
             "code": true
           }
@@ -2737,7 +2644,7 @@
           }
         },
         {
-          "insert": " that has no "
+          "insert": " without "
         },
         {
           "insert": ".sent",
@@ -2749,13 +2656,22 @@
           "insert": ", from "
         },
         {
+          "insert": "Documents/Parley",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", legacy "
+        },
+        {
           "insert": "Documents/Scrawl",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " or the legacy "
+          "insert": ", or "
         },
         {
           "insert": "Documents/Tether",
@@ -2804,7 +2720,7 @@
           }
         },
         {
-          "insert": " file holds the session name, all that older ScrawlKit builds read."
+          "insert": " file holds the session name for older builds."
         }
       ],
       "children": []
@@ -2837,7 +2753,7 @@
           }
         },
         {
-          "insert": ". ScrawlKit's "
+          "insert": ". ParleyKit's "
         },
         {
           "insert": "IngestReply",
@@ -3083,10 +2999,10 @@
       },
       "text": [
         {
-          "insert": "To recover a failed delivery, read that top-level field and check whether the capture already arrived before you send it again. "
+          "insert": "To recover a failed delivery, read that top-level field and check whether the capture already arrived before sending again. "
         },
         {
-          "insert": "scrawl send --session",
+          "insert": "parley send --session",
           "attributes": {
             "code": true
           }
@@ -3173,7 +3089,7 @@
       "props": {},
       "text": [
         {
-          "insert": "A setup link can point at a hosted endpoint instead of a Mac, for phones that are not on your LAN or tailnet. The endpoint speaks the Mac's protocol: "
+          "insert": "A setup link can point at a hosted HTTPS endpoint instead of a Mac. The endpoint speaks "
         },
         {
           "insert": "GET {url}/health",
@@ -3191,24 +3107,15 @@
           }
         },
         {
-          "insert": " with a bearer token. When any configured URL is "
+          "insert": " with a bearer token. When any URL is HTTPS, recordings go through the outbox in "
         },
         {
-          "insert": "https",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", recordings go through a durable outbox in "
-        },
-        {
-          "insert": "Sources/ScrawlKit/Outbox.swift",
+          "insert": "Sources/ParleyKit/Outbox.swift",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "Sources/ScrawlKit/Outbox.swift"
+              "path": "Sources/ParleyKit/Outbox.swift"
             }
           }
         },
@@ -3226,7 +3133,7 @@
       },
       "text": [
         {
-          "insert": "ledger://scrawl?url=https%3A%2F%2Fexample.com%2Fapi%2Fscrawl%2Fledger&token=…"
+          "insert": "ledger://parley?url=https%3A%2F%2Fexample.com%2Fapi%2Fparley%2Fledger&token=…"
         }
       ],
       "children": []
@@ -3323,19 +3230,10 @@
       },
       "text": [
         {
-          "insert": "The recording is staged in "
+          "insert": "The recording is staged in tmp, never in "
         },
         {
-          "insert": "tmp",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", never in "
-        },
-        {
-          "insert": "Documents/Scrawl",
+          "insert": "Documents/Parley",
           "attributes": {
             "code": true
           }
@@ -3344,7 +3242,7 @@
           "insert": ", and is not added to "
         },
         {
-          "insert": "Scrawl.shared.recordings",
+          "insert": "Parley.shared.recordings",
           "attributes": {
             "code": true
           }
@@ -3600,7 +3498,7 @@
       },
       "text": [
         {
-          "insert": "A permanent failure says \"Scrawl link expired · Ask Kit for a new one\", \"Too large to send\" or \"Couldn't send\", with Share. Share shares copies of the recording and leaves the entry queued."
+          "insert": "A permanent failure shows \"Parley link expired · Ask Kit for a new one\", \"Too large to send\", or \"Couldn't send\", with Share. Share exports copies and keeps the entry queued."
         }
       ],
       "children": []
@@ -3641,7 +3539,7 @@
           }
         },
         {
-          "insert": " check at the start of a recording also goes to the HTTPS endpoint. A 401 there shows \"Scrawl link expired\" beside the strip."
+          "insert": " check at recording start also goes to the HTTPS endpoint. A 401 there shows \"Parley link expired\" beside the strip."
         }
       ],
       "children": []
@@ -3783,7 +3681,7 @@
       },
       "text": [
         {
-          "insert": "func application(_: UIApplication, handleEventsForBackgroundURLSession identifier: String,\n                 completionHandler: @escaping () -> Void) {\n  Scrawl.handleBackgroundURLSessionEvents(identifier: identifier, completionHandler: completionHandler)\n}"
+          "insert": "func application(_: UIApplication, handleEventsForBackgroundURLSession identifier: String,\n                 completionHandler: @escaping () -> Void) {\n  Parley.handleBackgroundURLSessionEvents(identifier: identifier, completionHandler: completionHandler)\n}"
         }
       ],
       "children": []
@@ -3807,7 +3705,7 @@
       "props": {},
       "text": [
         {
-          "insert": "You can AirDrop the "
+          "insert": "AirDrop the "
         },
         {
           "insert": ".mp4",
@@ -3828,7 +3726,7 @@
           "insert": " pair to the Mac and run "
         },
         {
-          "insert": "scrawl import",
+          "insert": "parley import",
           "attributes": {
             "code": true
           }
@@ -3852,7 +3750,7 @@
           }
         },
         {
-          "insert": " names a timeline that is not beside the movie."
+          "insert": " names a separate timeline file."
         }
       ],
       "children": []
@@ -3865,7 +3763,7 @@
       },
       "text": [
         {
-          "insert": "scrawl import ~/Downloads/20261013T164000.mp4 --timeline ~/Downloads/20261013T164000.json"
+          "insert": "parley import ~/Downloads/20261013T164000.mp4 --timeline ~/Downloads/20261013T164000.json"
         }
       ],
       "children": []
@@ -3950,7 +3848,7 @@
       },
       "text": [
         {
-          "insert": "scrawl import",
+          "insert": "parley import",
           "attributes": {
             "code": true
           }
@@ -3983,7 +3881,7 @@
           }
         },
         {
-          "insert": " to pick the transcriber."
+          "insert": " to pick the engine."
         }
       ],
       "children": []
@@ -4007,16 +3905,16 @@
       "props": {},
       "text": [
         {
-          "insert": "On an always-on Mac that the phone reaches over Tailscale, "
+          "insert": "On an always-on Mac reachable over Tailscale, "
         },
         {
-          "insert": "scrawl serve",
+          "insert": "parley serve",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " takes authenticated ScrawlKit uploads without the GUI app. It builds bundles and routes them into local OpenCode sessions with the same auth, dedupe and retries as the app."
+          "insert": " accepts authenticated ParleyKit uploads without the GUI app. It builds bundles and routes them into local OpenCode sessions with the same auth, dedupe, and retries as the app."
         }
       ],
       "children": []
@@ -4029,7 +3927,7 @@
       },
       "text": [
         {
-          "insert": "scrawl serve [--port 47777] [--usb] [--no-opencode]"
+          "insert": "parley serve [--port 47777] [--usb] [--no-opencode]"
         }
       ],
       "children": []
@@ -4102,103 +4000,31 @@
           "insert": "To run "
         },
         {
-          "insert": "scrawl serve",
+          "insert": "parley serve",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " under "
+          "insert": " under launchd, create a LaunchAgent plist in "
         },
         {
-          "insert": "launchd",
+          "insert": "~/Library/LaunchAgents/",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", do these steps."
-        }
-      ],
-      "children": []
-    },
-    "ip-serve-ld1": {
-      "id": "ip-serve-ld1",
-      "type": "list-item",
-      "props": {
-        "ordered": true
-      },
-      "text": [
-        {
-          "insert": "Copy "
+          "insert": " pointing to your installed "
         },
         {
-          "insert": "scripts/scrawl-serve.plist",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "scripts/scrawl-serve.plist"
-            }
-          }
-        },
-        {
-          "insert": " into "
-        },
-        {
-          "insert": "~/Library/LaunchAgents",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": "."
-        }
-      ],
-      "children": [
-        "ip-serve-ld1c"
-      ]
-    },
-    "ip-serve-ld1c": {
-      "id": "ip-serve-ld1c",
-      "type": "code",
-      "props": {
-        "language": "sh"
-      },
-      "text": [
-        {
-          "insert": "cp scripts/scrawl-serve.plist ~/Library/LaunchAgents/dev.kitlangton.scrawl.serve.plist"
-        }
-      ],
-      "children": []
-    },
-    "ip-serve-ld2": {
-      "id": "ip-serve-ld2",
-      "type": "list-item",
-      "props": {
-        "ordered": true
-      },
-      "text": [
-        {
-          "insert": "Set the first "
-        },
-        {
-          "insert": "ProgramArguments",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " entry to your "
-        },
-        {
-          "insert": "scrawl",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " binary. The file names a binary in another user's home folder."
+          "insert": " binary and bootstrap it."
         }
       ],
       "children": []
@@ -4226,7 +4052,7 @@
       },
       "text": [
         {
-          "insert": "launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.kitlangton.scrawl.serve.plist"
+          "insert": "launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.codecaine.parley.serve.plist"
         }
       ],
       "children": []

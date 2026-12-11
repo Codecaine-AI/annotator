@@ -55,7 +55,7 @@
       "props": {},
       "text": [
         {
-          "insert": "A place is a reference to what the human pointed at, as the app itself names it. It is never screen text. When app state is on, each click, pin and mark stores a place record. This page gives the id rule that an app follows so that Annotator can read its places."
+          "insert": "A place is a reference to what the human pointed at, as the app itself names it. It is never screen text. When app state is on, each click, pin and mark stores a place record. This page gives the id rule that an app follows so Parley can read its places."
         }
       ],
       "children": []
@@ -137,7 +137,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator stores an id that has the "
+          "insert": "Parley stores an id that has the "
         },
         {
           "insert": "kind:",
@@ -157,7 +157,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator matches this pattern, not a fixed list of kinds. So an id that a UI library makes, such as "
+          "insert": "Parley matches this pattern, not a fixed list of kinds. So an id that a UI library makes, such as "
         },
         {
           "insert": ":r1:",
@@ -186,7 +186,16 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator reads 2 kinds specially. Every other kind fills only the id field."
+          "insert": "Parley reads 2 kinds specially. Every other kind fills only the "
+        },
+        {
+          "insert": "id",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " field."
         }
       ],
       "children": []
@@ -204,52 +213,52 @@
           [
             [
               {
-                "insert": "doc",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "doc"
               }
             ],
             [
               {
-                "insert": "page",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "page"
               }
             ],
             [
               {
-                "insert": "doc:getting-started",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "doc:getting-started"
               }
             ]
           ],
           [
             [
               {
-                "insert": "block",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "block"
               }
             ],
             [
               {
-                "insert": "block",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "block"
               }
             ],
             [
               {
-                "insert": "block:intro",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "block:intro"
               }
             ]
           ],
@@ -257,10 +266,10 @@
             "Any other kind",
             [
               {
-                "insert": "id",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "id"
               },
               {
                 "insert": " only"
@@ -268,15 +277,15 @@
             ],
             [
               {
-                "insert": "opt:a",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "opt:a"
               }
             ]
           ]
         ],
-        "title": "Kinds that Annotator reads specially"
+        "title": "Kinds that Parley reads specially"
       },
       "children": []
     },
@@ -299,7 +308,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator reads ids through Accessibility only. The table gives where each type of app puts the id."
+          "insert": "Parley reads ids through Accessibility only. The table gives where each type of app puts the id."
         }
       ],
       "children": []
@@ -311,7 +320,7 @@
         "columns": [
           "App",
           "Put the id on",
-          "Annotator reads"
+          "Parley reads"
         ],
         "rows": [
           [
@@ -321,19 +330,19 @@
                 "insert": "A real HTML "
               },
               {
-                "insert": "id",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "id"
               },
               {
                 "insert": " on the element. If the id is added to an element that exists already, also give it a role such as "
               },
               {
-                "insert": "group",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "group"
               },
               {
                 "insert": "."
@@ -341,19 +350,19 @@
             ],
             [
               {
-                "insert": "AXDOMIdentifier",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "AXDOMIdentifier"
               },
               {
                 "insert": ". Chromium shows no "
               },
               {
-                "insert": "data-*",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "data-*"
               },
               {
                 "insert": " attribute."
@@ -364,19 +373,19 @@
             "A choice on a web page",
             [
               {
-                "insert": "role=\"option\"",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "role=\"option\""
               },
               {
                 "insert": " and "
               },
               {
-                "insert": "aria-selected",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "aria-selected"
               },
               {
                 "insert": " on the element with the id."
@@ -384,10 +393,10 @@
             ],
             [
               {
-                "insert": "AXSelected",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "AXSelected"
               },
               {
                 "insert": ", as true or false."
@@ -398,10 +407,10 @@
             "Native Mac app",
             [
               {
-                "insert": "accessibilityIdentifier",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "accessibilityIdentifier"
               },
               {
                 "insert": " on the view."
@@ -409,10 +418,10 @@
             ],
             [
               {
-                "insert": "AXIdentifier",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "AXIdentifier"
               }
             ]
           ]
@@ -478,19 +487,10 @@
           }
         },
         {
-          "insert": " field of a "
+          "insert": " field of a click event and of a stroke in "
         },
         {
-          "insert": "click",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " event and of a stroke in "
-        },
-        {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -693,10 +693,10 @@
           [
             [
               {
-                "insert": "accessibility",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "accessibility"
               }
             ],
             [
@@ -704,10 +704,10 @@
                 "insert": "A lookup found an "
               },
               {
-                "insert": "id",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "id"
               },
               {
                 "insert": "."
@@ -717,10 +717,10 @@
           [
             [
               {
-                "insert": "conflict",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "conflict"
               }
             ],
             [
@@ -728,10 +728,10 @@
                 "insert": "The probe points of one stroke gave 2 or more different "
               },
               {
-                "insert": "block",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "block"
               },
               {
                 "insert": " values. The record then has no id."
@@ -741,13 +741,13 @@
           [
             [
               {
-                "insert": "none",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "none"
               }
             ],
-            "No place id was found, or a mark's lookups did not all finish in time. The record stays in scrawl.json only."
+            "No place id was found, or a mark's lookups did not all finish in time. The record stays in parley.json only."
           ]
         ],
         "title": "Place sources"

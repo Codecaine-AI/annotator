@@ -261,7 +261,7 @@
           "insert": " on "
         },
         {
-          "insert": "scrawl reprocess",
+          "insert": "parley reprocess",
           "attributes": {
             "code": true
           }
@@ -270,7 +270,7 @@
           "insert": " or "
         },
         {
-          "insert": "scrawl inspect",
+          "insert": "parley inspect",
           "attributes": {
             "code": true
           }
@@ -466,17 +466,14 @@
       "props": {
         "steps": [
           {
-            "text": "Look Up One Point",
             "steps": [
               {
-                "text": "Find the Element",
                 "steps": [
                   {
                     "text": "Ask the system-wide element for the element at the point",
                     "trace": true
                   },
                   {
-                    "text": "If the element belongs to an Annotator window",
                     "steps": [
                       {
                         "text": "Find the topmost visible window of another app under the point"
@@ -484,22 +481,22 @@
                       {
                         "text": "Ask that app for the element at the point"
                       }
-                    ]
+                    ],
+                    "text": "If the element belongs to a Parley window"
                   }
-                ]
+                ],
+                "text": "Find the Element"
               },
               {
-                "text": "Read the Path",
                 "steps": [
                   {
                     "text": "Read the role and subrole of each element up to its window"
                   },
                   {
-                    "text": "At most 64 ancestors, and the walk up stops when the 250 ms budget ends.",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "At most 64 ancestors, and the walk up stops when the 250 ms budget ends."
                   },
                   {
-                    "text": "If the app is a password manager or the path does not reach the window",
                     "steps": [
                       {
                         "text": "Keep only the role"
@@ -507,40 +504,41 @@
                       {
                         "text": "Return the hit"
                       }
-                    ]
+                    ],
+                    "text": "If the app is a password manager or the path does not reach the window"
                   }
-                ]
+                ],
+                "text": "Read the Path"
               },
               {
-                "text": "Choose the Element to Name",
                 "steps": [
                   {
-                    "text": "If an input is on the path",
                     "steps": [
                       {
                         "text": "Name the input"
                       },
                       {
-                        "text": "Text inside an input is the input's value, so it is never read.",
-                        "kind": "note"
+                        "kind": "note",
+                        "text": "Text inside an input is the input's value, so it is never read."
                       }
-                    ]
+                    ],
+                    "text": "If an input is on the path"
                   },
                   {
-                    "text": "If the element is static text, an image, a group, or unknown",
                     "steps": [
                       {
                         "text": "Name a control within two parents, such as a button"
                       }
-                    ]
+                    ],
+                    "text": "If the element is static text, an image, a group, or unknown"
                   },
                   {
                     "text": "Otherwise name the element itself"
                   }
-                ]
+                ],
+                "text": "Choose the Element to Name"
               },
               {
-                "text": "Read the Names",
                 "steps": [
                   {
                     "text": "Read the title, description, and identifier"
@@ -549,7 +547,6 @@
                     "text": "Read the value only for static text"
                   },
                   {
-                    "text": "If the budget ends during these reads",
                     "steps": [
                       {
                         "text": "Keep only the role"
@@ -557,12 +554,13 @@
                       {
                         "text": "Return the hit"
                       }
-                    ]
+                    ],
+                    "text": "If the budget ends during these reads"
                   }
-                ]
+                ],
+                "text": "Read the Names"
               },
               {
-                "text": "Read the Rest",
                 "steps": [
                   {
                     "text": "Read the role description as the role"
@@ -577,12 +575,14 @@
                     "text": "Read the file name of the window's `AXDocument` without its query"
                   },
                   {
-                    "text": "Each read here is skipped once the budget ends. Each string is cut to one line of 60 characters, and an identifier to 200.",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "Each read here is skipped once the budget ends. Each string is cut to one line of 60 characters, and an identifier to 200."
                   }
-                ]
+                ],
+                "text": "Read the Rest"
               }
-            ]
+            ],
+            "text": "Look Up One Point"
           }
         ]
       },
@@ -597,7 +597,7 @@
           "insert": "Lookups run one at a time on the "
         },
         {
-          "insert": "scrawl-ax",
+          "insert": "parley-ax",
           "attributes": {
             "code": true
           }
@@ -657,19 +657,16 @@
       "props": {},
       "text": [
         {
-          "insert": "A lookup never reads a window title. On Windows, UI Automation does the lookup, as "
+          "insert": "A lookup never reads a window title. Shared Accessibility helpers live in "
         },
         {
-          "insert": "Windows",
+          "insert": "src/shared/ax/",
           "attributes": {
-            "reference": {
-              "kind": "doc",
-              "path": "10-system-design/90-windows"
-            }
+            "code": true
           }
         },
         {
-          "insert": " describes."
+          "insert": "."
         }
       ],
       "children": []
@@ -683,7 +680,7 @@
           "insert": "The table lists where each result lands in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -883,7 +880,7 @@
           "insert": " field of "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -987,7 +984,7 @@
           "insert": "The log runs whether app state is on or off, because auto-crop reads it. Titles stay in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1104,7 +1101,7 @@
           }
         },
         {
-          "insert": " tag after the "
+          "insert": " tag after "
         },
         {
           "insert": "<bundle>",
@@ -1113,7 +1110,7 @@
           }
         },
         {
-          "insert": " tag, and after "
+          "insert": " (and after "
         },
         {
           "insert": "<destination>",
@@ -1122,7 +1119,7 @@
           }
         },
         {
-          "insert": " when the capture has one. Its "
+          "insert": " when present). Its "
         },
         {
           "insert": "command",
@@ -1131,10 +1128,10 @@
           }
         },
         {
-          "insert": " attribute is the command to run, with the keyframe number for N. The command starts with "
+          "insert": " attribute starts with "
         },
         {
-          "insert": "scrawl",
+          "insert": "parley",
           "attributes": {
             "code": true
           }
@@ -1143,13 +1140,13 @@
           "insert": ", or "
         },
         {
-          "insert": "scrawl-dev",
+          "insert": "parley-dev",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " in Annotator Dev."
+          "insert": " in Parley Dev."
         }
       ],
       "children": []
@@ -1162,7 +1159,7 @@
       },
       "text": [
         {
-          "insert": "<app_shots command=\"scrawl appshot <capture id> --frame N\" />"
+          "insert": "<app_shots command=\"parley appshot <capture id> --frame N\" />"
         }
       ],
       "children": []
@@ -1171,8 +1168,8 @@
       "id": "shots-img",
       "type": "image",
       "props": {
-        "alt": "Mockup of a pasted capture with its app shots command, then scrawl appshot listing three keyframes' windows and printing keyframe 1's outline, where the text field shows only its name.",
-        "caption": "Approved design mockup of the paste and of scrawl appshot. The real paste gives the command in the <app_shots> tag, as in the block above.",
+        "alt": "Mockup of a pasted capture with its appshot command, listing three keyframes and printing keyframe 1's outline.",
+        "caption": "Approved design mockup of the paste and of appshot output. The real paste gives the parley appshot command in the <app_shots> tag.",
         "src": "./assets/images/appshot-cli.jpg"
       },
       "children": []
@@ -1199,7 +1196,7 @@
           "insert": "One walker thread, "
         },
         {
-          "insert": "scrawl-appshot",
+          "insert": "parley-appshot",
           "attributes": {
             "code": true
           }
@@ -1267,7 +1264,7 @@
       "props": {},
       "text": [
         {
-          "insert": "A paused recording takes none, and resuming takes one at once. Annotator's own windows are never read."
+          "insert": "A paused recording takes none, and resuming takes one at once. Parley's own windows are never read."
         }
       ],
       "children": []
@@ -1582,7 +1579,7 @@
       "props": {},
       "text": [
         {
-          "insert": "When its "
+          "insert": "When "
         },
         {
           "insert": "AXManualAccessibility",
@@ -1591,7 +1588,7 @@
           }
         },
         {
-          "insert": " reads false, Annotator sets it, skips the first empty tree, and lets the next trigger read the real one. An app whose attribute cannot be read is left alone."
+          "insert": " is false, Parley sets it and skips the first empty tree. An unreadable attribute stays unchanged."
         }
       ],
       "children": []
@@ -1602,7 +1599,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator sets the attribute back when the capture finishes or is cancelled, and only for apps where it set it."
+          "insert": "Parley sets the attribute back when the capture finishes or is cancelled, and only for apps where it set it."
         }
       ],
       "children": []
@@ -1613,7 +1610,7 @@
       "props": {},
       "text": [
         {
-          "insert": "If Annotator crashes mid-capture, the app keeps its tree on until it restarts. That costs the app some speed and nothing else."
+          "insert": "If Parley crashes mid-capture, the app keeps its tree on until it restarts. That costs the app some speed and nothing else."
         }
       ],
       "children": []
@@ -1817,7 +1814,7 @@
           "insert": "Cancelling deletes the spool with the bundle, and "
         },
         {
-          "insert": "scrawl recover",
+          "insert": "parley recover",
           "attributes": {
             "code": true
           }
@@ -1843,7 +1840,16 @@
           }
         },
         {
-          "insert": " deletes the spool of each capture folder without a "
+          "insert": " deletes the spool of each capture folder without a manifest ("
+        },
+        {
+          "insert": "parley.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or "
         },
         {
           "insert": "scrawl.json",
@@ -1852,7 +1858,7 @@
           }
         },
         {
-          "insert": "."
+          "insert": ")."
         }
       ],
       "children": []
@@ -2080,7 +2086,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl reprocess",
+          "insert": "parley reprocess",
           "attributes": {
             "code": true
           }
@@ -2098,7 +2104,7 @@
           "insert": " along and matches the new keyframes to it. "
         },
         {
-          "insert": "scrawl recover",
+          "insert": "parley recover",
           "attributes": {
             "code": true
           }
@@ -2128,7 +2134,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl appshot [BUNDLE] [--frame N] [--json]",
+          "insert": "parley appshot [BUNDLE] [--frame N] [--json]",
           "attributes": {
             "code": true
           }
@@ -2171,10 +2177,10 @@
             "No shots in the capture",
             [
               {
-                "insert": "no app shots in this capture",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "no app shots in this capture"
               }
             ],
             "0"
@@ -2182,10 +2188,10 @@
           [
             [
               {
-                "insert": "--frame",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--frame"
               },
               {
                 "insert": " left out"
@@ -2197,10 +2203,10 @@
           [
             [
               {
-                "insert": "--frame N",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--frame N"
               },
               {
                 "insert": " out of range"
@@ -2212,10 +2218,10 @@
           [
             [
               {
-                "insert": "--frame N",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--frame N"
               },
               {
                 "insert": " without a shot"
@@ -2227,10 +2233,10 @@
           [
             [
               {
-                "insert": "--frame N",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--frame N"
               },
               {
                 "insert": " with a shot"
@@ -2240,7 +2246,7 @@
             "0"
           ]
         ],
-        "title": "scrawl appshot outputs"
+        "title": "parley appshot outputs"
       },
       "children": []
     },
@@ -3391,7 +3397,7 @@
           "insert": ") in "
         },
         {
-          "insert": "scrawl inspect --marks",
+          "insert": "parley inspect --marks",
           "attributes": {
             "code": true
           }
@@ -3400,13 +3406,13 @@
           "insert": " and "
         },
         {
-          "insert": "scrawl zoom --mark",
+          "insert": "parley zoom --mark",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". The numbers never go on an image, which shows only the red ink. The paste gives each mark its own line in "
+          "insert": ". The numbers never go on an image. The paste gives each mark its own line in "
         },
         {
           "insert": "<marks>",
@@ -3461,7 +3467,7 @@
           "insert": " in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -3505,7 +3511,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl inspect --marks [--json]",
+          "insert": "parley inspect --marks [--json]",
           "attributes": {
             "code": true
           }
@@ -3531,7 +3537,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl zoom --mark 2 [--frame 2]",
+          "insert": "parley zoom --mark 2 [--frame 2]",
           "attributes": {
             "code": true
           }
@@ -3579,17 +3585,17 @@
       "props": {},
       "text": [
         {
-          "insert": "src/privacy.rs",
+          "insert": "src/shared/privacy.rs",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "src/privacy.rs"
+              "path": "src/shared/privacy.rs"
             }
           }
         },
         {
-          "insert": " is the one policy for every collector: click and mark lookups, window-log titles, the capture's "
+          "insert": " is the one policy for every collector: click and mark lookups, window-log titles, "
         },
         {
           "insert": "target.windowTitle",
@@ -3598,10 +3604,10 @@
           }
         },
         {
-          "insert": ", dev-page events, and app shots. So it holds for "
+          "insert": ", dev-page events, Annotate app shots, and Capture mode app shots. It governs "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -3616,7 +3622,7 @@
           }
         },
         {
-          "insert": ", the clipboard, "
+          "insert": ", clipboard, "
         },
         {
           "insert": "appshots/",
@@ -3628,13 +3634,13 @@
           "insert": ", and "
         },
         {
-          "insert": "scrawl appshot",
+          "insert": "shot.json",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " output."
+          "insert": "."
         }
       ],
       "children": []
@@ -4352,7 +4358,7 @@
           }
         },
         {
-          "insert": " is small text, so retention leaves it with the capture after the video and audio are cleaned, like "
+          "insert": " is small text, so retention leaves it with the capture after video and audio are cleaned, like "
         },
         {
           "insert": "frames/",
@@ -4364,7 +4370,7 @@
           "insert": " and "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -4727,17 +4733,26 @@
       "props": {},
       "text": [
         {
-          "insert": "src/privacy.rs",
+          "insert": "src/shared/privacy.rs",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "src/privacy.rs"
+              "path": "src/shared/privacy.rs"
             }
           }
         },
         {
-          "insert": " holds the policy."
+          "insert": " holds the shared privacy policy, and "
+        },
+        {
+          "insert": "src/shared/ax/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " holds the shared Accessibility helpers."
         }
       ],
       "children": []

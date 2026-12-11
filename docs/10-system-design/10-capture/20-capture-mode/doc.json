@@ -1,0 +1,768 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-b220e0414bee747cd322a850fc7985c8",
+  "title": "Capture Mode",
+  "root": "root",
+  "blocks": {
+    "root": {
+      "id": "root",
+      "type": "paragraph",
+      "props": {},
+      "children": [
+        "cm-open",
+        "cm-flow-h",
+        "cm-flow-p",
+        "cm-flow-po",
+        "cm-server-h",
+        "cm-server-p",
+        "cm-server-t",
+        "cm-cfg-l1",
+        "cm-cfg-l2",
+        "cm-shape-h",
+        "cm-shape-p",
+        "cm-shape-ss",
+        "cm-cache-h",
+        "cm-cache-p",
+        "cm-cache-l1",
+        "cm-cache-l2",
+        "cm-cache-l3",
+        "cm-cache-l4",
+        "cm-files-h",
+        "cm-files-p",
+        "cm-files-ft"
+      ]
+    },
+    "cm-open": {
+      "id": "cm-open",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "In Capture mode, one hotkey press (default "
+        },
+        {
+          "insert": "⌥⇧C",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", or "
+        },
+        {
+          "insert": "⌃⌥C",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in Parley Dev) captures the front window as an app shot. Parley posts it to Knowledge Intake, opens T3 Code on the new thread, and starts a dictation into its composer. Capture builds only on "
+        },
+        {
+          "insert": "src/shared/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and never imports Annotate or Dictate modules."
+        }
+      ],
+      "children": []
+    },
+    "cm-flow-h": {
+      "id": "cm-flow-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Press Flow"
+        }
+      ],
+      "children": []
+    },
+    "cm-flow-p": {
+      "id": "cm-flow-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "features::capture::run",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/features/capture/mod.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/features/capture/mod.rs"
+            }
+          }
+        },
+        {
+          "insert": " executes each press off the main thread. "
+        },
+        {
+          "insert": "Press::begin",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " drops overlapping presses so one press opens at most one thread link."
+        }
+      ],
+      "children": []
+    },
+    "cm-flow-po": {
+      "id": "cm-flow-po",
+      "type": "process-outline",
+      "props": {
+        "steps": [
+          {
+            "steps": [
+              {
+                "steps": [
+                  {
+                    "text": "Sweep expired cache folders with `cache::sweep`, keeping shots that wait for the Hub"
+                  },
+                  {
+                    "text": "Read the front app (`shared::screen::front_app`)"
+                  },
+                  {
+                    "steps": [
+                      {
+                        "text": "Record only app name, bundle id, and `withheld: \"sensitive app\"`"
+                      },
+                      {
+                        "text": "Skip window read, tab URL, and PNG capture"
+                      }
+                    ],
+                    "text": "If `privacy::is_sensitive_app` is true"
+                  },
+                  {
+                    "steps": [
+                      {
+                        "text": "Read the front window id, title, document, outline, and selection (`shared::ax::front::read`)"
+                      },
+                      {
+                        "text": "Read the browser tab URL via AppleScript (`shared::ax::browser`) when applicable"
+                      },
+                      {
+                        "text": "Take `window.png` (`shared::screen::window_png`) when nothing is withheld and no sheet is attached"
+                      }
+                    ],
+                    "text": "Else"
+                  }
+                ],
+                "text": "Capture Front Window"
+              },
+              {
+                "steps": [
+                  {
+                    "text": "Create `~/Library/Caches/<bundle id>/capture/shot-<ms>/` (mode 0700)"
+                  },
+                  {
+                    "text": "Write `window.png` and `shot.json` with mode 0600"
+                  },
+                  {
+                    "text": "Nudge the Hub work trail sender (`shared::hub::nudge`)"
+                  }
+                ],
+                "text": "Cache Locally"
+              },
+              {
+                "steps": [
+                  {
+                    "text": "POST `{ trigger: \"appshot\", items: [AppShotItem] }` to `<server>/api/intakes` via `curl` stdin"
+                  },
+                  {
+                    "text": "Send header `x-ks-client: app` with no `Origin` header (90 s max timeout)"
+                  },
+                  {
+                    "text": "Open `t3code://threads/<environment>/<thread>` (or `t3code://app` if no environment id returned)"
+                  }
+                ],
+                "text": "Post to Intake and Open T3 Code"
+              },
+              {
+                "steps": [
+                  {
+                    "text": "Wait for T3 Code to reach front and show the opened thread route (`shared::t3code::bring_up`)"
+                  },
+                  {
+                    "text": "Start a dictation only when `captureDictates` is on, the composer has focus, and the bar is free"
+                  },
+                  {
+                    "text": "Never press Enter after inserting the dictated words"
+                  }
+                ],
+                "text": "Follow-Up Dictation"
+              }
+            ],
+            "text": "Capture Press Flow"
+          }
+        ]
+      },
+      "children": []
+    },
+    "cm-server-h": {
+      "id": "cm-server-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Server Selection and Config"
+        }
+      ],
+      "children": []
+    },
+    "cm-server-p": {
+      "id": "cm-server-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "intake::server_address",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/features/capture/intake.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/features/capture/intake.rs"
+            }
+          }
+        },
+        {
+          "insert": " resolves the Knowledge server address in a fixed order and strips any trailing slash."
+        }
+      ],
+      "children": []
+    },
+    "cm-server-t": {
+      "id": "cm-server-t",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Priority",
+          "Source",
+          "Notes"
+        ],
+        "rows": [
+          [
+            "1",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "captureServer"
+              },
+              {
+                "insert": " in config.json"
+              }
+            ],
+            "Validated by intake::valid_server (http or https with host, no userinfo or spaces)"
+          ],
+          [
+            "2",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "KS_API_URL"
+              },
+              {
+                "insert": " environment variable"
+              }
+            ],
+            "Read from the process environment (skipped under cfg!(test))"
+          ],
+          [
+            "3",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "KS_API_URL"
+              },
+              {
+                "insert": " in ~/.config/codecaine/env"
+              }
+            ],
+            "Machine env file, stripping optional export prefix and quotes"
+          ],
+          [
+            "4",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "https://knowledge.lascari.dev"
+              }
+            ],
+            "Built-in DEFAULT_SERVER when none of the above is set"
+          ]
+        ],
+        "title": "Capture server resolution order"
+      },
+      "children": []
+    },
+    "cm-cfg-l1": {
+      "id": "cm-cfg-l1",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "shortcuts.capture",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " sets the chord (default "
+        },
+        {
+          "insert": "⌥⇧C",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", or "
+        },
+        {
+          "insert": "⌃⌥C",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in Parley Dev). If an older config saved another shortcut on Capture's default, "
+        },
+        {
+          "insert": "free_saved_keys",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " keeps the saved shortcut and moves Capture to the first free chord."
+        }
+      ],
+      "children": []
+    },
+    "cm-cfg-l2": {
+      "id": "cm-cfg-l2",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "captureDictates",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " controls follow-up dictation into T3 Code's composer (default "
+        },
+        {
+          "insert": "true",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "). "
+        },
+        {
+          "insert": "ui::capture_dictation::next",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/ui/capture_dictation.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/ui/capture_dictation.rs"
+            }
+          }
+        },
+        {
+          "insert": " suppresses dictation after a failed post, a sensitive app, a browser internal page, or a busy bar."
+        }
+      ],
+      "children": []
+    },
+    "cm-shape-h": {
+      "id": "cm-shape-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "AppShot and Privacy Withholds"
+        }
+      ],
+      "children": []
+    },
+    "cm-shape-p": {
+      "id": "cm-shape-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Each press writes "
+        },
+        {
+          "insert": "shot.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to the cache folder using the "
+        },
+        {
+          "insert": "AppShot",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " struct and posts an "
+        },
+        {
+          "insert": "AppShotItem",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " referencing that file path."
+        }
+      ],
+      "children": []
+    },
+    "cm-shape-ss": {
+      "id": "cm-shape-ss",
+      "type": "state-shape",
+      "props": {
+        "description": "Saved app shot in ~/Library/Caches/<bundle id>/capture/shot-<ms>/shot.json.",
+        "example": "{\n  \"app\": \"Google Chrome\",\n  \"bundleId\": \"com.google.Chrome\",\n  \"title\": \"Docs - Example\",\n  \"selection\": \"small diff gates\",\n  \"url\": \"https://example.com/docs\",\n  \"outline\": \"web area\\n  heading \\\"Docs\\\"\",\n  \"imagePath\": \"/Users/me/Library/Caches/ai.codecaine.parley/capture/shot-1800000000000/window.png\"\n}",
+        "fields": [
+          {
+            "description": "Front app name filtered through privacy::text.",
+            "name": "app",
+            "type": "String"
+          },
+          {
+            "description": "Front app bundle id. Omitted if empty. An empty bundle id stops the Intake post.",
+            "name": "bundleId",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Front window title filtered through privacy::window_title.",
+            "name": "title",
+            "type": "String"
+          },
+          {
+            "description": "Focused AXSelectedText up to 8,000 characters, omitted in secure fields.",
+            "name": "selection",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Browser tab URL or web area URL without query and fragment.",
+            "name": "url",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Decoded file path from AXDocument for local files such as Preview PDFs.",
+            "name": "document",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Visible Accessibility text outline, one element per line.",
+            "name": "outline",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Absolute path to window.png beside shot.json when nothing is withheld.",
+            "name": "imagePath",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Why fields were withheld: sensitive app, no window, or browser page.",
+            "name": "withheld",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Set to sheet when an attached sheet or drawer may be open. Text stays without an image.",
+            "name": "imageWithheld",
+            "required": false,
+            "type": "String"
+          }
+        ],
+        "name": "AppShot",
+        "source": {
+          "path": "src/features/capture/mod.rs",
+          "symbol": "AppShot"
+        }
+      },
+      "children": []
+    },
+    "cm-cache-h": {
+      "id": "cm-cache-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Cache Cleanup and Hub Retention"
+        }
+      ],
+      "children": []
+    },
+    "cm-cache-p": {
+      "id": "cm-cache-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "features::capture::cache",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/features/capture/cache.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/features/capture/cache.rs"
+            }
+          }
+        },
+        {
+          "insert": " stores shots under "
+        },
+        {
+          "insert": "~/Library/Caches/<bundle id>/capture/shot-<ms>/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " so Parley and Parley Dev stay separate."
+        }
+      ],
+      "children": []
+    },
+    "cm-cache-l1": {
+      "id": "cm-cache-l1",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Each shot stays for 7 days ("
+        },
+        {
+          "insert": "KEEP",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") whether its Intake post worked or failed."
+        }
+      ],
+      "children": []
+    },
+    "cm-cache-l2": {
+      "id": "cm-cache-l2",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "cache::sweep",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " runs at launch, on every press, and every 6 hours ("
+        },
+        {
+          "insert": "SWEEP_EVERY",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ")."
+        }
+      ],
+      "children": []
+    },
+    "cm-cache-l3": {
+      "id": "cm-cache-l3",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "sweep",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " accepts a "
+        },
+        {
+          "insert": "keep",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " predicate ("
+        },
+        {
+          "insert": "shared::hub::shot_waits",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") and keeps expired shots that a configured Hub has not received yet."
+        }
+      ],
+      "children": []
+    },
+    "cm-cache-l4": {
+      "id": "cm-cache-l4",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Files or folders in the cache root that do not start with "
+        },
+        {
+          "insert": "shot-",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " stay untouched."
+        }
+      ],
+      "children": []
+    },
+    "cm-files-h": {
+      "id": "cm-files-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Files"
+        }
+      ],
+      "children": []
+    },
+    "cm-files-p": {
+      "id": "cm-files-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Capture mode lives in these source files."
+        }
+      ],
+      "children": []
+    },
+    "cm-files-ft": {
+      "id": "cm-files-ft",
+      "type": "file-tree",
+      "props": {
+        "entries": [
+          {
+            "note": "AppShot capture, privacy withholds, Press guard, Live runner",
+            "path": "src/features/capture/mod.rs"
+          },
+          {
+            "note": "POST /api/intakes via curl, server_address resolution, T3 Code link builder",
+            "path": "src/features/capture/intake.rs"
+          },
+          {
+            "note": "7-day cache directory creation and sweep with keep predicate",
+            "path": "src/features/capture/cache.rs"
+          },
+          {
+            "note": "Coordinator decision to start follow-up dictation after Capture",
+            "path": "src/ui/capture_dictation.rs"
+          },
+          {
+            "note": "T3 Code bundle matching, route matching, and composer readiness wait",
+            "path": "src/shared/t3code.rs"
+          }
+        ]
+      },
+      "children": []
+    }
+  }
+}

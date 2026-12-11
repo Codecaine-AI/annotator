@@ -1,0 +1,689 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-fbc0e5e8dc2a68a30dd4339582c7cda9",
+  "title": "Dictate Mode",
+  "root": "root",
+  "blocks": {
+    "root": {
+      "id": "root",
+      "type": "paragraph",
+      "props": {},
+      "children": [
+        "dm-open",
+        "dm-keys-h",
+        "dm-keys-p",
+        "dm-keys-t",
+        "dm-keys-l1",
+        "dm-keys-l2",
+        "dm-keys-l3",
+        "dm-keys-l4",
+        "dm-insert-h",
+        "dm-insert-p",
+        "dm-insert-t",
+        "dm-insert-l1",
+        "dm-insert-l2",
+        "dm-queue-h",
+        "dm-queue-p",
+        "dm-queue-ss",
+        "dm-files-h",
+        "dm-files-p",
+        "dm-files-ft"
+      ]
+    },
+    "dm-open": {
+      "id": "dm-open",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Dictate mode turns speech into text inside the focused macOS field and queues each dictation for the Hub work trail. It replaces the old Transcriber client inside Parley. Dictate builds only on "
+        },
+        {
+          "insert": "src/shared/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and the bar's pause state machine in "
+        },
+        {
+          "insert": "src/pause.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/pause.rs"
+            }
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "dm-keys-h": {
+      "id": "dm-keys-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Trigger Key List and Modes"
+        }
+      ],
+      "children": []
+    },
+    "dm-keys-p": {
+      "id": "dm-keys-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "shared::hotkeys::trigger::Listener",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/shared/hotkeys/trigger.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/shared/hotkeys/trigger.rs"
+            }
+          }
+        },
+        {
+          "insert": " watches every key in "
+        },
+        {
+          "insert": "dictateKeys",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " through the macOS key tap in "
+        },
+        {
+          "insert": "src/capture/macos.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/capture/macos.rs"
+            }
+          }
+        },
+        {
+          "insert": ". Every key in the list triggers the same dictation actions."
+        }
+      ],
+      "children": []
+    },
+    "dm-keys-t": {
+      "id": "dm-keys-t",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Key class",
+          "Config values",
+          "Tap behavior"
+        ],
+        "rows": [
+          [
+            "Right modifiers",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "rightOption"
+              },
+              {
+                "insert": ", "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "rightControl"
+              }
+            ],
+            "Tracked via flags-changed events. Default is rightOption in Parley and rightControl in Parley Dev."
+          ],
+          [
+            "Function (Globe) key",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "fn"
+              }
+            ],
+            "Tracked via key codes 63 and 179. Any key, click, or modifier during hold turns it into a chord."
+          ],
+          [
+            "Extended function keys",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "f13"
+              },
+              {
+                "insert": " to "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "f20"
+              }
+            ],
+            "Swallowed by the key tap so the front app never sees them. Passed through when ⌘, ⌃, ⌥, or ⇧ is held."
+          ]
+        ],
+        "title": "Supported dictateKeys values"
+      },
+      "children": []
+    },
+    "dm-keys-l1": {
+      "id": "dm-keys-l1",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Key list config",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "dm-keys-l1a"
+      ]
+    },
+    "dm-keys-l1a": {
+      "id": "dm-keys-l1a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "dictateKeys",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " drops duplicates and is never empty. If absent, Parley reads the legacy single-key "
+        },
+        {
+          "insert": "dictateKey",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " setting and removes it when Settings saves a list."
+        }
+      ],
+      "children": []
+    },
+    "dm-keys-l2": {
+      "id": "dm-keys-l2",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Tap mode",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "dm-keys-l2a"
+      ]
+    },
+    "dm-keys-l2a": {
+      "id": "dm-keys-l2a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "dictateMode",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " defaults to "
+        },
+        {
+          "insert": "\"tap\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". One clean tap starts, the next tap inserts, and a tap while paused resumes."
+        }
+      ],
+      "children": []
+    },
+    "dm-keys-l3": {
+      "id": "dm-keys-l3",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Hold mode",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "dm-keys-l3a"
+      ]
+    },
+    "dm-keys-l3a": {
+      "id": "dm-keys-l3a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "With "
+        },
+        {
+          "insert": "\"hold\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", key down starts or resumes and key up inserts. Any other key or click while held makes a chord and drops the dictation."
+        }
+      ],
+      "children": []
+    },
+    "dm-keys-l4": {
+      "id": "dm-keys-l4",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Cancel key",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "dm-keys-l4a"
+      ]
+    },
+    "dm-keys-l4a": {
+      "id": "dm-keys-l4a",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Esc pauses a listening dictation and cancels a paused one at any delay. Esc during a held Dictate key spends that press so releasing the key does not insert."
+        }
+      ],
+      "children": []
+    },
+    "dm-insert-h": {
+      "id": "dm-insert-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Speech and Caret-Verified Insertion"
+        }
+      ],
+      "children": []
+    },
+    "dm-insert-p": {
+      "id": "dm-insert-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "While listening, "
+        },
+        {
+          "insert": "features::dictate::Recording",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " streams microphone samples into "
+        },
+        {
+          "insert": "shared::speech::Stream",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and pauses streaming while paused. At finish, Deepgram nova-3 transcribes the audio when "
+        },
+        {
+          "insert": "DEEPGRAM_API_KEY",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " is present, else Apple Speech runs. "
+        },
+        {
+          "insert": "insert::plan",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/features/dictate/insert.rs",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "src/features/dictate/insert.rs"
+            }
+          }
+        },
+        {
+          "insert": " selects one of four delivery paths."
+        }
+      ],
+      "children": []
+    },
+    "dm-insert-t": {
+      "id": "dm-insert-t",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Focused element",
+          "Plan",
+          "Result"
+        ],
+        "rows": [
+          [
+            "Password field, protected content, unreadable role, or sensitive app",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Refuse"
+              }
+            ],
+            "Nothing is written, pasted, or queued"
+          ],
+          [
+            "Native AXTextField, AXTextArea, or AXComboBox with settable AXSelectedText and no AXWebArea ancestor",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Accessibility"
+              }
+            ],
+            "Writes AXSelectedText and verifies caret movement. Falls back to Paste if refused or unchanged."
+          ],
+          [
+            "Web page, Electron app (including T3 Code), or native field without readable caret",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Paste"
+              }
+            ],
+            "Rechecks focus, pastes via Edit > Paste or ⌘V, checks caret or character count, and restores clipboard"
+          ],
+          [
+            "No focused element",
+            [
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": "Clipboard"
+              }
+            ],
+            "Leaves the transcribed words on the clipboard and shows a bar note"
+          ]
+        ],
+        "title": "Dictate insertion plans"
+      },
+      "children": []
+    },
+    "dm-insert-l1": {
+      "id": "dm-insert-l1",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "Parley reads only the caret range and character count to confirm insertion, never the field text."
+        }
+      ],
+      "children": []
+    },
+    "dm-insert-l2": {
+      "id": "dm-insert-l2",
+      "type": "list-item",
+      "props": {
+        "ordered": false
+      },
+      "text": [
+        {
+          "insert": "If a paste is not confirmed or focus moved before dispatch, the words stay on the clipboard and the bar reports a failure."
+        }
+      ],
+      "children": []
+    },
+    "dm-queue-h": {
+      "id": "dm-queue-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Local Dictation Queue"
+        }
+      ],
+      "children": []
+    },
+    "dm-queue-p": {
+      "id": "dm-queue-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "features::dictate::queue::enqueue",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " writes each non-refused dictation atomically as mode 0600 JSON inside "
+        },
+        {
+          "insert": "~/Library/Application Support/parley/dictations/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " ("
+        },
+        {
+          "insert": "parley-dev",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in Parley Dev) and nudges the Hub sender."
+        }
+      ],
+      "children": []
+    },
+    "dm-queue-ss": {
+      "id": "dm-queue-ss",
+      "type": "state-shape",
+      "props": {
+        "description": "Queued dictation record stored as <started_at_ms>-<id>.json until the Hub takes it.",
+        "example": "{\n  \"id\": \"1a313e14600123\",\n  \"startedAtMs\": 1800000000000,\n  \"durationMs\": 2400,\n  \"text\": \"Ship the fix.\",\n  \"engine\": \"deepgram\",\n  \"app\": \"com.t3tools.t3code\",\n  \"delivery\": \"paste\"\n}",
+        "fields": [
+          {
+            "description": "Unique dictation id built from start timestamp and pid.",
+            "name": "id",
+            "type": "String"
+          },
+          {
+            "description": "Unix milliseconds when the dictation started.",
+            "name": "startedAtMs",
+            "type": "u64"
+          },
+          {
+            "description": "Spoken audio length in milliseconds, excluding pauses.",
+            "name": "durationMs",
+            "type": "u64"
+          },
+          {
+            "description": "Trimmed transcript text.",
+            "name": "text",
+            "type": "String"
+          },
+          {
+            "description": "Speech engine id: deepgram or apple.",
+            "name": "engine",
+            "type": "String"
+          },
+          {
+            "description": "Optional reason Apple Speech ran when Deepgram was preferred.",
+            "name": "fallback",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Bundle id of the focused app.",
+            "name": "app",
+            "required": false,
+            "type": "String"
+          },
+          {
+            "description": "Confirmed delivery method: accessibility, paste, pasteUnverified, clipboard, or none.",
+            "name": "delivery",
+            "type": "Delivery"
+          }
+        ],
+        "name": "Dictation",
+        "source": {
+          "path": "src/features/dictate/queue.rs",
+          "symbol": "Dictation"
+        }
+      },
+      "children": []
+    },
+    "dm-files-h": {
+      "id": "dm-files-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Files"
+        }
+      ],
+      "children": []
+    },
+    "dm-files-p": {
+      "id": "dm-files-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Dictate mode lives in these source files."
+        }
+      ],
+      "children": []
+    },
+    "dm-files-ft": {
+      "id": "dm-files-ft",
+      "type": "file-tree",
+      "props": {
+        "entries": [
+          {
+            "note": "Microphone recording thread, delivery coordinator, and Live implementation",
+            "path": "src/features/dictate/mod.rs"
+          },
+          {
+            "note": "Tap and hold state machine paired with pause::Session",
+            "path": "src/features/dictate/control.rs"
+          },
+          {
+            "note": "Focused field inspection, Accessibility write, paste routing, and caret verification",
+            "path": "src/features/dictate/insert.rs"
+          },
+          {
+            "note": "Mode-0600 atomic JSON queue under Application Support/parley/dictations/",
+            "path": "src/features/dictate/queue.rs"
+          },
+          {
+            "note": "TriggerKey list (Right Option, Right Control, fn, F13 to F20) and event listener",
+            "path": "src/shared/hotkeys/trigger.rs"
+          },
+          {
+            "note": "Right-hand modifier state machine and PressMode (tap or hold)",
+            "path": "src/shared/hotkeys/modifier.rs"
+          }
+        ]
+      },
+      "children": []
+    }
+  }
+}

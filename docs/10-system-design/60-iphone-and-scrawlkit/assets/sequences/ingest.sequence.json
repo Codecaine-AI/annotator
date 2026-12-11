@@ -1,11 +1,11 @@
 {
   "version": 1,
   "id": "sequence",
-  "title": "ScrawlKit recording to OpenCode",
+  "title": "ParleyKit recording to OpenCode",
   "participants": [
     {
       "id": "p1",
-      "name": "ScrawlKit app",
+      "name": "ParleyKit app",
       "kind": "participant"
     },
     {
@@ -159,7 +159,7 @@
           ]
         },
         {
-          "guard": "X-Scrawl-Wait ran out",
+          "guard": "X-Parley-Wait ran out",
           "items": [
             {
               "kind": "message",

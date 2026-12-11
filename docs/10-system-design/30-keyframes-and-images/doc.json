@@ -142,10 +142,10 @@
           }
         },
         {
-          "insert": " draws the frames and the contact sheet. A Screen capture is then cropped to the activity, and "
+          "insert": " draws the frames and contact sheet. A Screen capture is then cropped to the activity, and "
         },
         {
-          "insert": "scrawl measure",
+          "insert": "parley measure",
           "attributes": {
             "code": true
           }
@@ -175,19 +175,10 @@
       "props": {},
       "text": [
         {
-          "insert": "A keyframe is cut only on a real action, a mark or a visual change. Speech pauses over a static screen never cut extra keyframes. Each row is one trigger, with the "
+          "insert": "A keyframe is cut only on a real action, a mark or a visual change. Speech pauses over a static screen never cut extra keyframes. Each row is one trigger, with the reason it gets in "
         },
         {
-          "insert": "reason",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " it gets in "
-        },
-        {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -918,7 +909,7 @@
           "insert": "The shape also sets the mark's box and ends in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1253,7 +1244,7 @@
           "insert": "Two or more marks on one keyframe get the numbers ①②③ in drawing order in "
         },
         {
-          "insert": "scrawl inspect --marks",
+          "insert": "parley inspect --marks",
           "attributes": {
             "code": true
           }
@@ -1262,7 +1253,7 @@
           "insert": " and "
         },
         {
-          "insert": "scrawl zoom --mark",
+          "insert": "parley zoom --mark",
           "attributes": {
             "code": true
           }
@@ -1286,7 +1277,7 @@
           }
         },
         {
-          "insert": " gives each mark its own line with its time, so it does not number them."
+          "insert": " gives each mark its own line with its shape, time, and target."
         }
       ],
       "children": []
@@ -1329,7 +1320,7 @@
           "insert": " in "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1559,7 +1550,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The full-size image is the frame the video decoder returns when asked for the release time, clamped to the movie. The decoder allows about 80 ms either side of that requested time ("
+          "insert": "The full-size image is the frame the video decoder returns for the release time, clamped to the movie. The decoder allows about 80 ms either side of that requested time ("
         },
         {
           "insert": "helper/Media.swift",
@@ -1571,7 +1562,7 @@
           "insert": "). If that decode fails, the keyframe keeps its candidate frame. "
         },
         {
-          "insert": "scrawl zoom --mark",
+          "insert": "parley zoom --mark",
           "attributes": {
             "code": true
           }
@@ -1802,7 +1793,7 @@
           }
         },
         {
-          "insert": " come from the full-resolution frames, with the ink and the numbers drawn again at the crop's scale. The uncropped copies go to "
+          "insert": " come from the full-resolution frames, with the ink and numbers drawn again at the crop's scale. The uncropped copies go to "
         },
         {
           "insert": "frames-full/",
@@ -1829,7 +1820,7 @@
           }
         },
         {
-          "insert": " tag of the summary gets "
+          "insert": " tag gets "
         },
         {
           "insert": "cropped_to",
@@ -1847,16 +1838,7 @@
           }
         },
         {
-          "insert": " attributes, such as "
-        },
-        {
-          "insert": "cropped_to=\"Ghostty + Safari\" uncropped=\"frames-full/\"",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ". "
+          "insert": " attributes. "
         },
         {
           "insert": "Capture Bundle and Paste",
@@ -1868,19 +1850,10 @@
           }
         },
         {
-          "insert": " shows the "
+          "insert": " shows the autocrop shape in "
         },
         {
-          "insert": "autocrop",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " shape in "
-        },
-        {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1922,7 +1895,7 @@
           "insert": " key in "
         },
         {
-          "insert": "~/.config/scrawl/config.json",
+          "insert": "~/.config/parley/config.json",
           "attributes": {
             "code": true
           }
@@ -2173,7 +2146,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl zoom",
+          "insert": "parley zoom",
           "attributes": {
             "code": true
           }
@@ -2191,7 +2164,7 @@
           "insert": " shows the whole screen. "
         },
         {
-          "insert": "scrawl reprocess <bundle> --out <dir>",
+          "insert": "parley reprocess <bundle> --out <dir>",
           "attributes": {
             "code": true
           }
@@ -2221,22 +2194,13 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl autocrop <bundle|latest> --serve --open",
+          "insert": "parley autocrop <bundle|latest> --serve --open",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " opens a playground that runs the same Rust crop as you move its sliders. It shows each keyframe's windows, activity, cursor heat, outliers and crop, the cropped frame and the cropped contact sheet. "
-        },
-        {
-          "insert": "Copy settings",
-          "attributes": {
-            "bold": true
-          }
-        },
-        {
-          "insert": " gives the JSON for the config. Without "
+          "insert": " opens a playground that runs the same Rust crop as you move its sliders. It shows each keyframe's windows, activity, cursor heat, outliers, and crop. Copy settings gives the JSON for config. Without "
         },
         {
           "insert": "--serve",
@@ -2254,7 +2218,7 @@
           }
         },
         {
-          "insert": " with the presets only."
+          "insert": " with presets only."
         }
       ],
       "children": []
@@ -2278,38 +2242,33 @@
         {
           "insert": "scripts/autocrop-corpus.mjs",
           "attributes": {
-            "code": true
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "scripts/autocrop-corpus.mjs"
+            }
           }
         },
         {
-          "insert": " renders the scenarios with Playwright from "
+          "insert": " renders the scenarios with Playwright. "
         },
         {
-          "insert": "site/node_modules",
+          "insert": "parley fixture",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ". "
+          "insert": " builds each one into a bundle through the capture pipeline. "
         },
         {
-          "insert": "scrawl fixture",
+          "insert": "parley autocrop-eval",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " builds each one into a real bundle through the capture pipeline. "
-        },
-        {
-          "insert": "scrawl autocrop-eval",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " scores ink and click coverage, overlap with the ideal, context, legibility in the sheet and stability, and "
+          "insert": " scores crops and searches settings with "
         },
         {
           "insert": "--sweep",
@@ -2318,16 +2277,20 @@
           }
         },
         {
-          "insert": " searches the settings. "
+          "insert": ", and "
         },
         {
           "insert": "scripts/autocrop-gallery.mjs",
           "attributes": {
-            "code": true
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "scripts/autocrop-gallery.mjs"
+            }
           }
         },
         {
-          "insert": " renders a gallery to judge them by eye:"
+          "insert": " renders a gallery:"
         }
       ],
       "children": []
@@ -2340,7 +2303,7 @@
       },
       "text": [
         {
-          "insert": "bun scripts/autocrop-corpus.mjs /tmp/corpus\nfor s in /tmp/corpus/*/scenario.json; do\n  scrawl fixture \"$s\" --out \"/tmp/bundles/$(basename \"$(dirname \"$s\")\").scrawl\"\ndone\nscrawl autocrop-eval /tmp/bundles --json /tmp/scores.json   # add --sweep to search\nbun scripts/autocrop-gallery.mjs /tmp/gallery /tmp/bundles --scores /tmp/scores.json"
+          "insert": "bun scripts/autocrop-corpus.mjs /tmp/corpus\nfor s in /tmp/corpus/*/scenario.json; do\n  parley fixture \"$s\" --out \"/tmp/bundles/$(basename \"$(dirname \"$s\")\").parley\"\ndone\nparley autocrop-eval /tmp/bundles --json /tmp/scores.json   # add --sweep to search\nbun scripts/autocrop-gallery.mjs /tmp/gallery /tmp/bundles --scores /tmp/scores.json"
         }
       ],
       "children": []
@@ -2351,7 +2314,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl autocrop-eval --export src/autocrop-corpus.json",
+          "insert": "parley autocrop-eval --export src/autocrop-corpus.json",
           "attributes": {
             "code": true
           }
@@ -2381,7 +2344,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl measure <BUNDLE> --frame N --at X,Y [--json]",
+          "insert": "parley measure <BUNDLE> --frame N --at X,Y [--json]",
           "attributes": {
             "code": true
           }
@@ -2396,7 +2359,7 @@
           }
         },
         {
-          "insert": " gives every box in a region and the gaps between them. An agent uses it so that it never estimates a size from the image. It changes nothing in the bundle, and a frame out of range names the range and exits 2."
+          "insert": " gives every box in a region and the gaps between them. An agent uses it so it never estimates sizes from pixels. A frame out of range names the range and exits 2."
         }
       ],
       "children": []
@@ -3494,16 +3457,16 @@
           }
         },
         {
-          "insert": " holds one UI screen after libx264 and VideoToolbox, both 4:2:0, and a button labelled Load Docs in 17 pt Helvetica at 1, 2 and 3 px per pt. It also holds the 1x and 2x label frames after each encoder. "
+          "insert": " holds one UI screen after libx264 and VideoToolbox, both 4:2:0, and a Load Docs button at 1, 2, and 3 px per pt. It also holds 1x and 2x label frames after each encoder. "
         },
         {
-          "insert": "SCRAWL_MEASURE_FIXTURES=write cargo test measure",
+          "insert": "PARLEY_MEASURE_FIXTURES=write cargo test measure",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " makes the encoded fixtures again with ffmpeg, and VideoToolbox never gives the same bytes twice."
+          "insert": " rebuilds them with ffmpeg."
         }
       ],
       "children": []

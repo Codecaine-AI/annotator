@@ -50,19 +50,25 @@
       "props": {},
       "text": [
         {
-          "insert": "The capsule is the pill under the menu bar that shows the picker, the recording controls and the finished capture. Its springs, fades and blur all run on one animation clock that you can slow down, trace and tune while it plays. This page covers the clock and the tune file, the motion lab that replays the capsule's states, and the script that films and lints them. What the capsule shows during a recording is on "
+          "insert": "The capsule is the bar above the Dock (or under the menu bar when "
         },
         {
-          "insert": "Capture and Recording",
+          "insert": "barPosition",
           "attributes": {
-            "reference": {
-              "kind": "doc",
-              "path": "10-system-design/10-capture"
-            }
+            "code": true
           }
         },
         {
-          "insert": "."
+          "insert": " is "
+        },
+        {
+          "insert": "\"top\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") that shows the picker, recording controls, Dictate status, and Capture messages. Its springs, fades, and blur run on one animation clock that you can slow down, trace, and tune. This page covers that clock, tuning, and the pill lab."
         }
       ],
       "children": []
@@ -220,7 +226,7 @@
           "insert": "The GPUI capsule steps them in "
         },
         {
-          "insert": "ScrawlCoordinator::step_island",
+          "insert": "ParleyCoordinator::step_island",
           "attributes": {
             "code": true
           }
@@ -301,13 +307,22 @@
           "insert": "With "
         },
         {
-          "insert": "SCRAWL_MOTION_TRACE=<file>",
+          "insert": "PARLEY_MOTION_TRACE=<file>",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " set, each capsule frame is written as one line of motion-lint JSONL."
+          "insert": " (or legacy "
+        },
+        {
+          "insert": "SCRAWL_MOTION_TRACE",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") set, each capsule frame writes one line of motion-lint JSONL."
         }
       ],
       "children": []
@@ -479,16 +494,16 @@
           "insert": "The live app reads "
         },
         {
-          "insert": "~/.config/scrawl/tune.json",
+          "insert": "~/.config/parley/tune.json",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": ", and Annotator Dev.app reads "
+          "insert": ", and Parley Dev.app reads "
         },
         {
-          "insert": "~/.config/scrawl-dev/tune.json",
+          "insert": "~/.config/parley-dev/tune.json",
           "attributes": {
             "code": true
           }
@@ -507,13 +522,22 @@
       },
       "text": [
         {
+          "insert": "$PARLEY_TUNE",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " (or legacy "
+        },
+        {
           "insert": "$SCRAWL_TUNE",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " names another path."
+          "insert": ") names another path."
         }
       ],
       "children": []
@@ -583,7 +607,7 @@
           "insert": " copies "
         },
         {
-          "insert": "target/debug/scrawl",
+          "insert": "target/debug/parley",
           "attributes": {
             "code": true
           }
@@ -643,7 +667,7 @@
           "insert": "The table lists the 17 tune keys in the order "
         },
         {
-          "insert": "scrawl tune list",
+          "insert": "parley tune list",
           "attributes": {
             "code": true
           }
@@ -882,7 +906,7 @@
           "insert": "The hidden "
         },
         {
-          "insert": "scrawl tune",
+          "insert": "parley tune",
           "attributes": {
             "code": true
           }
@@ -914,10 +938,10 @@
           [
             [
               {
-                "insert": "scrawl tune list",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley tune list"
               }
             ],
             "Prints every key with its live and default value, and the presets"
@@ -925,10 +949,10 @@
           [
             [
               {
-                "insert": "scrawl tune set <key> <value>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley tune set <key> <value>"
               }
             ],
             "Sets one key, such as `switch.slide.duration 0.4`"
@@ -936,10 +960,10 @@
           [
             [
               {
-                "insert": "scrawl tune preset <1-6>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley tune preset <1-6>"
               }
             ],
             "Applies a preset and clears the individual keys, except `timeScale`"
@@ -947,10 +971,10 @@
           [
             [
               {
-                "insert": "scrawl tune reset",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley tune reset"
               }
             ],
             "Deletes the tune file, back to the defaults"
@@ -958,16 +982,16 @@
           [
             [
               {
-                "insert": "scrawl tune rust",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "parley tune rust"
               }
             ],
             "Prints the live values as Rust to paste into `Tune::DEFAULT`"
           ]
         ],
-        "title": "scrawl tune subcommands"
+        "title": "parley tune subcommands"
       },
       "children": []
     },
@@ -1013,7 +1037,7 @@
           "insert": "The hidden "
         },
         {
-          "insert": "scrawl lab pill <scene>",
+          "insert": "parley lab pill <scene>",
           "attributes": {
             "code": true
           }
@@ -1032,7 +1056,7 @@
           }
         },
         {
-          "insert": " plays the capsule through one scene on a fixed timeline over a plain backdrop, then quits. Its pretend recording uses no capture, microphone, files, overlay, hotkeys or ingest server, and sends nothing."
+          "insert": " plays the capsule through one scene on a fixed timeline over a plain backdrop, then quits. Its pretend recording uses no capture, microphone, files, overlay, hotkeys, or ingest server."
         }
       ],
       "children": []
@@ -1156,7 +1180,7 @@
           "insert": " writes the motion-lint trace, the same as "
         },
         {
-          "insert": "SCRAWL_MOTION_TRACE",
+          "insert": "PARLEY_MOTION_TRACE",
           "attributes": {
             "code": true
           }
@@ -1241,7 +1265,7 @@
       },
       "text": [
         {
-          "insert": "scrawl lab pill tap-then-area --repeat 0 --time-scale 0.25 --trace /tmp/pill.jsonl"
+          "insert": "parley lab pill tap-then-area --repeat 0 --time-scale 0.25 --trace /tmp/pill.jsonl"
         }
       ],
       "children": []
@@ -1282,32 +1306,29 @@
       "props": {
         "steps": [
           {
-            "text": "Record the Pill Scenes",
             "steps": [
               {
-                "text": "Check the Screen",
                 "steps": [
                   {
                     "text": "Run `perf/screen-guard.sh`"
                   },
                   {
-                    "text": "The guard refuses on the Studio, so a run never wakes a desk display",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "The guard refuses on the Studio, so a run never wakes a desk display"
                   }
-                ]
+                ],
+                "text": "Check the Screen"
               },
               {
-                "text": "For Each Scene",
                 "steps": [
                   {
-                    "text": "Start `scrawl lab pill <scene> --trace <dir>/runs/<scene>/trace/<scene>.jsonl`",
+                    "text": "Start `parley lab pill <scene> --trace <dir>/runs/<scene>/trace/<scene>.jsonl`",
                     "trace": true
                   },
                   {
                     "text": "Read the capsule region from the lab's log for up to 1.5 s"
                   },
                   {
-                    "text": "If neither the log nor `$REGION` gives a region",
                     "steps": [
                       {
                         "text": "Stop the lab"
@@ -1315,7 +1336,8 @@
                       {
                         "text": "Exit with an error"
                       }
-                    ]
+                    ],
+                    "text": "If neither the log nor `$REGION` gives a region"
                   },
                   {
                     "text": "Start `screencapture -v` on that region into `<dir>/<scene>.mov`",
@@ -1327,22 +1349,24 @@
                   {
                     "text": "Stop the screen recording"
                   }
-                ]
+                ],
+                "text": "For Each Scene"
               },
               {
-                "text": "Lint the Traces",
                 "steps": [
                   {
                     "text": "Run `motion-lint analyze <dir>` with `perf/pill/motion-lint.config.json`",
                     "trace": true
                   },
                   {
-                    "text": "The config sets `launchSettleMs` to 0, because the lab already waits 0.85 s before its first step",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "The config sets `launchSettleMs` to 0, because the lab already waits 0.85 s before its first step"
                   }
-                ]
+                ],
+                "text": "Lint the Traces"
               }
-            ]
+            ],
+            "text": "Record the Pill Scenes"
           }
         ]
       },

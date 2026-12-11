@@ -89,10 +89,10 @@
       "props": {},
       "text": [
         {
-          "insert": "Annotator turns a capture into a shareable video on request and keeps the captures folder from growing forever. "
+          "insert": "Parley turns a capture into a shareable video on request and keeps the captures folder from growing forever. "
         },
         {
-          "insert": "scrawl export",
+          "insert": "parley export",
           "attributes": {
             "code": true
           }
@@ -107,7 +107,7 @@
           }
         },
         {
-          "insert": ", and the History window lists every capture with a Review video tab. Retention moves old media and old bundles to the Trash after the limits you set, and shrinks cabled-iPhone video."
+          "insert": ", and History and Recent Captures let you reopen or copy past captures. Retention moves old media or bundles to the Trash on an hourly schedule."
         }
       ],
       "children": []
@@ -131,7 +131,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl export <bundle>",
+          "insert": "parley export <bundle>",
           "attributes": {
             "code": true
           }
@@ -146,7 +146,7 @@
           }
         },
         {
-          "insert": " with AAC audio, cropped to the activity, with the ink and click ripples burned in at the times they happened. Rust ("
+          "insert": " with AAC audio, cropped to activity, with ink and click ripples burned in. Rust ("
         },
         {
           "insert": "src/export/mod.rs",
@@ -159,10 +159,10 @@
           }
         },
         {
-          "insert": ") decides everything, and "
+          "insert": ") plans every frame, and "
         },
         {
-          "insert": "scrawl-helper export",
+          "insert": "parley-helper export",
           "attributes": {
             "code": true
           }
@@ -181,7 +181,7 @@
           }
         },
         {
-          "insert": ") renders a JSON plan on AVFoundation. Nothing is decoded into Rust, and ffmpeg isn't needed."
+          "insert": ") renders it."
         }
       ],
       "children": []
@@ -192,34 +192,32 @@
       "props": {
         "steps": [
           {
-            "text": "Video Export",
             "steps": [
               {
-                "text": "Read the Video",
                 "steps": [
                   {
-                    "text": "Find the video that `scrawl.json` names, else `recording.mp4`"
+                    "text": "Find the video that `parley.json` names, else `recording.mp4`"
                   },
                   {
-                    "text": "If the video file is missing",
                     "steps": [
                       {
                         "text": "Fail with the reason from `retention::missing_media_reason`",
                         "trace": true
                       },
                       {
-                        "text": "a bundle that retention never cleaned says it has no video",
-                        "kind": "note"
+                        "kind": "note",
+                        "text": "a bundle that retention never cleaned says it has no video"
                       }
-                    ]
+                    ],
+                    "text": "If the video file is missing"
                   },
                   {
                     "text": "Probe the video's size, frame rate and length"
                   }
-                ]
+                ],
+                "text": "Read the Video"
               },
               {
-                "text": "Plan the Frame",
                 "steps": [
                   {
                     "text": "Resolve the crop (`crop::resolve`)"
@@ -230,18 +228,18 @@
                   {
                     "text": "Pick the audio track or window"
                   }
-                ]
+                ],
+                "text": "Plan the Frame"
               },
               {
-                "text": "Plan the Overlays",
                 "steps": [
                   {
-                    "text": "If `--zoom` is set",
                     "steps": [
                       {
                         "text": "Plan the camera rectangles (`camera_rows`)"
                       }
-                    ]
+                    ],
+                    "text": "If `--zoom` is set"
                   },
                   {
                     "text": "Plan the ink, pins, laser and ripples (`ink::plan`)"
@@ -250,10 +248,10 @@
                     "text": "Write the plan to a temp JSON file",
                     "trace": true
                   }
-                ]
+                ],
+                "text": "Plan the Overlays"
               },
               {
-                "text": "Render in the Helper",
                 "steps": [
                   {
                     "text": "Decode frames with AVAssetReader"
@@ -272,13 +270,12 @@
                     "text": "Report `{\"progress\": f}` lines, then `{\"done\": {...}}`",
                     "trace": true
                   }
-                ]
+                ],
+                "text": "Render in the Helper"
               },
               {
-                "text": "Finish",
                 "steps": [
                   {
-                    "text": "If the helper fails",
                     "steps": [
                       {
                         "text": "Delete the partial file"
@@ -286,7 +283,8 @@
                       {
                         "text": "Return the helper's error"
                       }
-                    ]
+                    ],
+                    "text": "If the helper fails"
                   },
                   {
                     "text": "Rename the partial file to the output",
@@ -295,9 +293,11 @@
                   {
                     "text": "Print one summary line (`export::describe`)"
                   }
-                ]
+                ],
+                "text": "Finish"
               }
-            ]
+            ],
+            "text": "Video Export"
           }
         ]
       },
@@ -340,18 +340,18 @@
           [
             [
               {
-                "insert": "<bundle>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "<bundle>"
               }
             ],
             [
               {
-                "insert": "latest",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "latest"
               }
             ],
             [
@@ -359,42 +359,51 @@
                 "insert": "The "
               },
               {
-                "insert": ".scrawl",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": ".parley"
               },
               {
-                "insert": " folder to export"
+                "insert": " (or legacy "
+              },
+              {
+                "attributes": {
+                  "code": true
+                },
+                "insert": ".scrawl"
+              },
+              {
+                "insert": ") folder to export"
               }
             ]
           ],
           [
             [
               {
-                "insert": "--out <path>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--out <path>"
               }
             ],
             [
               {
-                "insert": "~/Movies/Scrawl/<bundle>.mp4",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Movies/Parley/<bundle>.mp4"
               }
             ],
             [
               {
-                "insert": "The output file. Annotator Dev writes to "
+                "insert": "The output file. Parley Dev writes to "
               },
               {
-                "insert": "~/Movies/Scrawl Dev/",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "~/Movies/Parley Dev/"
               },
               {
                 "insert": "."
@@ -404,62 +413,62 @@
           [
             [
               {
-                "insert": "--crop <crop>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--crop <crop>"
               }
             ],
             [
               {
-                "insert": "auto",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "auto"
               }
             ],
             [
               {
-                "insert": "auto",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "auto"
               },
               {
                 "insert": ", "
               },
               {
-                "insert": "full",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "full"
               },
               {
                 "insert": ", or "
               },
               {
-                "insert": "x,y,w,h",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "x,y,w,h"
               }
             ]
           ],
           [
             [
               {
-                "insert": "--size <px>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--size <px>"
               }
             ],
             [
               {
-                "insert": "1920",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "1920"
               }
             ],
             "Longest output side. The video is never scaled up."
@@ -467,10 +476,10 @@
           [
             [
               {
-                "insert": "--zoom",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--zoom"
               }
             ],
             "off",
@@ -479,10 +488,10 @@
           [
             [
               {
-                "insert": "--no-ink",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--no-ink"
               }
             ],
             "off",
@@ -491,10 +500,10 @@
           [
             [
               {
-                "insert": "--no-clicks",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--no-clicks"
               }
             ],
             "off",
@@ -503,10 +512,10 @@
           [
             [
               {
-                "insert": "--hevc",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--hevc"
               }
             ],
             "off",
@@ -515,17 +524,17 @@
           [
             [
               {
-                "insert": "--fps <n>",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "--fps <n>"
               }
             ],
             "60 for a recording at 45 fps or more, else 30",
             "The output frame rate"
           ]
         ],
-        "title": "scrawl export arguments"
+        "title": "parley export arguments"
       },
       "children": []
     },
@@ -548,7 +557,7 @@
       },
       "text": [
         {
-          "insert": "scrawl export latest --out demo.mp4 --zoom        # with auto-zoom\nscrawl export latest --crop full --size 1280      # whole capture, 1280 px long edge\nscrawl export latest --crop 0.1,0.2,0.6,0.5       # x,y,w,h as fractions of the capture"
+          "insert": "parley export latest --out demo.mp4 --zoom        # with auto-zoom\nparley export latest --crop full --size 1280      # whole capture, 1280 px long edge\nparley export latest --crop 0.1,0.2,0.6,0.5       # x,y,w,h as fractions of the capture"
         }
       ],
       "children": []
@@ -1003,19 +1012,10 @@
           }
         },
         {
-          "insert": " (Settings › Recording › Video export, off by default), the menu shows "
+          "insert": " (Settings › Recording › Video export, off by default), the menu shows Export Last Capture as Video…. The flag gates only the menu item, and "
         },
         {
-          "insert": "Export Last Capture as Video…",
-          "attributes": {
-            "bold": true
-          }
-        },
-        {
-          "insert": ". The flag gates only the menu item, and "
-        },
-        {
-          "insert": "scrawl export",
+          "insert": "parley export",
           "attributes": {
             "code": true
           }
@@ -1097,22 +1097,7 @@
       "props": {},
       "text": [
         {
-          "insert": "History…",
-          "attributes": {
-            "bold": true
-          }
-        },
-        {
-          "insert": " in the menu opens "
-        },
-        {
-          "insert": "HistoryWindow",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ". "
+          "insert": "History… in the menu opens HistoryWindow. "
         },
         {
           "insert": "history::scan",
@@ -1137,6 +1122,15 @@
           "insert": ") reads every "
         },
         {
+          "insert": "*.parley",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and legacy "
+        },
+        {
           "insert": "*.scrawl",
           "attributes": {
             "code": true
@@ -1152,16 +1146,7 @@
           }
         },
         {
-          "insert": ", skips one without a readable "
-        },
-        {
-          "insert": "scrawl.json",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", and sorts newest first. The table lists a row's columns in window order."
+          "insert": ", skips unreadable manifests, and sorts newest first. The table lists a row's columns."
         }
       ],
       "children": []
@@ -1179,19 +1164,19 @@
             "Date",
             [
               {
-                "insert": "createdAtMs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "createdAtMs"
               },
               {
                 "insert": " in local time, such as "
               },
               {
-                "insert": "Nov 13, 2:41 PM",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "Nov 13, 2:41 PM"
               },
               {
                 "insert": ", with the year only when it isn't this year"
@@ -1202,19 +1187,19 @@
             "Apps",
             [
               {
-                "insert": "ScrawlBundle::apps",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "ParleyBundle::apps"
               },
               {
                 "insert": ": three joined by arrows, then "
               },
               {
-                "insert": "+N",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "+N"
               }
             ]
           ],
@@ -1222,19 +1207,19 @@
             "Length",
             [
               {
-                "insert": "durationMs",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "durationMs"
               },
               {
                 "insert": " as "
               },
               {
-                "insert": "M:SS",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "M:SS"
               }
             ]
           ],
@@ -1245,10 +1230,10 @@
                 "insert": "Video cleaned when "
               },
               {
-                "insert": "history::playable_video",
                 "attributes": {
                   "code": true
-                }
+                },
+                "insert": "history::playable_video"
               },
               {
                 "insert": " finds no file"
@@ -1269,7 +1254,7 @@
           "insert": "The Apps tooltip and the Review header show every app. "
         },
         {
-          "insert": "ScrawlBundle::apps",
+          "insert": "ParleyBundle::apps",
           "attributes": {
             "code": true
           }
@@ -1441,16 +1426,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Double-click a row, or press Return, to open it in Review. Review shows a "
-        },
-        {
-          "insert": "Video",
-          "attributes": {
-            "bold": true
-          }
-        },
-        {
-          "insert": " tab only while "
+          "insert": "Double-click a row, or press Return, to open it in Review. Review shows a Video tab only while "
         },
         {
           "insert": "history::playable_video",
@@ -1459,19 +1435,10 @@
           }
         },
         {
-          "insert": " finds the file that "
+          "insert": " finds the file named in "
         },
         {
-          "insert": "scrawl.json",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " names in "
-        },
-        {
-          "insert": "video",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1634,7 +1601,7 @@
           "insert": "The tab starts "
         },
         {
-          "insert": "scrawl-helper play MOVIE --title T --frame X,Y,W,H",
+          "insert": "parley-helper play MOVIE --title T --frame X,Y,W,H",
           "attributes": {
             "code": true
           }
@@ -1746,7 +1713,7 @@
           "insert": ", "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -1770,7 +1737,7 @@
           }
         },
         {
-          "insert": ") is small, and its video, audio and full-size frames are nearly all of its size. "
+          "insert": ") is small, while video, audio, and full-size frames dominate disk use. "
         },
         {
           "insert": "src/retention.rs",
@@ -1783,7 +1750,7 @@
           }
         },
         {
-          "insert": " trashes the heavy media first and the whole bundle later."
+          "insert": " trashes heavy media or whole bundles on schedule."
         }
       ],
       "children": []
@@ -1929,7 +1896,7 @@
           "insert": "The app's "
         },
         {
-          "insert": "scrawl-retention",
+          "insert": "parley-retention",
           "attributes": {
             "code": true
           }
@@ -1946,10 +1913,8 @@
       "props": {
         "steps": [
           {
-            "text": "Cleanup Pass",
             "steps": [
               {
-                "text": "Schedule",
                 "steps": [
                   {
                     "text": "Run the first pass 90 s after launch",
@@ -1959,47 +1924,46 @@
                     "text": "Run a pass every hour after that (`PASS_EVERY`)"
                   },
                   {
-                    "text": "the Mac sleeps through `Instant`s, so the hour also goes by the wall clock",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "the Mac sleeps through `Instant`s, so the hour also goes by the wall clock"
                   },
                   {
                     "text": "Run a pass 5 s after the policy changes (`retention::nudge`)"
                   },
                   {
-                    "text": "If a recording runs",
                     "steps": [
                       {
                         "text": "Try the pass again in 60 s"
                       }
-                    ]
+                    ],
+                    "text": "If a recording runs"
                   }
-                ]
+                ],
+                "text": "Schedule"
               },
               {
-                "text": "For Each Bundle in the Captures Folder",
                 "steps": [
                   {
-                    "text": "If the bundle is protected or busy",
                     "steps": [
                       {
-                        "text": "it is pinned, owed delivery, claimed, owed a `scrawl recover` build, or has a copy marker under a day old",
-                        "kind": "note"
+                        "kind": "note",
+                        "text": "it is pinned, owed delivery, claimed, owed a `parley recover` build, or has a copy marker under a day old"
                       },
                       {
                         "text": "Skip the bundle"
                       }
-                    ]
+                    ],
+                    "text": "If the bundle is protected or busy"
                   },
                   {
-                    "text": "If the bundle is under 10 minutes old or changed in the last 10 minutes",
                     "steps": [
                       {
                         "text": "Skip the bundle"
                       }
-                    ]
+                    ],
+                    "text": "If the bundle is under 10 minutes old or changed in the last 10 minutes"
                   },
                   {
-                    "text": "If the bundle is under a day old or changed in the last day",
                     "steps": [
                       {
                         "text": "Plan a shrink when its iPhone video qualifies"
@@ -2007,50 +1971,51 @@
                       {
                         "text": "Go to the next bundle"
                       }
-                    ]
+                    ],
+                    "text": "If the bundle is under a day old or changed in the last day"
                   },
                   {
-                    "text": "If the bundle is older than `bundleDays`",
                     "steps": [
                       {
                         "text": "Plan to trash the whole bundle",
                         "trace": true
                       }
-                    ]
+                    ],
+                    "text": "If the bundle is older than `bundleDays`"
                   },
                   {
-                    "text": "Otherwise",
                     "steps": [
                       {
-                        "text": "If the bundle is older than `mediaDays`",
                         "steps": [
                           {
                             "text": "Plan to trash the heavy media that exists",
                             "trace": true
                           }
-                        ]
+                        ],
+                        "text": "If the bundle is older than `mediaDays`"
                       },
                       {
-                        "text": "Otherwise",
                         "steps": [
                           {
                             "text": "Plan a shrink when its iPhone video qualifies"
                           }
-                        ]
+                        ],
+                        "text": "Otherwise"
                       }
-                    ]
+                    ],
+                    "text": "Otherwise"
                   }
-                ]
+                ],
+                "text": "For Each Bundle in the Captures Folder"
               },
               {
-                "text": "Apply the Plan",
                 "steps": [
                   {
                     "text": "Remove leftovers over 6 hours old (`sweep_leftovers`)"
                   },
                   {
-                    "text": "the leftovers are `.shrinking.mov` files and `.trash-staging`",
-                    "kind": "note"
+                    "kind": "note",
+                    "text": "the leftovers are `.shrinking.mov` files and `.trash-staging`"
                   },
                   {
                     "text": "Drop the shrink steps unless a day has passed since the last shrink pass"
@@ -2062,9 +2027,11 @@
                     "text": "Log the pass when it is the first or when it planned a step",
                     "trace": true
                   }
-                ]
+                ],
+                "text": "Apply the Plan"
               }
-            ]
+            ],
+            "text": "Cleanup Pass"
           }
         ]
       },
@@ -2261,6 +2228,15 @@
           "insert": ", else the "
         },
         {
+          "insert": "parley-<ms>-…",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or legacy "
+        },
+        {
           "insert": "scrawl-<ms>-…",
           "attributes": {
             "code": true
@@ -2300,7 +2276,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl pin [bundle]",
+          "insert": "parley pin [bundle]",
           "attributes": {
             "code": true
           }
@@ -2318,7 +2294,7 @@
           "insert": " to keep a bundle forever, and "
         },
         {
-          "insert": "scrawl pin --off",
+          "insert": "parley pin --off",
           "attributes": {
             "code": true
           }
@@ -2335,7 +2311,7 @@
       "props": {},
       "text": [
         {
-          "insert": "scrawl clean --dry-run",
+          "insert": "parley clean --dry-run",
           "attributes": {
             "code": true
           }
@@ -2344,7 +2320,7 @@
           "insert": " prints what a pass would do now, and "
         },
         {
-          "insert": "scrawl clean",
+          "insert": "parley clean",
           "attributes": {
             "code": true
           }
@@ -2363,7 +2339,7 @@
       },
       "text": [
         {
-          "insert": "scrawl clean --captures DIR --days-ahead N --dry-run"
+          "insert": "parley clean --captures DIR --days-ahead N --dry-run"
         }
       ],
       "children": []
@@ -2538,7 +2514,7 @@
           "insert": "The timeline is unchanged, so "
         },
         {
-          "insert": "scrawl.json",
+          "insert": "parley.json",
           "attributes": {
             "code": true
           }
@@ -2607,7 +2583,7 @@
           }
         },
         {
-          "insert": " covers the export plan: the crop, the camera and the ink. "
+          "insert": " covers export planning. "
         },
         {
           "insert": "cargo test retention::",
@@ -2616,16 +2592,16 @@
           }
         },
         {
-          "insert": " covers the cleanup plan, and the hidden "
+          "insert": " covers cleanup planning, and the hidden "
         },
         {
-          "insert": "scrawl clean",
+          "insert": "parley clean",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " flags above try a pass on a real folder. "
+          "insert": " flags test a real folder. "
         },
         {
           "insert": "cargo test history::",
@@ -2634,7 +2610,7 @@
           }
         },
         {
-          "insert": " covers the History rows and the Recent Captures list."
+          "insert": " covers History rows."
         }
       ],
       "children": []
