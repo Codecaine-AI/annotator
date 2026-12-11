@@ -1520,8 +1520,11 @@ impl Panel {
             Action::Set { key, value } => self.set(&key, &value, host),
             Action::RecordShortcut { kind } => {
                 self.error = None;
-                let was = self.recording.replace(kind).is_some()
-                    || std::mem::take(&mut self.recording_dictate);
+                // One recorder at a time: this one takes over from the other, and the hotkeys
+                // pause only when none was listening. Both sides always run (no `||`).
+                let was_chord = self.recording.replace(kind).is_some();
+                let was_dictate = std::mem::take(&mut self.recording_dictate);
+                let was = was_chord || was_dictate;
                 if !was {
                     host.pause_shortcuts(true);
                 }
@@ -1529,8 +1532,9 @@ impl Panel {
             }
             Action::RecordDictateKey => {
                 self.error = None;
-                let was = self.recording.take().is_some()
-                    || std::mem::replace(&mut self.recording_dictate, true);
+                let was_chord = self.recording.take().is_some();
+                let was_dictate = std::mem::replace(&mut self.recording_dictate, true);
+                let was = was_chord || was_dictate;
                 if !was {
                     host.pause_shortcuts(true);
                 }
@@ -4018,6 +4022,39 @@ mod tests {
             error(&panel, &host, Control::Dictate),
             Some("Dictate needs at least one key.".into())
         );
+    }
+
+    /// Switching between a chord's recorder and the Dictate keys' ＋ keeps exactly one
+    /// listening, and Parley's hotkeys come back once none is: after a key, Esc or closing.
+    #[test]
+    fn switching_recorders_keeps_one_listening_and_always_resumes_the_hotkeys() {
+        let dir = TempDir::new("dictate-switch");
+        let mut host = fake(&dir);
+        let mut panel = Panel::default();
+        let capture = ShortcutKind::Capture;
+
+        // A chord's recorder, then ＋: the ＋ listens and its key resumes the hotkeys.
+        panel.on(Action::RecordShortcut { kind: capture }, &mut host);
+        panel.on(Action::RecordDictateKey, &mut host);
+        assert_eq!(panel.recording(), None);
+        assert!(panel.view(&host).dictate_keys.recording);
+        panel.on(Action::DictateKey { key_code: 79 }, &mut host);
+        assert_eq!(host.paused, [true, false]);
+        assert_eq!(dictate_ids(&host).last(), Some(&"f18"));
+
+        // ＋, then a chord's recorder: the chord listens and Esc resumes the hotkeys.
+        panel.on(Action::RecordDictateKey, &mut host);
+        panel.on(Action::RecordShortcut { kind: capture }, &mut host);
+        assert_eq!(panel.recording(), Some(capture));
+        assert!(!panel.view(&host).dictate_keys.recording);
+        panel.on(Action::CancelShortcut, &mut host);
+        assert_eq!(host.paused, [true, false, true, false]);
+
+        // Closing the window while either listens resumes them too.
+        panel.on(Action::RecordShortcut { kind: capture }, &mut host);
+        panel.on(Action::RecordDictateKey, &mut host);
+        assert_eq!(panel.on(Action::Close, &mut host), Effect::Close);
+        assert_eq!(host.paused, [true, false, true, false, true, false]);
     }
 
     /// A function key is Dictate's or a chord's, never both: either change is refused with

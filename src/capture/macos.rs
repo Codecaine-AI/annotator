@@ -100,6 +100,7 @@ const EVENT_FLAGS_CHANGED: u32 = 12;
 /// `NX_SYSDEFINED`: media, brightness and volume keys.
 const EVENT_SYSTEM_DEFINED: u32 = 14;
 const EVENT_SCROLL_WHEEL: u32 = 22;
+const EVENT_OTHER_MOUSE_DOWN: u32 = 25;
 const EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = u32::MAX - 1;
 const EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = u32::MAX;
 
@@ -1392,6 +1393,7 @@ fn spawn_key_tap(telemetry: Arc<SharedCaptureTelemetry>) {
                 | (1 << EVENT_KEY_UP)
                 | (1 << EVENT_FLAGS_CHANGED)
                 | (1 << EVENT_SYSTEM_DEFINED)
+                | LONE_KEY_CHORD_EVENTS
                 | (1 << EVENT_LEFT_MOUSE_DOWN)
                 | (1 << EVENT_LEFT_MOUSE_DRAGGED)
                 | (1 << EVENT_LEFT_MOUSE_UP);
@@ -1531,6 +1533,18 @@ fn left_button_kept(telemetry: &SharedCaptureTelemetry, event_type: u32, event: 
     }
 }
 
+/// The pointer events the key tap also watches so that a lone Dictate key held through them
+/// is a chord, never a tap: a press of any mouse button, and a scroll (fn + scroll, Right ⌥ +
+/// right-click). The tap only reads them.
+const LONE_KEY_CHORD_EVENTS: u64 = (1 << EVENT_LEFT_MOUSE_DOWN)
+    | (1 << EVENT_RIGHT_MOUSE_DOWN)
+    | (1 << EVENT_OTHER_MOUSE_DOWN)
+    | (1 << EVENT_SCROLL_WHEEL);
+
+fn makes_lone_key_chord(event_type: u32) -> bool {
+    event_type < 64 && LONE_KEY_CHORD_EVENTS & (1 << event_type) != 0
+}
+
 /// Key presses in any app, from the key tap: always handed on unchanged. Left button events
 /// are handed on unless `left_button_kept` keeps them.
 unsafe extern "C" fn key_tap_callback(
@@ -1584,9 +1598,13 @@ unsafe extern "C" fn key_tap_callback(
             hotkeys::trigger::KeyVerdict::Other => {}
         }
     }
-    if event_type == EVENT_LEFT_MOUSE_DOWN {
-        // A click while a lone modifier is down makes that press a chord.
+    if makes_lone_key_chord(event_type) {
+        // Any click or scroll while a lone modifier (Right ⌥, fn) is down makes that press a
+        // chord; the event itself goes on unchanged.
         hotkeys::other_input();
+        if event_type != EVENT_LEFT_MOUSE_DOWN {
+            return event;
+        }
     }
     if matches!(
         event_type,
@@ -1857,6 +1875,30 @@ mod tests {
 
     /// Esc as the key tap sees it while the Dictate key is held: Right ⌃ sets the ⌃ flag
     /// (Parley Dev), Right ⌥ the ⌥ flag (Parley). Either way it is the cancel key, not a chord.
+    /// fn held through a right click, a middle click or a scroll, as the key tap sees them,
+    /// is a chord: letting go of fn starts no dictation.
+    #[test]
+    fn fn_held_through_any_click_or_a_scroll_is_no_tap() {
+        use hotkeys::modifier::{Edge, PressMode};
+        use hotkeys::trigger::{KeyTrigger, Listener, TriggerKey};
+        const FN: u64 = 1 << 23;
+        for event_type in [
+            EVENT_LEFT_MOUSE_DOWN,
+            EVENT_RIGHT_MOUSE_DOWN,
+            EVENT_OTHER_MOUSE_DOWN,
+            EVENT_SCROLL_WHEEL,
+        ] {
+            let mut l = Listener::new(KeyTrigger::one(TriggerKey::Fn, PressMode::Tap));
+            assert_eq!(l.flags_changed(63, FN), [Edge::Down]);
+            assert!(makes_lone_key_chord(event_type), "event type {event_type}");
+            assert_eq!(l.other_input(), [Edge::Chord]);
+            assert_eq!(l.flags_changed(63, 0), [Edge::Up { clean: false }]);
+        }
+        // A button's release or a drag is no new input.
+        assert!(!makes_lone_key_chord(EVENT_RIGHT_MOUSE_UP));
+        assert!(!makes_lone_key_chord(EVENT_LEFT_MOUSE_DRAGGED));
+    }
+
     #[test]
     fn esc_with_the_held_dictate_key_is_the_cancel_key_not_a_chord() {
         use hotkeys::modifier::SideModifier;
