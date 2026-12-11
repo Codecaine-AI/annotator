@@ -287,23 +287,23 @@ impl ShortcutKind {
 /// - `Chord`: a key chord (⌥⇧S): a global hotkey (Carbon `RegisterEventHotKey`) that the key
 ///   tap also matches. Record and Capture. The config stores Record's as `shortcuts.record`
 ///   (`settings::Shortcuts::trigger`).
-/// - `Modifier`: a lone modifier key, tapped or held (Right Option), which only the key event
-///   tap sees (`shared::hotkeys::modifier`). Dictate (`dictateKey`, `dictateMode`).
+/// - `Modifier`: a list of lone keys (Right Option, fn, F18), each tapped or held, which only
+///   the key event tap sees (`shared::hotkeys::trigger`). Dictate (`dictateKeys`, `dictateMode`).
 ///
-/// A new kind, such as a lone F13, is a new variant here plus its listener on the key tap
-/// (docs `10-capture`, "Adding a start trigger").
+/// A new kind is a new variant here plus its listener on the key tap (docs `10-capture`,
+/// "Adding a start trigger").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trigger {
     Chord(ShortcutConfig),
-    Modifier(crate::shared::hotkeys::modifier::ModifierTrigger),
+    Modifier(crate::shared::hotkeys::trigger::KeyTrigger),
 }
 
 impl Trigger {
-    /// As the menu, Settings and the capsule show it: `⌥⇧S`, `Right ⌥`.
-    pub fn label(&self) -> &str {
+    /// As the menu, Settings and the capsule show it: `⌥⇧S`, `Right ⌥`, `fn F20 F18`.
+    pub fn label(&self) -> String {
         match self {
-            Self::Chord(cfg) => &cfg.label,
-            Self::Modifier(modifier) => modifier.key.label(),
+            Self::Chord(cfg) => cfg.label.clone(),
+            Self::Modifier(keys) => keys.label(),
         }
     }
 
@@ -315,11 +315,11 @@ impl Trigger {
         }
     }
 
-    /// The lone modifier the key tap watches, when the trigger is one.
-    pub fn modifier(&self) -> Option<crate::shared::hotkeys::modifier::ModifierTrigger> {
+    /// The lone keys the key tap watches, when the trigger is a list of them.
+    pub fn modifier(&self) -> Option<crate::shared::hotkeys::trigger::KeyTrigger> {
         match self {
             Self::Chord(_) => None,
-            Self::Modifier(modifier) => Some(*modifier),
+            Self::Modifier(keys) => Some(keys.clone()),
         }
     }
 

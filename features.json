@@ -84,11 +84,12 @@
       "added": "2026-12-09",
       "note": "Needs Accessibility (the key event tap). A password field gets nothing. Dictations stay in ~/Library/Application Support/parley/dictations/.",
       "shortcuts": [
-        { "keys": "Right ⌥", "does": "Start a dictation, insert it, or resume a paused one (Right ⌃ in Parley Dev)" },
+        { "keys": "Right ⌥", "does": "Start a dictation, insert it, or resume a paused one (Right ⌃ in Parley Dev); any key of the list does the same (Right ⌥, Right ⌃, fn, F13 to F20)" },
         { "keys": "Esc", "does": "Pause a dictation; a second Esc cancels it" }
       ],
       "config": [
-        { "key": "dictateKey", "value": "\"rightOption\" | \"rightControl\"", "does": "The Dictate key (Right Option in Parley, Right Control in Parley Dev)" },
+        { "key": "dictateKeys", "value": "[\"fn\", \"f20\", \"f18\"] (\"rightOption\" | \"rightControl\" | \"fn\" | \"f13\" … \"f20\")", "does": "The Dictate keys, each starting and stopping a dictation (default: Right Option in Parley, Right Control in Parley Dev). A function key of the list never reaches the front app" },
+        { "key": "dictateKey", "value": "\"rightOption\" | \"rightControl\"", "does": "The one Dictate key of older versions: read when dictateKeys is absent, removed when Settings saves the list" },
         { "key": "dictateMode", "value": "\"tap\" | \"hold\"", "does": "A tap starts and a second tap inserts (default), or hold to talk" }
       ],
       "docs": ["README.md#dictate"]
@@ -757,14 +758,14 @@
       "id": "mode-keys-settings",
       "group": "settings",
       "name": "Keys of all three modes",
-      "says": "Settings › Shortcuts sets the Dictate key and whether it is tapped or held, Annotate's Record, Draw, Undo stroke and Cancel recording, and Capture's chord, the dictation after a Capture and its server. General sets the bar's position. A change works at once, a key another mode uses is refused with that row named, and the menu bar and the tour name the three modes with their keys.",
+      "says": "Settings › Shortcuts sets the Dictate keys (a list: Right ⌥, Right ⌃, fn, F13 to F20) and whether they are tapped or held, Annotate's Record, Draw, Undo stroke and Cancel recording, and Capture's chord, the dictation after a Capture and its server. General sets the bar's position. A change works at once, a key another mode uses is refused with that row named, and the menu bar and the tour name the three modes with their keys.",
       "status": "branch:cp7-one-settings-window",
       "platforms": ["mac"],
       "added": "2026-12-10",
       "config": [
         { "key": "shortcuts", "value": "{\"record\": …, \"capture\": …}", "does": "Annotate's and Capture's chords" },
-        { "key": "dictateKey", "value": "\"rightOption\" | \"rightControl\"", "does": "The Dictate key" },
-        { "key": "dictateMode", "value": "\"tap\" | \"hold\"", "does": "How the Dictate key is pressed" },
+        { "key": "dictateKeys", "value": "[\"fn\", \"f20\", \"f18\"]", "does": "The Dictate keys, as key caps: ＋ adds the next key pressed, ✕ removes one, never the last" },
+        { "key": "dictateMode", "value": "\"tap\" | \"hold\"", "does": "How the Dictate keys are pressed" },
         { "key": "captureDictates", "value": "true | false", "does": "A dictation after each Capture" },
         { "key": "captureServer", "value": "\"http://127.0.0.1:4870\"", "does": "Where Capture posts app shots" },
         { "key": "barPosition", "value": "\"bottom\" | \"top\"", "does": "Where the one bar sits" }

@@ -1582,7 +1582,7 @@ impl ParleyCoordinator {
     }
 
     pub fn shortcut_label(&self) -> String {
-        self.telemetry.trigger().label().to_owned()
+        self.telemetry.trigger().label()
     }
 
     pub fn set_review_bundle(&mut self, bundle: (PathBuf, ParleyBundle), status: Option<String>) {
@@ -2114,7 +2114,7 @@ impl ParleyCoordinator {
                 } else {
                     crate::live_audio::rows()
                 },
-                keys: bar_keys(paused, cancel_key, controls.trigger().label()),
+                keys: bar_keys(paused, cancel_key, &controls.trigger().label()),
                 paused,
             },
             IslandPhase::Dictating => {
@@ -2126,7 +2126,7 @@ impl ParleyCoordinator {
                         let key = crate::shared::hotkeys::modifier(
                             crate::shared::hotkeys::HotkeyKind::Dictate,
                         )
-                        .map_or("", |trigger| trigger.key.label());
+                        .map_or("", |trigger| trigger.keys()[0].label());
                         Pres::Recording {
                             mode: crate::native::pill::BarMode::Dictate,
                             chips: false,
@@ -6212,8 +6212,8 @@ pub fn run_app(
             let queue = Arc::clone(&telemetry);
             crate::shared::hotkeys::set_edge_handler(
                 crate::shared::hotkeys::HotkeyKind::Dictate,
-                move |edge, trigger| {
-                    queue.push_input(crate::capture::TapInput::DictateKey(edge, trigger.press));
+                move |edge, press| {
+                    queue.push_input(crate::capture::TapInput::DictateKey(edge, press));
                 },
             );
         }

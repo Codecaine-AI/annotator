@@ -7,7 +7,8 @@ import SwiftUI
 // `parley-helper settings [--pane P] [--icon PNG] [--render DIR]`: the Settings window.
 // Parley decides everything (`src/settings.rs`) and sends what to show as JSON lines on stdin:
 //   {"type":"state","version":"0.3.2","login":{"on":false,"available":true,"needsApproval":false},
-//    "autoSend":true,"barPosition":"bottom","dictateKey":{"selected":"rightOption",…},
+//    "autoSend":true,"barPosition":"bottom","dictateKeys":{"keys":[{"id":"fn","label":"fn"},…],
+//    "isDefault":false,"default":"rightOption","defaultLabel":"Right ⌥","recording":false,"error":null},
 //    "dictateMode":{"selected":"tap",…},"captureDictates":true,
 //    "captureServer":{"value":"","inUse":"http://127.0.0.1:4870","error":null},
 //    "shortcuts":[{"kind":"record","title":"Record","label":"⌥⇧S","key":"S",
@@ -26,7 +27,9 @@ import SwiftUI
 // "keyCode":15,"modifiers":6144,"key":"r","reserved":false}, {"action":"cancel-shortcut"},
 // {"action":"reset-shortcut","kind":"undo"},
 // {"action":"set-draw","modifier":"option"}, {"action":"set-cancel","key":"f5"},
-// {"action":"set-dictate-key","key":"rightControl"}, {"action":"set-dictate-mode","mode":"hold"},
+// {"action":"set-dictate-key","key":"rightControl"} (the list becomes that one key),
+// {"action":"record-dictate-key"}, {"action":"dictate-key","keyCode":79} (a key while it listens),
+// {"action":"remove-dictate-key","key":"f18"}, {"action":"set-dictate-mode","mode":"hold"},
 // {"action":"set","key":"barPosition","value":"top"}, {"action":"set","key":"captureDictates","value":false},
 // {"action":"set","key":"captureServer","value":"http://127.0.0.1:4870"} ("" resets),
 // {"action":"grant","permission":"camera"},
@@ -60,8 +63,24 @@ struct SettingsShortcut: Decodable, Equatable, Identifiable {
   var id: String { kind }
 }
 
-/// A shortcut row chosen from a menu: Draw (a modifier), Cancel recording (Esc, F1 to F12), the
-/// Dictate key (Right ⌥ or Right ⌃) and how it is pressed (tap or hold).
+/// Dictate's keys: each starts and stops a dictation (Right ⌥, Right ⌃, fn, F13 to F20).
+struct SettingsDictateKeys: Decodable, Equatable {
+  struct Key: Decodable, Equatable, Identifiable {
+    var id: String
+    var label: String
+  }
+
+  var keys = [Key(id: "rightOption", label: "Right ⌥")]
+  var isDefault = true
+  var `default` = "rightOption"
+  var defaultLabel = "Right ⌥"
+  /// The ＋ is waiting for a key.
+  var recording = false
+  var error: String?
+}
+
+/// A shortcut row chosen from a menu: Draw (a modifier), Cancel recording (Esc, F1 to F12) and
+/// how the Dictate keys are pressed (tap or hold).
 struct SettingsChoice: Decodable, Equatable {
   var selected: String
   var label: String
@@ -80,9 +99,6 @@ struct SettingsChoice: Decodable, Equatable {
     selected: "escape", label: "Esc", default: "escape", defaultLabel: "Esc",
     options: [SettingsMenuOption(id: "escape", title: "Esc")]
       + (1...12).map { SettingsMenuOption(id: "f\($0)", title: "F\($0)") })
-  static let dictateKey = SettingsChoice(
-    selected: "rightOption", label: "Right ⌥", default: "rightOption", defaultLabel: "Right ⌥",
-    options: [SettingsMenuOption(id: "rightOption", title: "Right ⌥"), SettingsMenuOption(id: "rightControl", title: "Right ⌃")])
   static let dictateMode = SettingsChoice(
     selected: "tap", label: "Tap", default: "tap", defaultLabel: "Tap",
     options: [SettingsMenuOption(id: "tap", title: "Tap"), SettingsMenuOption(id: "hold", title: "Hold")])
@@ -205,7 +221,7 @@ struct SettingsState: Decodable, Equatable {
     SettingsShortcut(kind: "undo", title: "Undo stroke", label: "⌘Z", key: "Z", shift: false, option: false, command: true, defaultLabel: "⌘Z"),
     SettingsShortcut(kind: "capture", title: "Capture", label: "⌥⇧C", key: "C", defaultLabel: "⌥⇧C"),
   ]
-  var dictateKey = SettingsChoice.dictateKey
+  var dictateKeys = SettingsDictateKeys()
   var dictateMode = SettingsChoice.dictateMode
   var captureDictates = true
   var captureServer = SettingsCaptureServer()
@@ -229,6 +245,8 @@ struct SettingsState: Decodable, Equatable {
 
 
   var recording: String? { shortcuts.first(where: \.recording)?.kind }
+  /// A recorder (a shortcut's, or the Dictate keys' ＋) is waiting for a key.
+  var listening: Bool { recording != nil || dictateKeys.recording }
 }
 
 enum SettingsPane: String, CaseIterable {
@@ -893,6 +911,129 @@ struct ShortcutChoiceRow: View {
   }
 }
 
+/// The Dictate keys: a key cap for each key of the list, then ＋, which listens for the next
+/// key (fn, Right ⌥, Right ⌃ or F13 to F20; Esc cancels). Hovering a cap shows its ✕ while the
+/// list has more than one key. A refused key keeps the list and says why under the name.
+struct DictateKeysRow: View {
+  @Environment(\.settingsTheme) private var theme
+  @ObservedObject var model: SettingsModel
+  let list: SettingsDictateKeys
+  let note: String
+
+  /// The flag that is set while the modifier with `keyCode` is down, for the keys Dictate takes.
+  static func modifier(keyCode: Int) -> NSEvent.ModifierFlags? {
+    switch keyCode {
+    case kVK_RightOption: .option
+    case kVK_RightControl: .control
+    case kVK_Function: .function
+    default: nil
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      ShortcutRowTitle(title: "Dictate keys", note: caption, error: list.error != nil && !list.recording)
+      Spacer(minLength: 8)
+      if !list.isDefault && !list.recording {
+        ShortcutResetButton(defaultLabel: list.defaultLabel) {
+          model.act("set-dictate-key", ["key": list.default])
+        }
+      }
+      HStack(spacing: 4) {
+        ForEach(list.keys) { key in
+          DictateKeyCap(key: key, removable: list.keys.count > 1, dark: theme.dark) {
+            model.act("remove-dictate-key", ["key": key.id])
+          }
+        }
+        add
+      }
+      .fixedSize()
+      .padding(4)
+      .background(
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .fill(theme.dark ? Color.black.opacity(0.22) : Color.black.opacity(0.04))
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .strokeBorder(list.recording ? keyInk.opacity(0.5) : theme.groupLine, lineWidth: 1)
+      )
+    }
+    .padding(.leading, 12)
+    .padding(.trailing, 8)
+    .frame(minHeight: 50)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Dictate keys")
+    .accessibilityValue(list.keys.map(\.label).joined(separator: ", "))
+    .animation(SettingsMotion.state, value: list)
+  }
+
+  /// ＋, or while listening a red "Press a key".
+  @ViewBuilder private var add: some View {
+    Button {
+      model.act(list.recording ? "cancel-shortcut" : "record-dictate-key")
+    } label: {
+      Group {
+        if list.recording {
+          HStack(spacing: 5) {
+            Circle().fill(keyInk).frame(width: 7, height: 7)
+            Text("Press a key").font(.system(size: 12)).foregroundStyle(theme.secondary).fixedSize()
+          }
+          .padding(.horizontal, 6)
+        } else {
+          Image(systemName: "plus")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(theme.secondary)
+            .frame(width: 26)
+        }
+      }
+      .frame(height: 26)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(list.recording ? "Stop listening" : "Add a Dictate key")
+    .accessibilityLabel(list.recording ? "Stop listening" : "Add a Dictate key")
+  }
+
+  private var caption: String? {
+    if list.recording { return "Esc cancels." }
+    return list.error ?? note
+  }
+}
+
+/// One Dictate key's cap, with a ✕ on hover to take it off the list.
+struct DictateKeyCap: View {
+  let key: SettingsDictateKeys.Key
+  let removable: Bool
+  let dark: Bool
+  let remove: () -> Void
+  @State private var hovering = false
+
+  var body: some View {
+    let m = ShortcutField.metrics
+    ShortcutKeycap(label: key.label, width: m.width(key.label), height: m.height, font: m.font, press: 0, dark: dark)
+      .overlay(alignment: .topTrailing) {
+        if removable && hovering {
+          Button(action: remove) {
+            Image(systemName: "xmark")
+              .font(.system(size: 7, weight: .heavy))
+              .foregroundStyle(.white)
+              .frame(width: 13, height: 13)
+              .background(Circle().fill(Color.black.opacity(0.55)))
+          }
+          .buttonStyle(.plain)
+          .offset(x: 5, y: -5)
+          .help("Remove \(key.label)")
+          .transition(.opacity)
+        }
+      }
+      .onHover { hovering = $0 }
+      .accessibilityElement()
+      .accessibilityLabel(key.label)
+      .accessibilityAddTraits(removable ? .isButton : [])
+      .accessibilityAction(named: "Remove") { if removable { remove() } }
+  }
+}
+
 // MARK: Panes
 
 struct SettingsView: View {
@@ -913,7 +1054,7 @@ struct SettingsView: View {
         .background(theme.window)
         .contentShape(Rectangle())
         .onTapGesture {
-          if model.state.recording != nil { model.act("cancel-shortcut") }
+          if model.state.listening { model.act("cancel-shortcut") }
         }
     }
     .frame(width: SettingsMetrics.width, height: SettingsMetrics.height)
@@ -985,7 +1126,7 @@ struct SettingsView: View {
   }
 
   private func select(_ pane: SettingsPane) {
-    if model.state.recording != nil { model.act("cancel-shortcut") }
+    if model.state.listening { model.act("cancel-shortcut") }
     model.pane = pane
   }
 
@@ -1072,10 +1213,9 @@ struct SettingsView: View {
     return VStack(spacing: 0) {
       SettingsHeader("Dictate")
       SettingsGroup {
-        ShortcutChoiceRow(
-          title: "Dictate key",
-          note: hold ? "Hold it and talk. Let go to insert." : "Tap it and talk. Tap again to insert.",
-          choice: state.dictateKey) { model.act("set-dictate-key", ["key": $0]) }
+        DictateKeysRow(
+          model: model, list: state.dictateKeys,
+          note: hold ? "Hold one and talk. Let go to insert." : "Press one to start and stop.")
         SettingsSeparator()
         ShortcutChoiceRow(title: "Press", note: "Tap to start and stop, or hold to talk.", choice: state.dictateMode) {
           model.act("set-dictate-mode", ["mode": $0])
@@ -1524,7 +1664,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var window: NSWindow?
   private lazy var keys = HelperWindowKeys(
     window: { [weak self] in self?.window },
-    enabled: { [weak self] in self?.model.state.recording == nil }
+    enabled: { [weak self] in self?.model.state.listening == false }
   )
   private var monitor: Any?
   /// Modifiers held while Settings is in front, so each shortcut presses the keys it uses.
@@ -1568,7 +1708,14 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     _ = keys
     model.send = { emit($0) }
     modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-      self?.model.hold(event.modifierFlags)
+      guard let self else { return event }
+      self.model.hold(event.modifierFlags)
+      // The Dictate keys' ＋ takes fn, Right ⌥ and Right ⌃ as they go down; other modifiers
+      // (⇧ held before F18) keep it listening.
+      if self.model.state.dictateKeys.recording, let flag = DictateKeysRow.modifier(keyCode: Int(event.keyCode)),
+         event.modifierFlags.contains(flag) {
+        self.model.act("dictate-key", ["keyCode": Int(event.keyCode)])
+      }
       return event
     }
     paneWatch = model.$pane.sink { [weak self] pane in self?.updateMeter(pane: pane) }
@@ -1595,7 +1742,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
 
   func windowDidResignKey(_: Notification) {
-    if model.state.recording != nil { model.act("cancel-shortcut") }
+    if model.state.listening { model.act("cancel-shortcut") }
     model.hold([])
   }
 
@@ -1608,9 +1755,14 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private func listen(_ on: Bool) {
     if on, monitor == nil {
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-        guard let self, let kind = self.model.state.recording else { return event }
+        guard let self, self.model.state.listening else { return event }
         if event.keyCode == UInt16(kVK_Escape) {
           self.model.act("cancel-shortcut")
+          return nil
+        }
+        // The Dictate keys' ＋: any key but Esc goes to Parley, which takes F13 to F20.
+        guard let kind = self.model.state.recording else {
+          if !event.isARepeat { self.model.act("dictate-key", ["keyCode": Int(event.keyCode)]) }
           return nil
         }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
@@ -1650,7 +1802,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
           case "state":
             guard let state else { return }
             self.model.show(state)
-            self.listen(state.recording != nil)
+            self.listen(state.listening)
             self.updateMeter()
             if !self.presented {
               self.presented = true
@@ -1779,6 +1931,13 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       (1.3, { $0.hold([.control, .option, .command], at: 1.3) }), (1.6, { $0.type("record", "R", at: 1.6) }),
       (1.62, { $0.show(custom, at: 1.62) }), (1.9, { $0.hold([], at: 1.9) }),
     ]
+    var dictateList = base
+    dictateList.dictateKeys = SettingsDictateKeys(
+      keys: [.init(id: "fn", label: "fn"), .init(id: "f20", label: "F20"), .init(id: "f18", label: "F18")], isDefault: false)
+    var dictateListening = dictateList
+    dictateListening.dictateKeys.recording = true
+    var dictateRefused = dictateList
+    dictateRefused.dictateKeys.error = "F18 is already Capture. Pick another key."
     let shortcutStages: [String: ([(Double, (SettingsModel) -> Void)], Double)] = [
       "shortcuts": (rest, 5),
       "shortcuts-held": (rest + [(1, { $0.hold([.option, .shift], at: 1) })], 2),
@@ -1788,6 +1947,9 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       "shortcuts-refused-reason": (refuse, 3.2),
       "shortcuts-accepted": (accept, 1.86),
       "shortcuts-custom": ([(0, { $0.show(custom, at: 0) })], 5),
+      "shortcuts-dictate-keys": ([(0, { $0.show(dictateList, at: 0) })], 5),
+      "shortcuts-dictate-listening": ([(0, { $0.show(dictateListening, at: 0) })], 5),
+      "shortcuts-dictate-refused": ([(0, { $0.show(dictateRefused, at: 0) })], 5),
 
     ]
     var hex = base
@@ -1869,6 +2031,9 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
       ("shortcuts-taken", .shortcuts, taken),
       ("shortcuts-changed", .shortcuts, changed),
+      ("shortcuts-dictate-keys", .shortcuts, dictateList),
+      ("shortcuts-dictate-listening", .shortcuts, dictateListening),
+      ("shortcuts-dictate-refused", .shortcuts, dictateRefused),
       ("recording", .recording, base),
       ("recording-hex", .recording, hex),
       ("recording-mic-chosen", .recording, micChosen),

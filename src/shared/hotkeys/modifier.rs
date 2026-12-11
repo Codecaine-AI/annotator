@@ -1,8 +1,9 @@
 //! A lone modifier key as a trigger: Right Option or Right Control, tapped or held. Carbon
 //! cannot register a lone modifier, so the key event tap (`crate::capture::macos`) hands each
 //! modifier change, key press and click to the registry (`super::modifier_flags`,
-//! `super::other_input`), and `Machine` tells a press of the key alone from a chord such as
-//! Right Option + E (an accented letter), which stays the app's.
+//! `super::key_event`, `super::other_input`), and `Machine` tells a press of the key alone from
+//! a chord such as Right Option + E (an accented letter), which stays the app's. Dictate's list
+//! of keys, fn and F13 to F20 included, is `super::trigger`'s.
 
 /// The key: the right-hand Option or Control, told from the left one by its device bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -23,8 +24,6 @@ const DEVICE_RIGHT_OPTION: u64 = 0x0000_0040;
 const DEVICE_RIGHT_CONTROL: u64 = 0x0000_2000;
 
 impl SideModifier {
-    pub const ALL: [Self; 2] = [Self::RightOption, Self::RightControl];
-
     /// The virtual key code its flags-changed events carry.
     pub const fn key_code(self) -> u16 {
         match self {
@@ -79,22 +78,7 @@ impl SideModifier {
         }
     }
 
-    /// As the bar and Settings name it.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::RightOption => "Right ⌥",
-            Self::RightControl => "Right ⌃",
-        }
-    }
-
-    /// As the config stores it (`dictateKey`).
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::RightOption => "rightOption",
-            Self::RightControl => "rightControl",
-        }
-    }
-
+    /// As the old one-key `dictateKey` stores it.
     pub fn parse(name: &str) -> Option<Self> {
         match name.trim() {
             "rightOption" => Some(Self::RightOption),
@@ -140,13 +124,6 @@ impl PressMode {
             _ => None,
         }
     }
-}
-
-/// A lone modifier key and how a press of it works.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ModifierTrigger {
-    pub key: SideModifier,
-    pub press: PressMode,
 }
 
 /// What a press of the key did.
@@ -202,11 +179,6 @@ impl Machine {
     /// A key press or a click anywhere while the key is down makes the press a chord.
     pub fn other_input(&mut self) -> Option<Edge> {
         if self.down { self.chord() } else { None }
-    }
-
-    /// Forgets a press, as when the registry stops answering.
-    pub fn reset(&mut self) {
-        *self = Self::default();
     }
 
     fn chord(&mut self) -> Option<Edge> {
@@ -324,9 +296,8 @@ mod tests {
 
     #[test]
     fn names_parse_back() {
-        for key in [SideModifier::RightOption, SideModifier::RightControl] {
-            assert_eq!(SideModifier::parse(key.id()), Some(key));
-        }
+        assert_eq!(SideModifier::parse("rightOption"), Some(SideModifier::RightOption));
+        assert_eq!(SideModifier::parse("rightControl"), Some(SideModifier::RightControl));
         assert_eq!(SideModifier::parse("fn"), None);
         assert_eq!(PressMode::parse("hold"), Some(PressMode::Hold));
         assert_eq!(PressMode::parse("tap"), Some(PressMode::Tap));

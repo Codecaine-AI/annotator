@@ -95,7 +95,10 @@ const EVENT_RIGHT_MOUSE_DOWN: u32 = 3;
 const EVENT_RIGHT_MOUSE_UP: u32 = 4;
 const EVENT_LEFT_MOUSE_DRAGGED: u32 = 6;
 const EVENT_KEY_DOWN: u32 = 10;
+const EVENT_KEY_UP: u32 = 11;
 const EVENT_FLAGS_CHANGED: u32 = 12;
+/// `NX_SYSDEFINED`: media, brightness and volume keys.
+const EVENT_SYSTEM_DEFINED: u32 = 14;
 const EVENT_SCROLL_WHEEL: u32 = 22;
 const EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = u32::MAX - 1;
 const EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = u32::MAX;
@@ -330,15 +333,16 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     if register_record(&telemetry.trigger()).is_err() {
         parley_log("install_global_hotkeys: the record shortcut could not be registered");
     }
-    // Dictate's lone modifier: the key tap below hands its presses to the registry.
+    // Dictate's lone keys: the key tap below hands their presses to the registry.
     set_dictate_trigger(controls.dictate);
 }
 
-/// Makes `trigger` Dictate's key at once: the next press of it starts a dictation.
-pub fn set_dictate_trigger(trigger: crate::shared::hotkeys::modifier::ModifierTrigger) {
+/// Makes `trigger` Dictate's keys at once: the next press of any of them starts a dictation.
+pub fn set_dictate_trigger(trigger: crate::shared::hotkeys::trigger::KeyTrigger) {
+    let ids: Vec<&str> = trigger.keys().iter().map(|key| key.id()).collect();
     parley_log(format!(
-        "Dictate key: {} ({})",
-        trigger.key.id(),
+        "Dictate keys: {} ({})",
+        ids.join(", "),
         trigger.press.id()
     ));
     let _ = register_trigger(HotkeyKind::Dictate, &Trigger::Modifier(trigger));
@@ -1385,7 +1389,9 @@ fn spawn_key_tap(telemetry: Arc<SharedCaptureTelemetry>) {
         .name("parley-key-tap".into())
         .spawn(move || {
             let mask = (1_u64 << EVENT_KEY_DOWN)
+                | (1 << EVENT_KEY_UP)
                 | (1 << EVENT_FLAGS_CHANGED)
+                | (1 << EVENT_SYSTEM_DEFINED)
                 | (1 << EVENT_LEFT_MOUSE_DOWN)
                 | (1 << EVENT_LEFT_MOUSE_DRAGGED)
                 | (1 << EVENT_LEFT_MOUSE_UP);
@@ -1549,10 +1555,34 @@ unsafe extern "C" fn key_tap_callback(
     if event_type == EVENT_FLAGS_CHANGED {
         let flags = unsafe { CGEventGetFlags(event) };
         telemetry.note_tap_modifiers(carbon_flags(flags));
-        // A lone modifier trigger (Dictate's Right Option): its presses, told from chords.
+        // Dictate's lone modifiers (Right Option, fn): their presses, told from chords.
         let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
         hotkeys::modifier_flags(code, flags);
         return event;
+    }
+    if event_type == EVENT_SYSTEM_DEFINED {
+        // A media or brightness key (fn + F1 with standard function keys): fn held through it
+        // was a chord.
+        hotkeys::other_input();
+        return event;
+    }
+    if matches!(event_type, EVENT_KEY_DOWN | EVENT_KEY_UP) {
+        // A key of Dictate's list (F18) is Dictate's alone: the front app never sees it.
+        let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
+        let flags = unsafe { CGEventGetFlags(event) };
+        let repeat =
+            unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } != 0;
+        let down = event_type == EVENT_KEY_DOWN;
+        // A key while a lone modifier (Dictate's) is down makes that press a chord; the cancel
+        // key is none, so Esc during a held dictation pauses it.
+        let cancel =
+            down && cancel_press(telemetry, code, flags, hotkeys::held_modifier()) != CancelPress::No;
+        match hotkeys::key_event(code, flags, down, repeat, cancel) {
+            hotkeys::trigger::KeyVerdict::Swallow => return ptr::null_mut(),
+            hotkeys::trigger::KeyVerdict::Ignore => return event,
+            hotkeys::trigger::KeyVerdict::Other if event_type == EVENT_KEY_UP => return event,
+            hotkeys::trigger::KeyVerdict::Other => {}
+        }
     }
     if event_type == EVENT_LEFT_MOUSE_DOWN {
         // A click while a lone modifier is down makes that press a chord.
@@ -1586,12 +1616,7 @@ unsafe extern "C" fn key_tap_callback(
         return event;
     }
     let held = carbon_modifiers(cmd, ctrl, alt, shift);
-    // A key while a lone modifier (Dictate's) is down makes that press a chord; the cancel key
-    // is no chord, so Esc during a held dictation pauses it.
     let cancel = cancel_press(telemetry, keycode, flags, hotkeys::held_modifier());
-    if cancel == CancelPress::No {
-        hotkeys::other_input();
-    }
     // A held key repeats; only its press pauses or cancels (`crate::pause`).
     if unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } == 0 {
         match cancel {

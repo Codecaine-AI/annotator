@@ -210,8 +210,8 @@ Settings › Shortcuts holds the keys of all three modes, in one section each:
 
 | Mode | Row | Default | What it takes | Config |
 |---|---|---|---|---|
-| Dictate | Dictate key | `Right ⌥` (`Right ⌃` in Parley Dev) | Right ⌥ or Right ⌃ | `"dictateKey"` |
-| Dictate | Press | Tap | Tap (tap to start, tap to insert) or Hold (hold to talk) | `"dictateMode"` |
+| Dictate | Dictate keys | `Right ⌥` (`Right ⌃` in Parley Dev) | A list of Right ⌥, Right ⌃, fn and F13 to F20: ＋ adds the next key pressed, ✕ removes one (never the last) | `"dictateKeys"` (an older `"dictateKey"` still loads) |
+| Dictate | Press | Tap | Tap (tap to start, tap to insert) or Hold (hold to talk), for every key of the list | `"dictateMode"` |
 | Annotate | Record | `⌥⇧S` (`⌃⌥S` in Parley Dev) | Any combination. Press it again to finish. | `"shortcuts".record` |
 | Annotate | Draw | `⇧` | One modifier: ⇧, ⌥, ⌃ or ⌘. | `"shortcuts".draw` |
 | Annotate | Undo stroke | `⌘Z` | Any combination. Works only while you record. | `"shortcuts".undo` |
@@ -427,7 +427,14 @@ then Processing while the words are made, and a red message when they could not 
 - `Esc` pauses, and the next `Esc` cancels at any delay: nothing is inserted. A tap of the key
   resumes a paused dictation. The bar's Pause, Cancel and Finish buttons do the same.
 - `"dictateMode": "hold"` makes it hold to talk: the key down starts (or resumes), up inserts.
-  `"dictateKey": "rightOption"` or `"rightControl"` picks the key.
+- `"dictateKeys": ["fn", "f20", "f18"]` makes each of those keys the Dictate key (names:
+  `rightOption`, `rightControl`, `fn`, `f13` … `f20`). Settings › Shortcuts edits the list. An
+  older config's one `"dictateKey"` loads as a list of that key.
+  - fn (globe) counts only as a press of fn alone: fn with an arrow, a letter, a media key, a
+    click or another modifier starts nothing. macOS may also act on a tap of fn (System
+    Settings › Keyboard › "Press 🌐 key to"); set that to "Do Nothing" to use fn here.
+  - A function key of the list (F18 from a remap or a pedal) never reaches the front app, and a
+    held key's repeats do nothing. With ⌘, ⌃, ⌥ or ⇧ held it is the app's key.
 - The words come from the same speech path as a recording's narration: Deepgram nova-3 when
   `DEEPGRAM_API_KEY` is on this Mac (see Transcription), else Apple Speech. Settings ›
   Recording names the engine in use and why it is not Deepgram. Nothing heard during a pause
