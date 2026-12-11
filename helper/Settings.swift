@@ -297,6 +297,8 @@ final class SettingsModel: ObservableObject {
   var rendering = false
   /// Rendering: the moment the shortcut keys are drawn at, instead of the clock.
   var renderTime: Double?
+  /// Rendering: the pane as if scrolled to its end, instead of its top.
+  var renderScrolledToEnd = false
   let meter = MicMeter()
   /// Each shortcut's keys, by kind. Not published: the keys redraw from `clock`.
   private(set) var keys: [String: KeyController] = [:]
@@ -458,7 +460,7 @@ final class KeyClock: ObservableObject {
 /// Sizes: 16 titles, 14 rows, 13 keycaps, 12 captions.
 enum SettingsMetrics {
   static let width: CGFloat = 620
-  /// Tall enough for the Recording pane's longest state (Hex, or a note under the microphone).
+  /// The window's one size. A pane taller than this scrolls under its title (`content`).
   static let height: CGFloat = 492
   static let sidebar: CGFloat = 210
   static let titlebar: CGFloat = 52
@@ -1132,6 +1134,10 @@ struct SettingsView: View {
 
   // Content
 
+  /// A pane: its title, then its rows. The rows scroll under the title whenever they are
+  /// taller than the window (the Recording pane with Deepgram's notes, Shortcuts, a long
+  /// Permissions list); a pane that fits does not move. Each pane is a new view
+  /// (`.id(model.pane)`), so a tab opens scrolled to its top.
   private func content(_ pane: SettingsPane) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 10) {
@@ -1141,18 +1147,41 @@ struct SettingsView: View {
           .foregroundStyle(SettingsTheme(scheme).text)
       }
       .frame(height: SettingsMetrics.titlebar)
-      switch pane {
-      case .general: general
-      case .recording: recording
-      case .shortcuts: shortcuts
-      case .storage: storage
-      case .permissions: permissions
-      case .agents: agents
-      case .about: about
+      .padding(.horizontal, SettingsMetrics.inset)
+      if model.rendering {
+        // `ImageRenderer` draws no scroll view: the rows are clipped to the window at the
+        // top, or at the end when the render shows the pane scrolled down.
+        rows(pane)
+          .padding(.horizontal, SettingsMetrics.inset)
+          .padding(.bottom, 16)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity)
+          .frame(height: SettingsMetrics.height - SettingsMetrics.titlebar,
+                 alignment: model.renderScrolledToEnd ? .bottomLeading : .topLeading)
+          .clipped()
+      } else {
+        ScrollView(.vertical) {
+          rows(pane)
+            .padding(.horizontal, SettingsMetrics.inset)
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .scrollIndicators(.automatic)
+        .scrollBounceBehavior(.basedOnSize)
       }
-      Spacer(minLength: 0)
     }
-    .padding(.horizontal, SettingsMetrics.inset)
+  }
+
+  @ViewBuilder private func rows(_ pane: SettingsPane) -> some View {
+    switch pane {
+    case .general: general
+    case .recording: recording
+    case .shortcuts: shortcuts
+    case .storage: storage
+    case .permissions: permissions
+    case .agents: agents
+    case .about: about
+    }
   }
 
   private var state: SettingsState { model.state }
@@ -1194,17 +1223,9 @@ struct SettingsView: View {
 
   /// The keys of the three modes. Dictate: its key and how it is pressed. Annotate: Record,
   /// then what works while recording (Draw, Undo stroke, Cancel recording). Capture: its chord,
-  /// the dictation after it and where it posts. Scrolls, as it is taller than the window.
-  @ViewBuilder private var shortcuts: some View {
-    if model.rendering {
-      shortcutGroups
-    } else {
-      ScrollView(.vertical) { shortcutGroups.padding(.bottom, 16) }
-        .scrollIndicators(.automatic)
-    }
-  }
-
-  private var shortcutGroups: some View {
+  /// the dictation after it and where it posts. Taller than the window, so it scrolls
+  /// (`content`).
+  private var shortcuts: some View {
     let recorder = { (kind: String) -> AnyView in
       guard let shortcut = state.shortcuts.first(where: { $0.kind == kind }) else { return AnyView(EmptyView()) }
       return AnyView(ShortcutRecorder(model: model, clock: model.clock, shortcut: shortcut))
@@ -1974,6 +1995,9 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     command.transcriber = SettingsTranscriber(engine: "command", command: "whisper-parley")
     var deepgram = base
     deepgram.transcriber = SettingsTranscriber(engine: "deepgram", inUse: "Deepgram nova-3")
+    // As on Ford's Mac: Deepgram with its key here, the pane taller than the window.
+    var deepgramKey = deepgram
+    deepgramKey.transcriber.deepgramKey = true
     var deepgramFallback = base
     deepgramFallback.transcriber = SettingsTranscriber(engine: "deepgram", fallback: "no DEEPGRAM_API_KEY")
     var missing = base
@@ -2034,6 +2058,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       ("shortcuts-dictate-keys", .shortcuts, dictateList),
       ("shortcuts-dictate-listening", .shortcuts, dictateListening),
       ("shortcuts-dictate-refused", .shortcuts, dictateRefused),
+      ("shortcuts-end", .shortcuts, dictateList),
       ("recording", .recording, base),
       ("recording-hex", .recording, hex),
       ("recording-mic-chosen", .recording, micChosen),
@@ -2050,6 +2075,9 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
       ("recording-command", .recording, command),
       ("recording-deepgram", .recording, deepgram),
       ("recording-deepgram-fallback", .recording, deepgramFallback),
+      ("recording-deepgram-key-top", .recording, deepgramKey),
+      ("recording-deepgram-key-end", .recording, deepgramKey),
+      ("recording-hex-end", .recording, hex),
       ("storage", .storage, base),
       ("storage-custom", .storage, storageCustom),
       ("permissions", .permissions, base),
@@ -2080,6 +2108,7 @@ final class SettingsWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
           model.renderTime = 5
         }
         model.pane = pane
+        model.renderScrolledToEnd = name.hasSuffix("-end")
         model.meter.level = 0.44
         let view = SettingsView(model: model)
           .environment(\.colorScheme, scheme)
