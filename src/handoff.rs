@@ -420,8 +420,12 @@ pub struct Config {
     /// Where new captures go (`default_captures_dir`); absent keeps the built-in folder.
     #[serde(default)]
     pub captures_dir: Option<String>,
-    /// Dictate's key (`dictate_trigger`): `"rightOption"` (the live app's default) or
-    /// `"rightControl"` (Parley Dev's).
+    /// Dictate's keys (`dictate_trigger_in`): each of them starts and stops a dictation, as
+    /// `"rightOption"`, `"rightControl"`, `"fn"` or `"f13"` … `"f20"`. Written by Settings.
+    #[serde(default)]
+    pub dictate_keys: Option<Vec<String>>,
+    /// Dictate's one key as versions before `dictateKeys` saved it: read when `dictateKeys` is
+    /// absent, and removed when Settings saves the list.
     #[serde(default)]
     pub dictate_key: Option<String>,
     /// How the Dictate key works: `"tap"` (default: a tap starts, a second tap inserts) or
@@ -732,25 +736,32 @@ pub fn bar_position() -> crate::native::pill::BarPosition {
 }
 
 impl Config {
-    /// Dictate's trigger: `dictateKey` and `dictateMode`, each its default when missing or
-    /// unknown (Right Option in the live app, Right Control in Parley Dev; a tap).
+    /// Dictate's trigger: `dictateKeys` (else the old one-key `dictateKey`) and `dictateMode`,
+    /// each its default when missing or unknown (Right Option in the live app, Right Control in
+    /// Parley Dev; a tap). An unknown name in the list is skipped; a list with no known name
+    /// counts as missing.
     pub fn dictate_trigger_in(
         &self,
         variant: crate::app_identity::Variant,
-    ) -> crate::shared::hotkeys::modifier::ModifierTrigger {
-        use crate::shared::hotkeys::modifier::{ModifierTrigger, PressMode, SideModifier};
-        ModifierTrigger {
-            key: self
+    ) -> crate::shared::hotkeys::trigger::KeyTrigger {
+        use crate::shared::hotkeys::modifier::PressMode;
+        use crate::shared::hotkeys::trigger::{KeyTrigger, TriggerKey};
+        let press = self
+            .dictate_mode
+            .as_deref()
+            .and_then(PressMode::parse)
+            .unwrap_or_default();
+        let listed = self.dictate_keys.as_ref().and_then(|names| {
+            KeyTrigger::new(names.iter().filter_map(|name| TriggerKey::parse(name)), press)
+        });
+        listed.unwrap_or_else(|| {
+            let one = self
                 .dictate_key
                 .as_deref()
-                .and_then(SideModifier::parse)
-                .unwrap_or_else(|| variant.dictate_key()),
-            press: self
-                .dictate_mode
-                .as_deref()
-                .and_then(PressMode::parse)
-                .unwrap_or_default(),
-        }
+                .and_then(crate::shared::hotkeys::modifier::SideModifier::parse)
+                .unwrap_or_else(|| variant.dictate_key());
+            KeyTrigger::one(one.into(), press)
+        })
     }
 }
 

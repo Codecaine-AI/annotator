@@ -95,8 +95,12 @@ const EVENT_RIGHT_MOUSE_DOWN: u32 = 3;
 const EVENT_RIGHT_MOUSE_UP: u32 = 4;
 const EVENT_LEFT_MOUSE_DRAGGED: u32 = 6;
 const EVENT_KEY_DOWN: u32 = 10;
+const EVENT_KEY_UP: u32 = 11;
 const EVENT_FLAGS_CHANGED: u32 = 12;
+/// `NX_SYSDEFINED`: media, brightness and volume keys.
+const EVENT_SYSTEM_DEFINED: u32 = 14;
 const EVENT_SCROLL_WHEEL: u32 = 22;
+const EVENT_OTHER_MOUSE_DOWN: u32 = 25;
 const EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = u32::MAX - 1;
 const EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = u32::MAX;
 
@@ -330,15 +334,16 @@ pub fn install_global_hotkeys(telemetry: &Arc<SharedCaptureTelemetry>) {
     if register_record(&telemetry.trigger()).is_err() {
         parley_log("install_global_hotkeys: the record shortcut could not be registered");
     }
-    // Dictate's lone modifier: the key tap below hands its presses to the registry.
+    // Dictate's lone keys: the key tap below hands their presses to the registry.
     set_dictate_trigger(controls.dictate);
 }
 
-/// Makes `trigger` Dictate's key at once: the next press of it starts a dictation.
-pub fn set_dictate_trigger(trigger: crate::shared::hotkeys::modifier::ModifierTrigger) {
+/// Makes `trigger` Dictate's keys at once: the next press of any of them starts a dictation.
+pub fn set_dictate_trigger(trigger: crate::shared::hotkeys::trigger::KeyTrigger) {
+    let ids: Vec<&str> = trigger.keys().iter().map(|key| key.id()).collect();
     parley_log(format!(
-        "Dictate key: {} ({})",
-        trigger.key.id(),
+        "Dictate keys: {} ({})",
+        ids.join(", "),
         trigger.press.id()
     ));
     let _ = register_trigger(HotkeyKind::Dictate, &Trigger::Modifier(trigger));
@@ -1385,7 +1390,10 @@ fn spawn_key_tap(telemetry: Arc<SharedCaptureTelemetry>) {
         .name("parley-key-tap".into())
         .spawn(move || {
             let mask = (1_u64 << EVENT_KEY_DOWN)
+                | (1 << EVENT_KEY_UP)
                 | (1 << EVENT_FLAGS_CHANGED)
+                | (1 << EVENT_SYSTEM_DEFINED)
+                | LONE_KEY_CHORD_EVENTS
                 | (1 << EVENT_LEFT_MOUSE_DOWN)
                 | (1 << EVENT_LEFT_MOUSE_DRAGGED)
                 | (1 << EVENT_LEFT_MOUSE_UP);
@@ -1525,6 +1533,18 @@ fn left_button_kept(telemetry: &SharedCaptureTelemetry, event_type: u32, event: 
     }
 }
 
+/// The pointer events the key tap also watches so that a lone Dictate key held through them
+/// is a chord, never a tap: a press of any mouse button, and a scroll (fn + scroll, Right ⌥ +
+/// right-click). The tap only reads them.
+const LONE_KEY_CHORD_EVENTS: u64 = (1 << EVENT_LEFT_MOUSE_DOWN)
+    | (1 << EVENT_RIGHT_MOUSE_DOWN)
+    | (1 << EVENT_OTHER_MOUSE_DOWN)
+    | (1 << EVENT_SCROLL_WHEEL);
+
+fn makes_lone_key_chord(event_type: u32) -> bool {
+    event_type < 64 && LONE_KEY_CHORD_EVENTS & (1 << event_type) != 0
+}
+
 /// Key presses in any app, from the key tap: always handed on unchanged. Left button events
 /// are handed on unless `left_button_kept` keeps them.
 unsafe extern "C" fn key_tap_callback(
@@ -1549,14 +1569,42 @@ unsafe extern "C" fn key_tap_callback(
     if event_type == EVENT_FLAGS_CHANGED {
         let flags = unsafe { CGEventGetFlags(event) };
         telemetry.note_tap_modifiers(carbon_flags(flags));
-        // A lone modifier trigger (Dictate's Right Option): its presses, told from chords.
+        // Dictate's lone modifiers (Right Option, fn): their presses, told from chords.
         let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
         hotkeys::modifier_flags(code, flags);
         return event;
     }
-    if event_type == EVENT_LEFT_MOUSE_DOWN {
-        // A click while a lone modifier is down makes that press a chord.
+    if event_type == EVENT_SYSTEM_DEFINED {
+        // A media or brightness key (fn + F1 with standard function keys): fn held through it
+        // was a chord.
         hotkeys::other_input();
+        return event;
+    }
+    if matches!(event_type, EVENT_KEY_DOWN | EVENT_KEY_UP) {
+        // A key of Dictate's list (F18) is Dictate's alone: the front app never sees it.
+        let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
+        let flags = unsafe { CGEventGetFlags(event) };
+        let repeat =
+            unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } != 0;
+        let down = event_type == EVENT_KEY_DOWN;
+        // A key while a lone modifier (Dictate's) is down makes that press a chord; the cancel
+        // key is none, so Esc during a held dictation pauses it.
+        let cancel =
+            down && cancel_press(telemetry, code, flags, hotkeys::held_modifier()) != CancelPress::No;
+        match hotkeys::key_event(code, flags, down, repeat, cancel) {
+            hotkeys::trigger::KeyVerdict::Swallow => return ptr::null_mut(),
+            hotkeys::trigger::KeyVerdict::Ignore => return event,
+            hotkeys::trigger::KeyVerdict::Other if event_type == EVENT_KEY_UP => return event,
+            hotkeys::trigger::KeyVerdict::Other => {}
+        }
+    }
+    if makes_lone_key_chord(event_type) {
+        // Any click or scroll while a lone modifier (Right ⌥, fn) is down makes that press a
+        // chord; the event itself goes on unchanged.
+        hotkeys::other_input();
+        if event_type != EVENT_LEFT_MOUSE_DOWN {
+            return event;
+        }
     }
     if matches!(
         event_type,
@@ -1586,12 +1634,7 @@ unsafe extern "C" fn key_tap_callback(
         return event;
     }
     let held = carbon_modifiers(cmd, ctrl, alt, shift);
-    // A key while a lone modifier (Dictate's) is down makes that press a chord; the cancel key
-    // is no chord, so Esc during a held dictation pauses it.
     let cancel = cancel_press(telemetry, keycode, flags, hotkeys::held_modifier());
-    if cancel == CancelPress::No {
-        hotkeys::other_input();
-    }
     // A held key repeats; only its press pauses or cancels (`crate::pause`).
     if unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } == 0 {
         match cancel {
@@ -1832,6 +1875,30 @@ mod tests {
 
     /// Esc as the key tap sees it while the Dictate key is held: Right ⌃ sets the ⌃ flag
     /// (Parley Dev), Right ⌥ the ⌥ flag (Parley). Either way it is the cancel key, not a chord.
+    /// fn held through a right click, a middle click or a scroll, as the key tap sees them,
+    /// is a chord: letting go of fn starts no dictation.
+    #[test]
+    fn fn_held_through_any_click_or_a_scroll_is_no_tap() {
+        use hotkeys::modifier::{Edge, PressMode};
+        use hotkeys::trigger::{KeyTrigger, Listener, TriggerKey};
+        const FN: u64 = 1 << 23;
+        for event_type in [
+            EVENT_LEFT_MOUSE_DOWN,
+            EVENT_RIGHT_MOUSE_DOWN,
+            EVENT_OTHER_MOUSE_DOWN,
+            EVENT_SCROLL_WHEEL,
+        ] {
+            let mut l = Listener::new(KeyTrigger::one(TriggerKey::Fn, PressMode::Tap));
+            assert_eq!(l.flags_changed(63, FN), [Edge::Down]);
+            assert!(makes_lone_key_chord(event_type), "event type {event_type}");
+            assert_eq!(l.other_input(), [Edge::Chord]);
+            assert_eq!(l.flags_changed(63, 0), [Edge::Up { clean: false }]);
+        }
+        // A button's release or a drag is no new input.
+        assert!(!makes_lone_key_chord(EVENT_RIGHT_MOUSE_UP));
+        assert!(!makes_lone_key_chord(EVENT_LEFT_MOUSE_DRAGGED));
+    }
+
     #[test]
     fn esc_with_the_held_dictate_key_is_the_cancel_key_not_a_chord() {
         use hotkeys::modifier::SideModifier;

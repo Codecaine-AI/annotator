@@ -4,20 +4,23 @@
 //!
 //! | Mode     | Key                         | Config                                   |
 //! |----------|-----------------------------|------------------------------------------|
-//! | Dictate  | a lone modifier, tap or hold | `dictateKey`, `dictateMode`              |
+//! | Dictate  | a list of lone keys, tap or hold | `dictateKeys`, `dictateMode`         |
 //! | Annotate | a chord (⌥⇧S, ⌃⌥S in Dev)    | `shortcuts.record` (`undo`, `draw`, `cancel`) |
 //! | Capture  | a chord (⌥⇧C, ⌃⌥C in Dev)    | `shortcuts.capture`                      |
 //!
 //! A key that is absent is the running app's default, so a config saved before Capture and
 //! Dictate had keys (only `shortcuts.record`) loads with their defaults, and a default is
-//! removed rather than written. Each write keeps the file's other keys and its `0600` mode
+//! removed rather than written. A config saved before Dictate had a list holds its one key as
+//! `dictateKey`: it loads as a list of that one key, and the next save of the list writes
+//! `dictateKeys` and removes `dictateKey`. Each write keeps the file's other keys and its `0600` mode
 //! (`handoff::set_config_value_in`).
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::shared::hotkeys::modifier::{ModifierTrigger, PressMode, SideModifier};
+use crate::shared::hotkeys::modifier::PressMode;
+use crate::shared::hotkeys::trigger::{KeyTrigger, TriggerKey};
 
 /// Parley's three modes, as the menu bar, onboarding and Settings name them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,24 +88,33 @@ pub fn save_shortcut_entry_in(
     crate::handoff::set_config_value_in(path, "shortcuts", shortcuts)
 }
 
-/// Dictate's key and how it is pressed, from the config at `path`: each its default when
+/// Dictate's keys and how they are pressed, from the config at `path`: each its default when
 /// missing or unknown (`variant`'s key, a tap), by the config's one reader
 /// (`handoff::Config::dictate_trigger_in`).
-pub fn dictate_in(path: &Path, variant: crate::app_identity::Variant) -> ModifierTrigger {
+pub fn dictate_in(path: &Path, variant: crate::app_identity::Variant) -> KeyTrigger {
     crate::handoff::load_config_from(path).dictate_trigger_in(variant)
 }
 
-/// Writes Dictate's key and mode as `dictateKey` and `dictateMode`, removing each that is its
-/// default (`default_key`, a tap).
+/// Writes Dictate's keys and mode as `dictateKeys` (`["fn", "f20", "f18"]`) and `dictateMode`,
+/// removing each that is its default (`[default_key]`, a tap) and the old one-key `dictateKey`.
 pub fn save_dictate_in(
     path: &Path,
-    trigger: ModifierTrigger,
-    default_key: SideModifier,
+    trigger: &KeyTrigger,
+    default_key: TriggerKey,
 ) -> anyhow::Result<()> {
-    let key = (trigger.key != default_key).then(|| trigger.key.id().into());
+    let keys = (trigger.keys() != [default_key]).then(|| {
+        serde_json::Value::from(
+            trigger
+                .keys()
+                .iter()
+                .map(|key| key.id())
+                .collect::<Vec<_>>(),
+        )
+    });
     let mode = (trigger.press != PressMode::default()).then(|| trigger.press.id().into());
-    // `dictateKey`: "rightOption" or "rightControl". `dictateMode`: "tap" or "hold".
-    crate::handoff::set_config_value_in(path, "dictateKey", key.unwrap_or_default())?;
+    crate::handoff::set_config_value_in(path, "dictateKeys", keys.unwrap_or_default())?;
+    crate::handoff::set_config_value_in(path, "dictateKey", serde_json::Value::Null)?;
+    // `dictateMode`: "tap" or "hold".
     crate::handoff::set_config_value_in(path, "dictateMode", mode.unwrap_or_default())
 }
 
@@ -134,10 +146,9 @@ mod tests {
         }
     }
 
-    const HOLD_RIGHT_OPTION: ModifierTrigger = ModifierTrigger {
-        key: SideModifier::RightOption,
-        press: PressMode::Hold,
-    };
+    fn hold(keys: &[TriggerKey]) -> KeyTrigger {
+        KeyTrigger::new(keys.iter().copied(), PressMode::Hold).unwrap()
+    }
 
     /// A config from before Dictate and Capture had keys holds only Annotate's: Dictate and
     /// Capture read as their defaults, and the stored chord is kept as it was.
@@ -151,10 +162,7 @@ mod tests {
         std::fs::write(temp.config(), config.to_string()).unwrap();
         assert_eq!(
             dictate_in(&temp.config(), crate::app_identity::Variant::Dev),
-            ModifierTrigger {
-                key: SideModifier::RightControl,
-                press: PressMode::Tap
-            }
+            KeyTrigger::one(TriggerKey::RightControl, PressMode::Tap)
         );
         assert_eq!(chord_in(&config, "capture"), None);
         assert_eq!(
@@ -167,40 +175,58 @@ mod tests {
         );
     }
 
+    /// The one-key `dictateKey` of earlier versions loads as a list of that one key, a list
+    /// wins over it, and a bad value drops only itself.
     #[test]
-    fn dictate_drops_only_a_bad_value_and_keeps_the_other_keys() {
+    fn dictate_reads_the_list_else_the_old_one_key_and_drops_only_a_bad_value() {
         let temp = Temp::new("bad");
         let read = |text: &str| {
             std::fs::write(temp.config(), text).unwrap();
             dictate_in(&temp.config(), crate::app_identity::Variant::Live)
         };
-        assert_eq!(
-            read(r#"{"dictateKey":"rightOption","dictateMode":"hold"}"#),
-            HOLD_RIGHT_OPTION
-        );
-        assert_eq!(
-            read(r#"{"dictateKey":"leftShift","dictateMode":"hold"}"#),
-            HOLD_RIGHT_OPTION
-        );
-        assert_eq!(read(r#"{"dictateKey":7,"dictateMode":"hold"}"#), HOLD_RIGHT_OPTION);
+        let hold_right_option = hold(&[TriggerKey::RightOption]);
+        let hold_right_control = hold(&[TriggerKey::RightControl]);
+        assert_eq!(read(r#"{"dictateKey":"rightControl","dictateMode":"hold"}"#), hold_right_control);
+        assert_eq!(read(r#"{"dictateKey":"leftShift","dictateMode":"hold"}"#), hold_right_option);
+        assert_eq!(read(r#"{"dictateKey":7,"dictateMode":"hold"}"#), hold_right_option);
         assert_eq!(read(r#"{"dictateMode":"twice"}"#).press, PressMode::Tap);
         assert_eq!(
-            read(r#"{"dictateKey":"rightControl","autoSend":"maybe"}"#).key,
-            SideModifier::RightControl
+            read(r#"{"dictateKeys":["fn","f20","f18"],"dictateKey":"rightControl","dictateMode":"hold"}"#),
+            hold(&[TriggerKey::Fn, TriggerKey::F20, TriggerKey::F18])
+        );
+        // Unknown names are skipped; a list of none, or not a list, leaves the one key.
+        assert_eq!(
+            read(r#"{"dictateKeys":["f18","capsLock"],"dictateMode":"hold"}"#),
+            hold(&[TriggerKey::F18])
+        );
+        assert_eq!(
+            read(r#"{"dictateKeys":["capsLock"],"dictateKey":"rightControl","dictateMode":"hold"}"#),
+            hold_right_control
+        );
+        assert_eq!(
+            read(r#"{"dictateKeys":"fn","dictateKey":"rightControl","dictateMode":"hold"}"#),
+            hold_right_control
         );
     }
 
-    /// The window writes the keys the app reads, keeps the other keys and the `0600` mode, and
-    /// removes a default rather than writing it.
+    /// The window writes the keys the app reads, keeps the other keys and the `0600` mode,
+    /// replaces the old one-key `dictateKey` with the list, and removes a default rather than
+    /// writing it.
     #[test]
-    fn dictate_is_saved_to_the_keys_the_app_reads_and_a_default_is_removed() {
+    fn a_dictate_list_round_trips_and_a_default_is_removed() {
         use std::os::unix::fs::PermissionsExt;
         let temp = Temp::new("dictate");
         let path = temp.config();
-        std::fs::write(&path, r#"{"ingestToken":"secret","barPosition":"top"}"#).unwrap();
-        save_dictate_in(&path, HOLD_RIGHT_OPTION, SideModifier::RightControl).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"ingestToken":"secret","barPosition":"top","dictateKey":"rightOption"}"#,
+        )
+        .unwrap();
+        let ford = hold(&[TriggerKey::Fn, TriggerKey::F20, TriggerKey::F18]);
+        save_dictate_in(&path, &ford, TriggerKey::RightControl).unwrap();
         let config = read_config(&path);
-        assert_eq!(config["dictateKey"], "rightOption");
+        assert_eq!(config["dictateKeys"], serde_json::json!(["fn", "f20", "f18"]));
+        assert!(config.get("dictateKey").is_none());
         assert_eq!(config["dictateMode"], "hold");
         assert_eq!(config["ingestToken"], "secret");
         assert_eq!(config["barPosition"], "top");
@@ -208,19 +234,14 @@ mod tests {
             std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
         );
-        assert_eq!(
-            dictate_in(&path, crate::app_identity::Variant::Dev),
-            HOLD_RIGHT_OPTION
-        );
+        assert_eq!(dictate_in(&path, crate::app_identity::Variant::Dev), ford);
 
-        let defaults = ModifierTrigger {
-            key: SideModifier::RightControl,
-            press: PressMode::Tap,
-        };
-        save_dictate_in(&path, defaults, SideModifier::RightControl).unwrap();
+        let defaults = KeyTrigger::one(TriggerKey::RightControl, PressMode::Tap);
+        save_dictate_in(&path, &defaults, TriggerKey::RightControl).unwrap();
         let config = read_config(&path);
-        assert!(config.get("dictateKey").is_none() && config.get("dictateMode").is_none());
+        assert!(config.get("dictateKeys").is_none() && config.get("dictateMode").is_none());
         assert_eq!(config["ingestToken"], "secret");
+        assert_eq!(dictate_in(&path, crate::app_identity::Variant::Dev), defaults);
     }
 
     #[test]

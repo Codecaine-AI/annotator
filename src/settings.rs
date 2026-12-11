@@ -4,7 +4,7 @@
 //! and its `0600` mode (it holds the ingest token).
 //!
 //! One window for every mode. Panes: General (launch at login, sending dev-site captures, the
-//! bar's position), Shortcuts (the keys of all three modes: Dictate's key and how it is
+//! bar's position), Shortcuts (the keys of all three modes: Dictate's keys and how they are
 //! pressed; Annotate's Record, Draw, Undo stroke and Cancel recording; Capture's chord, the
 //! dictation after a Capture and the server it posts to), Recording (microphone, transcriber,
 //! video export), Storage (how long recordings are kept), Permissions (the onboarding
@@ -14,7 +14,8 @@
 //! The keys of the modes are in the one config file (`crate::shared::settings`): Annotate's and
 //! Capture's chords under `"shortcuts"` (`{"record": {"keyCode", "modifiers", "label"}}`,
 //! Carbon modifier bits, and the same for `"undo"` and `"capture"`; `"draw": "option"` and
-//! `"cancel": "f5"` name the other two), Dictate's as `"dictateKey"` and `"dictateMode"`.
+//! `"cancel": "f5"` name the other two), Dictate's as `"dictateKeys"` (a list: `["fn", "f20",
+//! "f18"]`; an older one-key `"dictateKey"` still loads) and `"dictateMode"`.
 //! Absent means the default. A `"paste"` key left by an older version (the removed paste
 //! shortcut) is ignored. A change is registered at once (`Host::set_shortcuts`), and a key
 //! another row uses is refused with that row named. While the window records one, Parley's
@@ -31,7 +32,8 @@ use crate::capture::{
     ShortcutKind, modifier_symbols, shortcut_label,
 };
 use crate::onboarding::{Grants, Permission, Status};
-use crate::shared::hotkeys::modifier::{ModifierTrigger, PressMode, SideModifier};
+use crate::shared::hotkeys::modifier::PressMode;
+use crate::shared::hotkeys::trigger::{KeyTrigger, TriggerKey};
 use crate::shared::settings::StoredChord;
 
 // MARK: Shortcuts in the config
@@ -47,8 +49,8 @@ pub struct Shortcuts {
     pub capture: ShortcutConfig,
     pub draw: DrawModifier,
     pub cancel: CancelKey,
-    /// Dictate: a lone modifier, tapped or held (`dictateKey`, `dictateMode`).
-    pub dictate: ModifierTrigger,
+    /// Dictate: a list of lone keys, each tapped or held (`dictateKeys`, `dictateMode`).
+    pub dictate: KeyTrigger,
 }
 
 impl Default for Shortcuts {
@@ -65,11 +67,13 @@ impl Default for Shortcuts {
 }
 
 /// The running app's Dictate key (Right Option, Right Control in Parley Dev), tapped.
-pub fn default_dictate() -> ModifierTrigger {
-    ModifierTrigger {
-        key: Variant::current().dictate_key(),
-        press: PressMode::default(),
-    }
+pub fn default_dictate() -> KeyTrigger {
+    KeyTrigger::one(default_dictate_key(Variant::current()), PressMode::default())
+}
+
+/// `variant`'s one Dictate key when none is set.
+fn default_dictate_key(variant: Variant) -> TriggerKey {
+    variant.dictate_key().into()
 }
 
 /// The modifier held to draw while recording: alone it shows the laser, with a drag it inks,
@@ -186,7 +190,7 @@ pub enum Control {
     Shortcut(ShortcutKind),
     Draw,
     Cancel,
-    /// Dictate's key and how it is pressed.
+    /// Dictate's keys and how they are pressed.
     Dictate,
 }
 
@@ -267,12 +271,32 @@ fn clash(variant: Variant, shortcuts: &Shortcuts, a: Control, b: Control) -> Opt
             .then(|| shortcuts.draw.symbol()),
         (Control::Draw, Control::Shortcut(kind)) => (shortcuts.get(kind).carbon_modifiers == draw)
             .then(|| shortcuts.get(kind).label.clone()),
-        // Dictate's key is a lone right-hand modifier, which no chord, function key or draw
-        // modifier is: a chord needs another key, and with that key down the Dictate key is a
-        // chord too (`hotkeys::modifier::Edge::Chord`), not a tap. While Annotate records, the
-        // Dictate key does nothing (`ParleyCoordinator::dictate_key`).
+        // A function key of Dictate's list (F13 to F16 can also be a chord's key) is Dictate's
+        // whatever is held with it: the key tap keeps the bare key from everyone else.
+        (Control::Shortcut(kind), Control::Dictate) => combos(kind)
+            .iter()
+            .find_map(|&(key, _)| dictate_function_key(shortcuts, key))
+            .map(|key| key.label().to_owned()),
+        (Control::Dictate, Control::Shortcut(kind)) => combos(kind)
+            .iter()
+            .any(|&(key, _)| dictate_function_key(shortcuts, key).is_some())
+            .then(|| shortcuts.get(kind).label.clone()),
+        // Dictate's other keys are lone modifiers (Right ⌥, Right ⌃, fn), which no chord,
+        // function key or draw modifier is: a chord needs another key, and with that key down
+        // the Dictate key is a chord too (`hotkeys::modifier::Edge::Chord`), not a tap. While
+        // Annotate records, the Dictate keys do nothing (`ParleyCoordinator::dictate_key`).
         _ => None,
     }
+}
+
+/// The function key of Dictate's list whose key code is `key_code`, if one is.
+fn dictate_function_key(shortcuts: &Shortcuts, key_code: u32) -> Option<TriggerKey> {
+    shortcuts
+        .dictate
+        .keys()
+        .iter()
+        .copied()
+        .find(|key| key.is_function_key() && u32::from(key.key_code()) == key_code)
 }
 
 /// Checks the row that changed against the other three, naming the first it clashes with.
@@ -574,8 +598,8 @@ pub fn save_control_in(path: &Path, control: Control, shortcuts: &Shortcuts) -> 
         ),
         Control::Dictate => crate::shared::settings::save_dictate_in(
             path,
-            shortcuts.dictate,
-            Variant::current().dictate_key(),
+            &shortcuts.dictate,
+            default_dictate_key(Variant::current()),
         ),
     }
 }
@@ -583,15 +607,16 @@ pub fn save_control_in(path: &Path, control: Control, shortcuts: &Shortcuts) -> 
 
 // MARK: The modes and their keys, as the menu bar and onboarding name them
 
-/// `mode`'s key as it is now: `⌥⇧S`, `⌥⇧C`, `Right ⌥` (with "hold" when it is held).
+/// `mode`'s key as it is now: `⌥⇧S`, `⌥⇧C`, `Right ⌥` or `fn F20 F18` (with "hold" when it
+/// is held).
 pub fn mode_key(mode: crate::shared::settings::Mode, shortcuts: &Shortcuts) -> String {
     use crate::shared::settings::Mode;
     match mode {
         Mode::Annotate => shortcuts.record.label.clone(),
         Mode::Capture => shortcuts.capture.label.clone(),
         Mode::Dictate => match shortcuts.dictate.press {
-            PressMode::Tap => shortcuts.dictate.key.label().to_owned(),
-            PressMode::Hold => format!("{} (hold)", shortcuts.dictate.key.label()),
+            PressMode::Tap => shortcuts.dictate.label(),
+            PressMode::Hold => format!("{} (hold)", shortcuts.dictate.label()),
         },
     }
 }
@@ -636,6 +661,10 @@ pub enum Rejection {
     Taken { label: String, by: Control },
     /// `RegisterEventHotKey` refused it.
     Refused,
+    /// Not a key Dictate can use: only Right ⌥, Right ⌃, fn and F13 to F20 are.
+    NotADictateKey,
+    /// Taking away Dictate's last key: the list is never empty.
+    LastDictateKey,
 }
 
 impl Rejection {
@@ -653,6 +682,8 @@ impl Rejection {
                 format!("{label} is already {}. Pick another key.", by.title())
             }
             Self::Refused => "Another app has this shortcut.".to_owned(),
+            Self::NotADictateKey => "Use fn, Right ⌥, Right ⌃ or F13 to F20.".to_owned(),
+            Self::LastDictateKey => "Dictate needs at least one key.".to_owned(),
         }
     }
 }
@@ -907,8 +938,8 @@ pub struct View {
     pub bar_position: &'static str,
     /// Settings › Shortcuts: Record, Undo stroke and Capture.
     pub shortcuts: Vec<ShortcutView>,
-    /// Settings › Shortcuts › Dictate: the key (`dictateKey`).
-    pub dictate_key: ChoiceView,
+    /// Settings › Shortcuts › Dictate: the keys (`dictateKeys`).
+    pub dictate_keys: DictateKeysView,
     /// Settings › Shortcuts › Dictate: tap or hold (`dictateMode`).
     pub dictate_mode: ChoiceView,
     /// Settings › Shortcuts › Capture: a dictation into the new thread (`captureDictates`).
@@ -1065,6 +1096,30 @@ pub struct ChoiceView {
     pub options: Vec<MenuOptionView>,
     /// Why the last choice was turned down, else a note on the choice.
     pub error: Option<String>,
+}
+
+/// Settings › Shortcuts › Dictate keys: a key cap for each key of the list, a ＋ that listens
+/// for the next key, and a remove on each cap while there is more than one.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictateKeysView {
+    pub keys: Vec<DictateKeyView>,
+    /// The list is the running app's one default key.
+    pub is_default: bool,
+    /// That default (`rightOption`, `rightControl` in Parley Dev), for Reset.
+    pub default: String,
+    pub default_label: String,
+    /// The ＋ is waiting for a key.
+    pub recording: bool,
+    /// Why the last key was turned down, else a note on the list.
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictateKeyView {
+    pub id: &'static str,
+    pub label: &'static str,
 }
 
 /// Settings › Shortcuts › Capture › Server: `captureServer`, else where app shots go now.
@@ -1262,25 +1317,30 @@ fn retention_note(policy: &crate::retention::Policy) -> String {
     }
 }
 
-/// The Dictate key menu. In Parley Dev, the live app's key is offered with a note: both apps
-/// would answer to it.
-fn dictate_key_view(key: SideModifier, variant: Variant, error: Option<&String>) -> ChoiceView {
-    let default = variant.dictate_key();
-    let live = crate::app_identity::Variant::Live.dictate_key();
-    let shared = variant != Variant::Live && key == live;
-    ChoiceView {
-        selected: key.id().to_owned(),
-        label: key.label().to_owned(),
-        default: default.id().to_owned(),
-        default_label: default.label().to_owned(),
-        options: SideModifier::ALL
-            .into_iter()
-            .map(|key| MenuOptionView {
-                id: key.id().to_owned(),
-                title: key.label().to_owned(),
-                enabled: true,
+/// The Dictate keys row. In Parley Dev, the live app's default key is allowed with a note:
+/// both apps would answer to it.
+fn dictate_keys_view(
+    trigger: &KeyTrigger,
+    variant: Variant,
+    recording: bool,
+    error: Option<&String>,
+) -> DictateKeysView {
+    let default = default_dictate_key(variant);
+    let live = default_dictate_key(Variant::Live);
+    let shared = variant != Variant::Live && trigger.keys().contains(&live);
+    DictateKeysView {
+        keys: trigger
+            .keys()
+            .iter()
+            .map(|key| DictateKeyView {
+                id: key.id(),
+                label: key.label(),
             })
             .collect(),
+        is_default: trigger.keys() == [default],
+        default: default.id().to_owned(),
+        default_label: default.label().to_owned(),
+        recording,
         error: error.cloned().or_else(|| {
             shared.then(|| format!("Parley also uses {}. Both apps will dictate.", live.label()))
         }),
@@ -1351,8 +1411,20 @@ pub enum Action {
     SetCancel {
         key: String,
     },
-    /// The Dictate key menu: `rightOption` or `rightControl`.
+    /// The Dictate keys' Reset: the list becomes this one key (`rightOption`, `fn`, `f18`).
     SetDictateKey {
+        key: String,
+    },
+    /// The Dictate keys' ＋ was clicked: listen for the next key.
+    RecordDictateKey,
+    /// A key went down while the ＋ listens: fn, Right ⌥ and Right ⌃ by their flags-changed
+    /// event, any other key by its key press (`kVK_*` code).
+    DictateKey {
+        #[serde(rename = "keyCode")]
+        key_code: u16,
+    },
+    /// The remove on a Dictate key's cap.
+    RemoveDictateKey {
         key: String,
     },
     /// The Dictate press menu: `tap` or `hold`.
@@ -1411,6 +1483,8 @@ pub trait Host {
 #[derive(Debug, Default)]
 pub struct Panel {
     recording: Option<ShortcutKind>,
+    /// The Dictate keys' ＋ is listening for a key.
+    recording_dictate: bool,
     error: Option<(Control, String)>,
     /// Why the last `captureServer` was turned down.
     server_error: Option<String>,
@@ -1446,8 +1520,61 @@ impl Panel {
             Action::Set { key, value } => self.set(&key, &value, host),
             Action::RecordShortcut { kind } => {
                 self.error = None;
-                if self.recording.replace(kind).is_none() {
+                // One recorder at a time: this one takes over from the other, and the hotkeys
+                // pause only when none was listening. Both sides always run (no `||`).
+                let was_chord = self.recording.replace(kind).is_some();
+                let was_dictate = std::mem::take(&mut self.recording_dictate);
+                let was = was_chord || was_dictate;
+                if !was {
                     host.pause_shortcuts(true);
+                }
+                Effect::None
+            }
+            Action::RecordDictateKey => {
+                self.error = None;
+                let was_chord = self.recording.take().is_some();
+                let was_dictate = std::mem::replace(&mut self.recording_dictate, true);
+                let was = was_chord || was_dictate;
+                if !was {
+                    host.pause_shortcuts(true);
+                }
+                Effect::None
+            }
+            Action::DictateKey { key_code } => {
+                if !self.recording_dictate {
+                    return Effect::None;
+                }
+                self.stop_recording(host);
+                match TriggerKey::from_key_code(key_code) {
+                    Some(key) => {
+                        let mut next = host.shortcuts();
+                        let keys = next.dictate.keys().iter().copied().chain([key]);
+                        next.dictate = KeyTrigger::new(keys, next.dictate.press)
+                            .expect("a list with a key");
+                        self.apply(Control::Dictate, next, host);
+                    }
+                    None => {
+                        self.error =
+                            Some((Control::Dictate, Rejection::NotADictateKey.message()));
+                    }
+                }
+                Effect::None
+            }
+            Action::RemoveDictateKey { key } => {
+                self.stop_recording(host);
+                if let Some(key) = TriggerKey::parse(&key) {
+                    let mut next = host.shortcuts();
+                    let keys = next.dictate.keys().iter().copied().filter(|k| *k != key);
+                    match KeyTrigger::new(keys, next.dictate.press) {
+                        Some(trigger) => {
+                            next.dictate = trigger;
+                            self.apply(Control::Dictate, next, host);
+                        }
+                        None => {
+                            self.error =
+                                Some((Control::Dictate, Rejection::LastDictateKey.message()));
+                        }
+                    }
                 }
                 Effect::None
             }
@@ -1495,9 +1622,9 @@ impl Panel {
             }
             Action::SetDictateKey { key } => {
                 self.stop_recording(host);
-                if let Some(key) = SideModifier::parse(&key) {
+                if let Some(key) = TriggerKey::parse(&key) {
                     let mut next = host.shortcuts();
-                    next.dictate.key = key;
+                    next.dictate = KeyTrigger::one(key, next.dictate.press);
                     self.apply(Control::Dictate, next, host);
                 }
                 Effect::None
@@ -1546,7 +1673,8 @@ impl Panel {
     }
 
     fn stop_recording(&mut self, host: &mut dyn Host) {
-        if self.recording.take().is_some() {
+        let was = self.recording.take().is_some() | std::mem::take(&mut self.recording_dictate);
+        if was {
             host.pause_shortcuts(false);
         }
     }
@@ -1776,9 +1904,10 @@ impl Panel {
                 crate::native::pill::BarPosition::Top => "top",
                 crate::native::pill::BarPosition::Bottom => "bottom",
             },
-            dictate_key: dictate_key_view(
-                shortcuts.dictate.key,
+            dictate_keys: dictate_keys_view(
+                &shortcuts.dictate,
                 Variant::current(),
+                self.recording_dictate,
                 self.error_for(Control::Dictate),
             ),
             dictate_mode: ChoiceView {
@@ -1934,7 +2063,7 @@ impl Host for AppHost<'_> {
             crate::capture::set_capture_shortcut(&old.capture, &shortcuts.capture)?;
         }
         if shortcuts.dictate != old.dictate {
-            crate::capture::set_dictate_trigger(shortcuts.dictate);
+            crate::capture::set_dictate_trigger(shortcuts.dictate.clone());
         }
         self.telemetry.set_recording_keys(shortcuts);
         Ok(())
@@ -3145,7 +3274,7 @@ mod tests {
                 .and_then(|s| s.error),
             Control::Draw => view.draw.error,
             Control::Cancel => view.cancel.error,
-            Control::Dictate => view.dictate_key.error,
+            Control::Dictate => view.dictate_keys.error,
         }
     }
 
@@ -3708,7 +3837,7 @@ mod tests {
             .find(|s| s.kind == ShortcutKind::Capture)
             .expect("a Capture row");
         assert!(capture.is_default);
-        assert_eq!(view.dictate_key.selected, default_dictate().key.id());
+        assert!(view.dictate_keys.is_default);
         assert_eq!(view.dictate_mode.selected, "tap");
         assert!(view.capture_dictates);
         assert_eq!(view.bar_position, "bottom");
@@ -3799,86 +3928,184 @@ mod tests {
         assert!(config["shortcuts"].get("capture").is_none());
     }
 
+    fn dictate_ids(host: &Fake) -> Vec<&'static str> {
+        host.shortcuts.dictate.keys().iter().map(|key| key.id()).collect()
+    }
+
+    /// The ＋ listens with Parley's keys paused, adds each key pressed (fn by its flags-changed
+    /// code, F18 and F20 by their key codes), saves the list and the mode, and Reset brings back
+    /// the one default key, removing both from the config.
     #[test]
-    fn the_dictate_key_and_its_mode_are_applied_saved_and_a_default_is_removed() {
+    fn dictate_keys_are_added_saved_and_reset() {
         let dir = TempDir::new("dictate");
         let mut host = fake(&dir);
         let mut panel = Panel::default();
         let legacy = dir.0.join("legacy.json");
         std::fs::write(&host.path, r#"{"ingestToken":"secret","shortcuts":{"draw":"option"}}"#)
             .unwrap();
-        let other = SideModifier::ALL
-            .into_iter()
-            .find(|key| *key != default_dictate().key)
-            .unwrap();
-
-        panel.on(
-            Action::SetDictateKey {
-                key: other.id().into(),
-            },
-            &mut host,
-        );
+        let default_id = default_dictate().keys()[0].id();
+        for key_code in [63, 90, 79] {
+            panel.on(Action::RecordDictateKey, &mut host);
+            assert!(panel.view(&host).dictate_keys.recording);
+            panel.on(Action::DictateKey { key_code }, &mut host);
+        }
+        assert_eq!(host.paused, [true, false, true, false, true, false]);
         panel.on(
             Action::SetDictateMode {
                 mode: "hold".into(),
             },
             &mut host,
         );
-        let held = ModifierTrigger {
-            key: other,
-            press: PressMode::Hold,
-        };
-        assert_eq!(host.shortcuts.dictate, held);
+        assert_eq!(dictate_ids(&host), [default_id, "fn", "f20", "f18"]);
+        assert_eq!(host.shortcuts.dictate.press, PressMode::Hold);
         let config = crate::shared::settings::read_config(&host.path);
-        assert_eq!(config["dictateKey"], other.id());
+        assert_eq!(
+            config["dictateKeys"],
+            serde_json::json!([default_id, "fn", "f20", "f18"])
+        );
         assert_eq!(config["dictateMode"], "hold");
-        assert_eq!(config["ingestToken"], "secret");
         assert_eq!(config["shortcuts"]["draw"], "option");
-        assert_eq!(Shortcuts::load_from(&host.path, &legacy).0.dictate, held);
+        assert_eq!(Shortcuts::load_from(&host.path, &legacy).0.dictate, host.shortcuts.dictate);
         let view = panel.view(&host);
-        assert_eq!(view.dictate_key.selected, other.id());
-        assert_eq!(view.dictate_mode.selected, "hold");
+        assert!(!view.dictate_keys.is_default && !view.dictate_keys.recording);
+        assert_eq!(view.dictate_keys.keys[1].label, "fn");
+        let first = default_dictate().keys()[0].label();
         assert_eq!(
             mode_key(crate::shared::settings::Mode::Dictate, &host.shortcuts),
-            format!("{} (hold)", other.label())
+            format!("{first} fn F20 F18 (hold)")
         );
 
-        // Values the window can't make are ignored.
-        panel.on(Action::SetDictateKey { key: "fn".into() }, &mut host);
-        panel.on(
-            Action::SetDictateMode {
-                mode: "twice".into(),
-            },
-            &mut host,
+        // A key pressed again changes nothing; a key Dictate can't use is refused, and a key
+        // with no ＋ listening does nothing.
+        panel.on(Action::RecordDictateKey, &mut host);
+        panel.on(Action::DictateKey { key_code: 63 }, &mut host);
+        assert_eq!(dictate_ids(&host), [default_id, "fn", "f20", "f18"]);
+        panel.on(Action::RecordDictateKey, &mut host);
+        panel.on(Action::DictateKey { key_code: 0 }, &mut host);
+        assert_eq!(
+            error(&panel, &host, Control::Dictate),
+            Some("Use fn, Right ⌥, Right ⌃ or F13 to F20.".into())
         );
-        assert_eq!(host.shortcuts.dictate, held);
+        panel.on(Action::DictateKey { key_code: 80 }, &mut host);
+        assert_eq!(dictate_ids(&host), [default_id, "fn", "f20", "f18"]);
 
-        // Back to the defaults: both keys leave the config.
+        // Reset: the one default key, tapped once the mode is back, and nothing in the config.
         panel.on(
             Action::SetDictateKey {
-                key: default_dictate().key.id().into(),
+                key: default_id.into(),
             },
             &mut host,
         );
         panel.on(Action::SetDictateMode { mode: "tap".into() }, &mut host);
         assert_eq!(host.shortcuts.dictate, default_dictate());
         let config = crate::shared::settings::read_config(&host.path);
-        assert!(config.get("dictateKey").is_none() && config.get("dictateMode").is_none());
+        assert!(config.get("dictateKeys").is_none() && config.get("dictateMode").is_none());
     }
 
-    /// Parley Dev offers the live app's Dictate key with a note, as both apps would answer.
+    /// A key comes off the list with its ✕, but the last one stays: the list is never empty.
     #[test]
-    fn the_dictate_key_menu_notes_a_key_the_live_app_also_uses() {
-        let live = Variant::Live.dictate_key();
-        let view = dictate_key_view(live, Variant::Dev, None);
-        assert_eq!(view.default, Variant::Dev.dictate_key().id());
-        assert_eq!(view.options.len(), 2);
-        assert!(view.error.as_deref().is_some_and(|note| note.contains(live.label())));
-        assert_eq!(dictate_key_view(live, Variant::Live, None).error, None);
+    fn a_dictate_key_is_removed_but_never_the_last() {
+        let dir = TempDir::new("dictate-remove");
+        let mut host = fake(&dir);
+        let mut panel = Panel::default();
+        host.shortcuts.dictate =
+            KeyTrigger::new([TriggerKey::Fn, TriggerKey::F18], PressMode::Tap).unwrap();
+        panel.on(Action::RemoveDictateKey { key: "fn".into() }, &mut host);
+        assert_eq!(dictate_ids(&host), ["f18"]);
         assert_eq!(
-            dictate_key_view(Variant::Dev.dictate_key(), Variant::Dev, None).error,
-            None
+            crate::shared::settings::read_config(&host.path)["dictateKeys"],
+            serde_json::json!(["f18"])
         );
+        panel.on(Action::RemoveDictateKey { key: "f18".into() }, &mut host);
+        assert_eq!(dictate_ids(&host), ["f18"]);
+        assert_eq!(
+            error(&panel, &host, Control::Dictate),
+            Some("Dictate needs at least one key.".into())
+        );
+    }
+
+    /// Switching between a chord's recorder and the Dictate keys' ＋ keeps exactly one
+    /// listening, and Parley's hotkeys come back once none is: after a key, Esc or closing.
+    #[test]
+    fn switching_recorders_keeps_one_listening_and_always_resumes_the_hotkeys() {
+        let dir = TempDir::new("dictate-switch");
+        let mut host = fake(&dir);
+        let mut panel = Panel::default();
+        let capture = ShortcutKind::Capture;
+
+        // A chord's recorder, then ＋: the ＋ listens and its key resumes the hotkeys.
+        panel.on(Action::RecordShortcut { kind: capture }, &mut host);
+        panel.on(Action::RecordDictateKey, &mut host);
+        assert_eq!(panel.recording(), None);
+        assert!(panel.view(&host).dictate_keys.recording);
+        panel.on(Action::DictateKey { key_code: 79 }, &mut host);
+        assert_eq!(host.paused, [true, false]);
+        assert_eq!(dictate_ids(&host).last(), Some(&"f18"));
+
+        // ＋, then a chord's recorder: the chord listens and Esc resumes the hotkeys.
+        panel.on(Action::RecordDictateKey, &mut host);
+        panel.on(Action::RecordShortcut { kind: capture }, &mut host);
+        assert_eq!(panel.recording(), Some(capture));
+        assert!(!panel.view(&host).dictate_keys.recording);
+        panel.on(Action::CancelShortcut, &mut host);
+        assert_eq!(host.paused, [true, false, true, false]);
+
+        // Closing the window while either listens resumes them too.
+        panel.on(Action::RecordShortcut { kind: capture }, &mut host);
+        panel.on(Action::RecordDictateKey, &mut host);
+        assert_eq!(panel.on(Action::Close, &mut host), Effect::Close);
+        assert_eq!(host.paused, [true, false, true, false, true, false]);
+    }
+
+    /// A function key is Dictate's or a chord's, never both: either change is refused with
+    /// the other row named, and nothing is saved.
+    #[test]
+    fn a_function_key_of_dictate_and_a_chord_on_it_refuse_each_other() {
+        const F13: u32 = 105;
+        let dir = TempDir::new("dictate-clash");
+        let mut host = fake(&dir);
+        let mut panel = Panel::default();
+        let capture = Control::Shortcut(ShortcutKind::Capture);
+        act(&mut panel, &mut host, ShortcutKind::Capture, pressed(F13, CTRL_OPT, ""));
+        assert_eq!(error(&panel, &host, capture), None);
+        let chord = host.shortcuts.capture.label.clone();
+
+        panel.on(Action::RecordDictateKey, &mut host);
+        panel.on(Action::DictateKey { key_code: 105 }, &mut host);
+        assert_eq!(
+            error(&panel, &host, Control::Dictate),
+            Some(format!("{chord} is already Capture. Pick another key."))
+        );
+        assert_eq!(host.shortcuts.dictate, default_dictate());
+
+        // The other way round: F14 in Dictate's list first, then a chord on it.
+        panel.on(Action::RecordDictateKey, &mut host);
+        panel.on(Action::DictateKey { key_code: 107 }, &mut host);
+        act(&mut panel, &mut host, ShortcutKind::Record, pressed(107, CTRL_OPT, ""));
+        assert_eq!(
+            error(&panel, &host, Control::Shortcut(ShortcutKind::Record)),
+            Some("F14 is already Dictate. Pick another key.".into())
+        );
+        assert_eq!(host.shortcuts.record, ShortcutConfig::default_record());
+        assert!(
+            crate::shared::settings::read_config(&host.path)["dictateKeys"]
+                .as_array()
+                .is_some_and(|keys| keys.len() == 2)
+        );
+    }
+
+    /// Parley Dev allows the live app's Dictate key with a note, as both apps would answer.
+    #[test]
+    fn the_dictate_keys_note_a_key_the_live_app_also_uses() {
+        let live = TriggerKey::from(Variant::Live.dictate_key());
+        let dev = TriggerKey::from(Variant::Dev.dictate_key());
+        let both = KeyTrigger::new([dev, live], PressMode::Tap).unwrap();
+        let view = dictate_keys_view(&both, Variant::Dev, false, None);
+        assert_eq!(view.default, dev.id());
+        assert!(view.error.as_deref().is_some_and(|note| note.contains(live.label())));
+        assert_eq!(dictate_keys_view(&both, Variant::Live, false, None).error, None);
+        let alone = KeyTrigger::one(dev, PressMode::Tap);
+        assert_eq!(dictate_keys_view(&alone, Variant::Dev, false, None).error, None);
     }
 
     #[test]
@@ -3979,10 +4206,7 @@ mod tests {
     fn the_menu_and_the_tour_name_the_three_modes_with_their_keys() {
         use crate::shared::settings::Mode;
         let mut shortcuts = Shortcuts::default();
-        shortcuts.dictate = ModifierTrigger {
-            key: SideModifier::RightOption,
-            press: PressMode::Tap,
-        };
+        shortcuts.dictate = KeyTrigger::one(TriggerKey::RightOption, PressMode::Tap);
         assert_eq!(
             menu_title(Mode::Annotate, &shortcuts),
             format!("Annotate Screen  {}", shortcuts.record.label)

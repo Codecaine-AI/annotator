@@ -3,8 +3,9 @@
 //!
 //! - a chord, as a Carbon hotkey (`RegisterEventHotKey`), which needs no permission: Annotate's
 //!   Record (⌥⇧S, ⌃⌥S in Parley Dev) and Capture (⌥⇧C, ⌃⌥C in Parley Dev);
-//! - a lone modifier key, tapped or held (`modifier`), seen by the key event tap, which needs
-//!   Accessibility: Dictate (Right Option, Right Control in Parley Dev).
+//! - a list of lone keys, each tapped or held (`trigger`, `modifier`), seen by the key event
+//!   tap, which needs Accessibility: Dictate (Right Option, Right Control in Parley Dev, or any
+//!   of Right ⌥, Right ⌃, fn and F13 to F20). The tap swallows a function key of the list.
 //!
 //! The defaults and the stored chords are `crate::capture::ShortcutKind`'s and
 //! `crate::settings::Shortcuts`'s; this module only registers what it is given and calls the
@@ -17,11 +18,13 @@
 #[cfg(target_os = "macos")]
 mod carbon;
 pub mod modifier;
+pub mod trigger;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use self::modifier::{Edge, Machine, ModifierTrigger, SideModifier};
+use self::modifier::{Edge, PressMode, SideModifier};
+use self::trigger::{KeyTrigger, KeyVerdict, Listener};
 
 /// What a global chord starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -106,13 +109,13 @@ impl Chords {
 }
 
 type Handler = Arc<dyn Fn() + Send + Sync>;
-type EdgeHandler = Arc<dyn Fn(Edge, ModifierTrigger) + Send + Sync>;
+type EdgeHandler = Arc<dyn Fn(Edge, PressMode) + Send + Sync>;
 
 struct Registry {
     chords: Chords,
     handlers: BTreeMap<HotkeyKind, Handler>,
-    /// The kinds whose trigger is a lone modifier, each with its presses so far.
-    modifiers: BTreeMap<HotkeyKind, (ModifierTrigger, Machine)>,
+    /// The kinds whose trigger is a list of lone keys, each with its presses so far.
+    modifiers: BTreeMap<HotkeyKind, Listener>,
     edge_handlers: BTreeMap<HotkeyKind, EdgeHandler>,
     installed: bool,
     paused: bool,
@@ -150,19 +153,19 @@ pub fn pressed(id: u32) {
     }
 }
 
-/// What each press of `kind`'s lone modifier does (`modifier::Edge`). It runs on the key tap's
-/// thread, so it must only hand the edge on.
-pub fn set_edge_handler(kind: HotkeyKind, handler: impl Fn(Edge, ModifierTrigger) + Send + Sync + 'static) {
+/// What each press of one of `kind`'s lone keys does (`modifier::Edge`), with how the keys are
+/// pressed. It runs on the key tap's thread, so it must only hand the edge on.
+pub fn set_edge_handler(kind: HotkeyKind, handler: impl Fn(Edge, PressMode) + Send + Sync + 'static) {
     registry().edge_handlers.insert(kind, Arc::new(handler));
 }
 
-/// Makes `kind`'s trigger a lone modifier key, or takes it away (`None`). A press under way is
+/// Makes `kind`'s trigger a list of lone keys, or takes it away (`None`). A press under way is
 /// forgotten.
-pub fn set_modifier(kind: HotkeyKind, trigger: Option<ModifierTrigger>) {
+pub fn set_modifier(kind: HotkeyKind, trigger: Option<KeyTrigger>) {
     let mut registry = registry();
     match trigger {
         Some(trigger) => {
-            registry.modifiers.insert(kind, (trigger, Machine::default()));
+            registry.modifiers.insert(kind, Listener::new(trigger));
         }
         None => {
             registry.modifiers.remove(&kind);
@@ -170,15 +173,26 @@ pub fn set_modifier(kind: HotkeyKind, trigger: Option<ModifierTrigger>) {
     }
 }
 
-/// `kind`'s lone modifier, if its trigger is one.
-pub fn modifier(kind: HotkeyKind) -> Option<ModifierTrigger> {
-    registry().modifiers.get(&kind).map(|(trigger, _)| *trigger)
+/// `kind`'s lone keys, if its trigger is a list of them.
+pub fn modifier(kind: HotkeyKind) -> Option<KeyTrigger> {
+    registry()
+        .modifiers
+        .get(&kind)
+        .map(|listener| listener.trigger().clone())
 }
 
 /// A flags-changed event at the key tap: `code` is the modifier that changed, `flags` the
-/// `CGEventFlags` now. Each lone-modifier kind's handler gets what it made of it.
+/// `CGEventFlags` now. Each lone-key kind's handler gets what it made of it.
 pub fn modifier_flags(code: u16, flags: u64) {
-    feed(|trigger, machine| machine.flags_changed(trigger.key, code, flags));
+    feed(|listener| (KeyVerdict::Other, listener.flags_changed(code, flags)));
+}
+
+/// A key press (`down`) or release at the key tap, `repeat` when the key is held and repeating,
+/// `cancel` when it is the cancel key (no chord).
+/// `Swallow` when it is a key of a lone-key kind's list: the tap keeps it from the front app.
+/// While Settings records a shortcut, nothing is swallowed.
+pub fn key_event(code: u16, flags: u64, down: bool, repeat: bool, cancel: bool) -> KeyVerdict {
+    feed(|listener| listener.key(code, flags, down, repeat, cancel))
 }
 
 /// The lone modifier key that is down now, if any (Dictate's, while it is held).
@@ -187,20 +201,20 @@ pub fn held_modifier() -> Option<SideModifier> {
     if registry.paused {
         return None;
     }
-    registry
-        .modifiers
-        .values()
-        .find(|(_, machine)| machine.is_down())
-        .map(|(trigger, _)| trigger.key)
+    registry.modifiers.values().find_map(Listener::held_side)
 }
 
-/// A key press or a click at the key tap: a lone modifier held through it was a chord.
+/// A key press, a system key or a click at the key tap: a lone modifier (or fn) held through
+/// it was a chord.
 pub fn other_input() {
-    feed(|_, machine| machine.other_input());
+    feed(|listener| (KeyVerdict::Other, listener.other_input()));
 }
 
-fn feed(step: impl Fn(&ModifierTrigger, &mut Machine) -> Option<Edge>) {
+/// Steps every lone-key kind's listener and calls the handlers with what they made of it. The
+/// strongest verdict wins: one kind swallowing the key keeps it from the app.
+fn feed(step: impl Fn(&mut Listener) -> (KeyVerdict, Vec<Edge>)) -> KeyVerdict {
     let mut fired = Vec::new();
+    let mut verdict = KeyVerdict::Other;
     {
         let mut registry = registry();
         let paused = registry.paused;
@@ -209,21 +223,27 @@ fn feed(step: impl Fn(&ModifierTrigger, &mut Machine) -> Option<Edge>) {
             edge_handlers,
             ..
         } = &mut *registry;
-        for (kind, (trigger, machine)) in modifiers.iter_mut() {
+        for (kind, listener) in modifiers.iter_mut() {
             if paused {
-                machine.reset();
+                listener.reset();
                 continue;
             }
-            if let Some(edge) = step(trigger, machine)
-                && let Some(handler) = edge_handlers.get(kind)
-            {
-                fired.push((Arc::clone(handler), edge, *trigger));
+            let (said, edges) = step(listener);
+            verdict = match (verdict, said) {
+                (KeyVerdict::Swallow, _) | (_, KeyVerdict::Swallow) => KeyVerdict::Swallow,
+                (KeyVerdict::Ignore, _) | (_, KeyVerdict::Ignore) => KeyVerdict::Ignore,
+                _ => KeyVerdict::Other,
+            };
+            if let Some(handler) = edge_handlers.get(kind) {
+                let press = listener.trigger().press;
+                fired.extend(edges.into_iter().map(|edge| (Arc::clone(handler), edge, press)));
             }
         }
     }
-    for (handler, edge, trigger) in fired {
-        handler(edge, trigger);
+    for (handler, edge, press) in fired {
+        handler(edge, press);
     }
+    verdict
 }
 
 /// Installs the Carbon event handler once and registers every chord set so far.
@@ -323,20 +343,19 @@ mod tests {
         }
     }
 
-    /// Dictate's lone modifier answers through the same registry as the chords: one handler
-    /// per kind, and nothing while Settings records a shortcut.
+    /// Dictate's lone keys answer through the same registry as the chords: one handler per
+    /// kind, a function key of the list kept from the app, and nothing (nor any key kept) while
+    /// Settings records a shortcut or once the key is off the list.
     #[test]
-    fn a_lone_modifier_kind_gets_its_edges_and_none_while_paused() {
-        use super::modifier::{PressMode, SideModifier};
+    fn a_lone_key_kind_gets_its_edges_and_none_while_paused_or_removed() {
+        use super::trigger::TriggerKey;
         use std::sync::Mutex as M;
         static SEEN: M<Vec<Edge>> = M::new(Vec::new());
-        let trigger = ModifierTrigger {
-            key: SideModifier::RightControl,
-            press: PressMode::Hold,
-        };
-        set_modifier(HotkeyKind::Dictate, Some(trigger));
-        set_edge_handler(HotkeyKind::Dictate, |edge, got| {
-            assert_eq!(got.press, PressMode::Hold);
+        let keys = [TriggerKey::RightControl, TriggerKey::F18];
+        let trigger = KeyTrigger::new(keys, PressMode::Hold).unwrap();
+        set_modifier(HotkeyKind::Dictate, Some(trigger.clone()));
+        set_edge_handler(HotkeyKind::Dictate, |edge, press| {
+            assert_eq!(press, PressMode::Hold);
             SEEN.lock().unwrap().push(edge);
         });
         assert_eq!(modifier(HotkeyKind::Dictate), Some(trigger));
@@ -344,15 +363,25 @@ mod tests {
         modifier_flags(62, down);
         other_input();
         modifier_flags(62, 0);
+        assert_eq!(key_event(79, 0, true, false, false), KeyVerdict::Swallow);
+        assert_eq!(key_event(79, 0, false, false, false), KeyVerdict::Swallow);
         pause(true);
         modifier_flags(62, down);
         modifier_flags(62, 0);
+        assert_eq!(key_event(79, 0, true, false, false), KeyVerdict::Other);
+        assert_eq!(key_event(79, 0, false, false, false), KeyVerdict::Other);
         pause(false);
+        set_modifier(
+            HotkeyKind::Dictate,
+            Some(KeyTrigger::one(TriggerKey::RightControl, PressMode::Hold)),
+        );
+        assert_eq!(key_event(79, 0, true, false, false), KeyVerdict::Other);
+        assert_eq!(key_event(79, 0, false, false, false), KeyVerdict::Other);
         set_modifier(HotkeyKind::Dictate, None);
         modifier_flags(62, down);
         assert_eq!(
             *SEEN.lock().unwrap(),
-            [Edge::Down, Edge::Chord, Edge::Up { clean: false }]
+            [Edge::Down, Edge::Chord, Edge::Up { clean: false }, Edge::Down, Edge::Up { clean: true }]
         );
         assert_eq!(kind_of(hotkey_id(HotkeyKind::Dictate, 0)), Some(HotkeyKind::Dictate));
     }
