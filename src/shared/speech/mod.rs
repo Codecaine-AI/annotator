@@ -16,6 +16,7 @@
 
 pub mod deepgram;
 pub mod mic;
+pub(crate) mod vocabulary;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -131,11 +132,13 @@ pub fn prefers_deepgram() -> bool {
 /// this Mac, else by Apple Speech. A preferred Deepgram's outcome is kept for `status`.
 pub fn transcribe(wav: &Path, prefer_deepgram: bool) -> Heard {
     let choice = choose(prefer_deepgram, deepgram::key().is_some());
-    let heard = hear(
+    let vocabulary = vocabulary::Vocabulary::load();
+    let mut heard = hear(
         choice,
-        || deepgram::transcribe(wav, &crate::handoff::hex_language()),
+        || deepgram::transcribe(wav, &crate::handoff::hex_language(), &vocabulary.terms),
         || apple(wav),
     );
+    vocabulary.apply(&mut heard.transcript);
     if prefer_deepgram {
         note_fallback(heard.fallback.clone());
     }

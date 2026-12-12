@@ -37,6 +37,11 @@
         "dg-after-1",
         "dg-after-2",
         "dg-after-3",
+        "h-vocabulary",
+        "vocabulary-file",
+        "vocabulary-request",
+        "h-vocabulary-replace",
+        "vocabulary-result",
         "h-apple",
         "ap-lead",
         "ap-1",
@@ -1384,6 +1389,164 @@
         },
         {
           "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "h-vocabulary": {
+      "id": "h-vocabulary",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Vocabulary"
+        }
+      ],
+      "children": []
+    },
+    "vocabulary-file": {
+      "id": "vocabulary-file",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Dictate and Annotate read "
+        },
+        {
+          "insert": "vocabulary.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " beside "
+        },
+        {
+          "insert": "config.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " for each transcription. Use "
+        },
+        {
+          "insert": "~/.config/parley/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " for Parley and "
+        },
+        {
+          "insert": "~/.config/parley-dev/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " for Parley Dev. A missing or invalid file leaves transcription unchanged."
+        }
+      ],
+      "children": []
+    },
+    "vocabulary-request": {
+      "id": "vocabulary-request",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Set "
+        },
+        {
+          "insert": "version",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to "
+        },
+        {
+          "insert": "1",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". Deepgram gets one "
+        },
+        {
+          "insert": "keyterm",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " per entry in "
+        },
+        {
+          "insert": "terms",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", in file order. Parley sends at most 100 terms and stops before their total length exceeds 2,000 characters."
+        }
+      ],
+      "children": []
+    },
+    "h-vocabulary-replace": {
+      "id": "h-vocabulary-replace",
+      "type": "heading",
+      "props": {
+        "level": 3
+      },
+      "text": [
+        {
+          "insert": "Spelling and Word Times"
+        }
+      ],
+      "children": []
+    },
+    "vocabulary-result": {
+      "id": "vocabulary-result",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "After any engine returns, Parley matches whole words without regard to case and tries the longest spelling first. It restores the case of each term and changes each "
+        },
+        {
+          "insert": "heardAs",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " spelling in "
+        },
+        {
+          "insert": "replace",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to its "
+        },
+        {
+          "insert": "term",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". Phrases accept any whitespace and keep surrounding punctuation. A merged word spans the first word’s start through the last word’s end."
         }
       ],
       "children": []

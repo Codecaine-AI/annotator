@@ -76,20 +76,31 @@ fn key_from(env: Option<String>, file: Option<&str>) -> Option<String> {
 
 /// The request's query: nova-3 with punctuation and utterances, and the language (`hexLanguage`):
 /// a code sends `language=<code>`, `"auto"` lets Deepgram detect it.
-fn query(language: &str) -> String {
+fn query(language: &str, terms: &[String]) -> String {
     let language = match crate::hex::language_code(language) {
         Some(code) if code == "auto" => "detect_language=true".to_owned(),
         Some(code) => format!("language={code}"),
         None => format!("language={}", crate::hex::DEFAULT_LANGUAGE),
     };
-    format!("model={MODEL}&smart_format=true&punctuate=true&utterances=true&{language}")
+    let mut query =
+        format!("model={MODEL}&smart_format=true&punctuate=true&utterances=true&{language}");
+    let mut chars = 0;
+    for term in terms.iter().take(100) {
+        chars += term.chars().count();
+        if chars > 2_000 {
+            break;
+        }
+        query.push_str("&keyterm=");
+        query.push_str(&crate::handoff::query_escape(term));
+    }
+    query
 }
 
 /// Transcribes `wav` with the configured language.
-pub fn transcribe(wav: &Path, language: &str) -> Result<TranscriptData, Failure> {
+pub fn transcribe(wav: &Path, language: &str, terms: &[String]) -> Result<TranscriptData, Failure> {
     let key = key().ok_or(Failure::NoKey)?;
     post(
-        &format!("{ENDPOINT}?{}", query(language)),
+        &format!("{ENDPOINT}?{}", query(language, terms)),
         &key,
         wav,
         MAX_TIME,
@@ -377,13 +388,32 @@ mod tests {
 
     #[test]
     fn deepgram_language_is_sent_or_detected() {
-        assert!(query("nl").ends_with("&language=nl"));
-        assert!(query("auto").ends_with("&detect_language=true"));
-        assert!(query("bad value!").ends_with("&language=en"));
+        assert!(query("nl", &[]).ends_with("&language=nl"));
+        assert!(query("auto", &[]).ends_with("&detect_language=true"));
+        assert!(query("bad value!", &[]).ends_with("&language=en"));
         assert!(
-            query("en")
+            query("en", &[])
                 .starts_with("model=nova-3&smart_format=true&punctuate=true&utterances=true")
         );
+    }
+
+    #[test]
+    fn keyterms_keep_priority_and_stop_at_either_limit() {
+        let mut terms = vec![
+            "Zü & Zo+".into(),
+            "é".repeat(1992),
+            "Zub".into(),
+            "X".into(),
+        ];
+        let request = query("en", &terms);
+        assert!(request.ends_with(&format!(
+            "&keyterm=Z%C3%BC%20%26%20Zo%2B&keyterm={}",
+            "%C3%A9".repeat(1992)
+        )));
+        terms = (0..101).map(|i| format!("Zub{i}")).collect();
+        let request = query("en", &terms);
+        assert_eq!(request.matches("&keyterm=").count(), 100);
+        assert!(request.ends_with("&keyterm=Zub99"));
     }
 
     /// Answers one request on a loopback port with `status` and `body` after `delay`, and hands
@@ -398,7 +428,7 @@ mod tests {
         let url = format!(
             "http://127.0.0.1:{}/v1/listen?{}",
             listener.local_addr().unwrap().port(),
-            query("en")
+            query("en", &[])
         );
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {

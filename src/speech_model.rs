@@ -366,7 +366,8 @@ pub fn transcribe_again(dir: &Path) -> Result<bool> {
     let (dir, mut bundle) = crate::handoff::load_bundle(dir)?;
     let wav = dir.join(bundle.audio.as_deref().unwrap_or("audio.wav"));
     anyhow::ensure!(wav.is_file(), "the bundle has no audio.wav any more");
-    let transcript = crate::helper::transcribe(&wav)?;
+    let mut transcript = crate::helper::transcribe(&wav)?;
+    crate::shared::speech::vocabulary::Vocabulary::load().apply(&mut transcript);
     if transcript
         .missing
         .as_ref()

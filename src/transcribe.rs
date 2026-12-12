@@ -181,14 +181,18 @@ fn run(
     other: impl FnOnce() -> Result<Option<TranscriptData>>,
     apple: impl FnOnce() -> TranscriptData,
 ) -> TranscriptData {
-    match other() {
-        Ok(Some(transcript)) => return transcript,
-        Ok(None) => {}
-        Err(error) => crate::capture::parley_log(format!(
-            "{name} transcription failed, using {LOCAL_ENGINE_TITLE}: {error:#}"
-        )),
-    }
-    apple()
+    let mut transcript = match other() {
+        Ok(Some(transcript)) => transcript,
+        Ok(None) => apple(),
+        Err(error) => {
+            crate::capture::parley_log(format!(
+                "{name} transcription failed, using {LOCAL_ENGINE_TITLE}: {error:#}"
+            ));
+            apple()
+        }
+    };
+    speech::vocabulary::Vocabulary::load().apply(&mut transcript);
+    transcript
 }
 
 /// Runs `transcribeCommand`. Its errors are fixed reasons (`command_transcriber::Failure`),

@@ -535,6 +535,15 @@
       "docs": ["docs/10-system-design/90-windows"]
     },
     {
+      "id": "vocabulary",
+      "group": "agent",
+      "name": "Vocabulary",
+      "says": "Dictate and Annotate use vocabulary.json for Deepgram keyterms and correct spellings after transcription with any engine.",
+      "status": "branch:t3/approved-vocabulary-transcription",
+      "platforms": ["mac"],
+      "docs": ["docs/10-system-design/35-transcription"]
+    },
+    {
       "id": "deepgram",
       "group": "agent",
       "name": "Deepgram nova-3",
