@@ -2,6 +2,7 @@
 use std::ops::Range;
 use std::path::Path;
 
+use objc2_core_foundation::{CFCharacterSet, CFCharacterSetPredefinedSet};
 use serde::Deserialize;
 
 use crate::model::{TranscriptData, TranscriptSegment, WordTiming};
@@ -10,6 +11,8 @@ use crate::model::{TranscriptData, TranscriptSegment, WordTiming};
 struct File {
     version: u32,
     terms: Vec<String>,
+    #[serde(default)]
+    recase: Vec<String>,
     replace: Vec<Replacement>,
 }
 
@@ -50,20 +53,21 @@ impl Vocabulary {
         let File {
             version,
             terms,
+            recase,
             mut replace,
         } = serde_json::from_slice(bytes).ok()?;
         let invalid = |s: &str| s.trim().is_empty() || s.trim() != s;
-        if version != 1
-            || terms.iter().any(|t| invalid(t))
+        if !matches!(version, 1 | 2)
+            || terms.iter().chain(&recase).any(|t| invalid(t))
             || replace
                 .iter()
                 .any(|r| invalid(&r.heard_as) || invalid(&r.term))
         {
             return None;
         }
-        replace.extend(terms.iter().map(|term| Replacement {
+        replace.extend(recase.into_iter().map(|term| Replacement {
             heard_as: term.clone(),
-            term: term.clone(),
+            term,
         }));
         for rule in &mut replace {
             rule.heard_as = rule
@@ -158,7 +162,12 @@ impl Vocabulary {
 }
 
 fn word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+    c.is_alphanumeric()
+        || matches!(c, '_' | '\'' | '’')
+        || (!c.is_ascii()
+            && CFCharacterSet::predefined(CFCharacterSetPredefinedSet::NonBase)
+                .expect("macOS provides the Unicode mark set")
+                .is_long_character_member(c as u32))
 }
 
 /// Byte length in the original, even when whitespace or case changes the length.
@@ -181,18 +190,67 @@ fn prefix(input: &str, spelling: &str) -> Option<usize> {
             rest = &rest[c.len_utf8()..];
         }
     }
-    (!rest.starts_with(word)).then_some(input.len() - rest.len())
+    // Apostrophes and Unicode marks join words: don't start inside "I'd comp"
+    // or end before a decomposed accent. Only a complete possessive suffix
+    // can follow a match, so "codecane's" keeps its suffix after correction.
+    let possessive = rest
+        .strip_prefix(['\'', '’'])
+        .and_then(|tail| tail.strip_prefix(['s', 'S']))
+        .is_some_and(|tail| !tail.starts_with(word));
+    (!rest.starts_with(word) || possessive).then_some(input.len() - rest.len())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const VALID: &str = r#"{"version":1,"terms":["ZibZap","Zibo"],"replace":[
+    const VALID: &str = r#"{"version":1,"terms":["ZibZap","Zibo"],"recase":["ZibZap"],"replace":[
         {"heardAs":"zib","term":"Zibo"},
         {"heardAs":"zib zap","term":"ZibZap"},
         {"heardAs":"zibo","term":"ZibZap"}
     ]}"#;
+
+    #[test]
+    fn only_explicit_recase_entries_change_case_even_at_sentence_start() {
+        for version in [1, 2] {
+            for (recase, expected) in [
+                ("", "Zibs! zibzap ZIBZAP zibo ZiBo."),
+                (r#""recase":["zibs"],"#, "zibs! zibzap ZIBZAP zibo ZiBo."),
+            ] {
+                let file = format!(
+                    r#"{{"version":{version},"terms":["ZibZap","zibs"],{recase}
+                    "replace":[{{"heardAs":"zeebo","term":"ZiBo"}}]}}"#
+                );
+                let mut transcript = TranscriptData {
+                    text: "Zibs! zibzap ZIBZAP zibo zeebo.".into(),
+                    ..Default::default()
+                };
+                let vocabulary = Vocabulary::parse(file.as_bytes()).unwrap();
+                assert_eq!(vocabulary.terms, ["ZibZap", "zibs"]);
+                vocabulary.apply(&mut transcript);
+                assert_eq!(transcript.text, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn apostrophes_and_marks_keep_words_intact_except_for_possessives() {
+        let file = br#"{"version":1,"terms":[],"replace":[
+            {"heardAs":"d comp","term":"Decomp"},
+            {"heardAs":"codecane","term":"Codecaine"},
+            {"heardAs":"rene","term":"Renay"}
+        ]}"#;
+        let mut transcript = TranscriptData {
+            text: "I'd comp I’d comp d comp codecane's codecane’s codecane'st rene\u{301}e rene."
+                .into(),
+            ..Default::default()
+        };
+        Vocabulary::parse(file).unwrap().apply(&mut transcript);
+        assert_eq!(
+            transcript.text,
+            "I'd comp I’d comp Decomp Codecaine's Codecaine’s codecane'st rene\u{301}e Renay."
+        );
+    }
 
     #[test]
     fn longest_whole_spelling_wins_once_and_keeps_punctuation() {
@@ -258,7 +316,8 @@ mod tests {
         for contents in [
             None,
             Some("{"),
-            Some(r#"{"version":2,"terms":["ZibZap"],"replace":[]}"#),
+            Some(r#"{"version":3,"terms":["ZibZap"],"replace":[]}"#),
+            Some(r#"{"version":2,"terms":["ZibZap"],"recase":[" "],"replace":[]}"#),
             Some(r#"{"version":1,"terms":["ZibZap"],"replace":[{"heardAs":" ","term":"ZibZap"}]}"#),
             Some(VALID),
         ] {

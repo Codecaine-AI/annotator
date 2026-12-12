@@ -42,6 +42,9 @@
         "vocabulary-request",
         "h-vocabulary-replace",
         "vocabulary-result",
+        "h-vocabulary-boundaries",
+        "vocabulary-boundaries",
+        "vocabulary-times",
         "h-apple",
         "ap-lead",
         "ap-1",
@@ -1477,16 +1480,16 @@
           }
         },
         {
-          "insert": ". Deepgram gets one "
+          "insert": " or "
         },
         {
-          "insert": "keyterm",
+          "insert": "2",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " per entry in "
+          "insert": ". In both versions, "
         },
         {
           "insert": "terms",
@@ -1495,7 +1498,16 @@
           }
         },
         {
-          "insert": ", in file order. Parley sends at most 100 terms and stops before their total length exceeds 2,000 characters."
+          "insert": " supplies Deepgram hints only. Each entry adds one "
+        },
+        {
+          "insert": "keyterm",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in file order. Parley sends at most 100 terms and stops before their total length exceeds 2,000 characters."
         }
       ],
       "children": []
@@ -1508,7 +1520,7 @@
       },
       "text": [
         {
-          "insert": "Spelling and Word Times"
+          "insert": "Spelling and Capitalization"
         }
       ],
       "children": []
@@ -1519,16 +1531,7 @@
       "props": {},
       "text": [
         {
-          "insert": "After any engine returns, Parley matches whole words without regard to case and tries the longest spelling first. It restores the case of each term and changes each "
-        },
-        {
-          "insert": "heardAs",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " spelling in "
+          "insert": "After any engine returns, each "
         },
         {
           "insert": "replace",
@@ -1537,7 +1540,16 @@
           }
         },
         {
-          "insert": " to its "
+          "insert": " rule changes "
+        },
+        {
+          "insert": "heardAs",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to the exact spelling in "
         },
         {
           "insert": "term",
@@ -1546,7 +1558,96 @@
           }
         },
         {
-          "insert": ". Phrases accept any whitespace and keep surrounding punctuation. A merged word spans the first word’s start through the last word’s end."
+          "insert": ". Only the optional "
+        },
+        {
+          "insert": "recase",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " list sets capitalization for a spelling itself. A lowercase entry stays lowercase even at the start of a sentence. Omit "
+        },
+        {
+          "insert": "recase",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to leave capitalization alone."
+        }
+      ],
+      "children": []
+    },
+    "h-vocabulary-boundaries": {
+      "id": "h-vocabulary-boundaries",
+      "type": "heading",
+      "props": {
+        "level": 3
+      },
+      "text": [
+        {
+          "insert": "Word Boundaries and Timing"
+        }
+      ],
+      "children": []
+    },
+    "vocabulary-boundaries": {
+      "id": "vocabulary-boundaries",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Parley matches whole words without regard to case and tries the longest spelling first. Unicode combining marks and straight or curly apostrophes keep words together. A term can still match before a possessive "
+        },
+        {
+          "insert": "'s",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or "
+        },
+        {
+          "insert": "’s",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". For example, "
+        },
+        {
+          "insert": "d comp",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " cannot match inside "
+        },
+        {
+          "insert": "I'd comp",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "vocabulary-times": {
+      "id": "vocabulary-times",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Phrases accept any whitespace and keep surrounding punctuation. A merged word spans the first word’s start through the last word’s end."
         }
       ],
       "children": []
